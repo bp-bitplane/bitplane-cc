@@ -1,4 +1,4 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
 import type {
   AgentInfo,
@@ -127,6 +127,7 @@ export function mockBackend(
   handlers: Record<string, (args: Record<string, unknown>) => unknown> = {},
 ) {
   const calls: Call[] = [];
+  mockWindows("main");
   mockIPC(
     (cmd, payload) => {
       const args = (payload ?? {}) as Record<string, unknown>;

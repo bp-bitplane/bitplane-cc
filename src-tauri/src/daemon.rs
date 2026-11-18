@@ -10,11 +10,13 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
-use bitplane_protocol::{Frame, HelloResult, Notification};
+use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification};
 use bitplane_sessiond::autostart::{StartError, connect_or_start};
-use bitplane_sessiond::client::{Handle, Streams};
+use bitplane_sessiond::client::{ClientError, Handle, Streams};
 use bitplane_sessiond::paths::Dirs;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use specta::Type;
 use tokio::sync::Notify;
 
@@ -81,6 +83,14 @@ pub trait Subscriber: Send + Sync {
     fn connected(&self, handle: Handle);
     fn event(&self, event: Notification);
     fn frame(&self, frame: Frame);
+}
+
+/// A failed daemon call.
+#[derive(Debug)]
+pub(crate) enum Failure {
+    Disconnected,
+    Rpc(ErrorCode, String),
+    Other(String),
 }
 
 pub struct DaemonLink {
@@ -229,6 +239,40 @@ impl DaemonLink {
             (self.on_change)(status);
         }
     }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Disconnected => f.write_str("the session daemon isn't connected"),
+            Failure::Rpc(_, message) | Failure::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+/// Calls `method` on the daemon; a `null` `params` is sent as none.
+pub(crate) async fn call<T: DeserializeOwned>(
+    handle: &Handle,
+    method: &str,
+    params: impl Serialize,
+) -> Result<T, Failure> {
+    let params = serde_json::to_value(params).expect("protocol types serialize");
+    let params = (!params.is_null()).then_some(params);
+    match handle.call(method, params).await {
+        Ok(value) => serde_json::from_value(value)
+            .map_err(|error| Failure::Other(format!("unexpected reply to {method}: {error}"))),
+        Err(ClientError::Rpc(error)) => Err(match error.protocol_code() {
+            Some(code) => Failure::Rpc(code, error.message),
+            None => Failure::Other(error.message),
+        }),
+        Err(ClientError::Closed) => Err(Failure::Disconnected),
+        Err(error) => Err(Failure::Other(error.to_string())),
+    }
+}
+
+/// An event's params, or `None` when they don't parse as `T`.
+pub(crate) fn params<T: DeserializeOwned>(params: Option<Value>) -> Option<T> {
+    serde_json::from_value(params?).ok()
 }
 
 enum Incoming {
