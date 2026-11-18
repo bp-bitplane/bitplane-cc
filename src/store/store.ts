@@ -2,6 +2,7 @@
  * The frontend store (spec §7.1): a mirror of the backend's state, kept
  * current by full-state events, plus UI state that lives only here.
  */
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { create } from "zustand";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
 import {
@@ -191,15 +192,17 @@ let gitWatchSent = "null";
 
 /** Load the snapshot and follow backend events. Returns an unsubscribe. */
 export async function connect(): Promise<() => void> {
+  // These are sent with emit_to; a plain listen would also hear other windows'.
+  const here = getCurrentWebviewWindow();
   const unlisten = await Promise.all([
     events.planesChanged.listen((e) => applyPlanes(e.payload)),
     events.sessionChanged.listen((e) => applySession(e.payload)),
     events.agentChanged.listen((e) => applyAgent(e.payload)),
     events.agentKindsChanged.listen((e) => set({ agentKinds: e.payload })),
     events.createChanged.listen((e) => applyCreate(e.payload)),
-    events.sourceControlChanged.listen((e) => applySourceControl(e.payload)),
-    events.filesChanged.listen((e) => applyFilesChanged(e.payload)),
-    events.fileTabsChanged.listen((e) => applyFileTabsChanged(e.payload)),
+    events.sourceControlChanged(here).listen((e) => applySourceControl(e.payload)),
+    events.filesChanged(here).listen((e) => applyFilesChanged(e.payload)),
+    events.fileTabsChanged(here).listen((e) => applyFileTabsChanged(e.payload)),
     events.daemonChanged.listen((e) => set({ daemon: e.payload })),
   ]);
   loadSnapshot(await commands.snapshot());
