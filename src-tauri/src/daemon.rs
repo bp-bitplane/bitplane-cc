@@ -10,6 +10,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
+use bitplane_protocol::hello::Capability;
 use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification};
 use bitplane_sessiond::autostart::{StartError, connect_or_start};
 use bitplane_sessiond::client::{ClientError, Handle, Streams};
@@ -142,6 +143,17 @@ impl DaemonLink {
     /// The last `hello` reply, as the daemon sent it; kept after a drop.
     pub fn hello(&self) -> Option<HelloResult> {
         self.hello.lock().unwrap().clone()
+    }
+
+    /// A module's entry in the last `hello` reply.
+    pub fn capability(&self, module: &str) -> Option<Capability> {
+        let hello = self.hello.lock().unwrap();
+        hello
+            .as_ref()?
+            .capabilities
+            .iter()
+            .find(|capability| capability.module == module)
+            .cloned()
     }
 
     pub fn info(&self) -> DaemonInfo {
