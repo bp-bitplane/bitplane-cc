@@ -325,7 +325,6 @@ dependencies = [
  "bitplane-protocol",
  "bitplane-sessiond",
  "libc",
- "notify-debouncer-mini",
  "serde",
  "serde_json",
  "similar",
@@ -339,13 +338,12 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "tokio",
- "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]
 name = "bitplane-protocol"
 version = "0.1.0"
-source = "git+https://github.com/bp-bitplane/bitplane-protocol?rev=fd2adf42366e00880df0aa23b7fe0c34a3988b97#fd2adf42366e00880df0aa23b7fe0c34a3988b97"
+source = "git+https://github.com/bp-bitplane/bitplane-protocol?rev=27b604706db04bf42a556c38876b12124d11ff27#27b604706db04bf42a556c38876b12124d11ff27"
 dependencies = [
  "serde",
  "serde_json",
@@ -354,7 +352,7 @@ dependencies = [
 [[package]]
 name = "bitplane-sessiond"
 version = "0.1.0"
-source = "git+https://github.com/bp-bitplane/bitplane-sessiond?rev=0392625745300d72e41b8e4e6642257f3f2de9ca#0392625745300d72e41b8e4e6642257f3f2de9ca"
+source = "git+https://github.com/bp-bitplane/bitplane-sessiond?rev=9f462c856c700a34c953627153f05cb18bb06739#9f462c856c700a34c953627153f05cb18bb06739"
 dependencies = [
  "base64 0.22.1",
  "bitplane-protocol",
@@ -367,6 +365,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "toml 1.1.6+spec-1.1.0",
  "tracing",
  "tracing-subscriber",
  "uuid",
