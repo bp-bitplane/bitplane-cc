@@ -23,15 +23,13 @@ specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-typescript = "=0.0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-notify-debouncer-mini = "0.7"
 similar = "2"
 base64 = "0.22"
 tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt-multi-thread", "io-util"] }
 libc = "0.2"
-toml = "1"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "fd2adf42366e00880df0aa23b7fe0c34a3988b97" }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "15117edb2dc3c4b47282bb32e4d196eb82521015" }
 # Also the rev scripts/build-sidecar.sh bundles, so cc's client and its daemon match.
-bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "a58ebf252ff4e347f12716110c1b9018e1ceae67" }
+bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "9f6f21d694b0039b0b6c1544f9db61d37d060ea8" }
 
 [dev-dependencies]
 tempfile = "3"
