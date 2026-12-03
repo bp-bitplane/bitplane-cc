@@ -5,3 +5,7 @@ The Files tool renders its explorer with `@pierre/trees`, not a headless tree su
 ## Amendment: symlinks are followed
 
 Files follows symlinks wherever they point, also out of the plane, so a folder like `.alfonz` linked in from the main checkout lists its contents instead of looking empty. Only paths that leave the plane lexically (`..`, absolute paths) are refused; the tool is browse-only, and a link inside the plane is something the user put there. Git won't check ignore rules for paths beyond a symlink, so everything under a link takes the link's own ignored status. Symlink loops need no guard because each folder is listed only when expanded. A folder that can't be listed shows a placeholder row with the reason, and Refresh tries it again.
+
+## Amendment: the daemon lists folders (sessiond ADR 0032)
+
+Folders are now listed by `bitplane-sessiond`'s fs module (`fs.list`), not by cc. The ignore rule above, that everything behind a symlink takes the link's own ignored status, moved with it and lives in sessiond's `fs/list.rs`; see [bitplane-sessiond ADR 0032](https://github.com/bp-bitplane/bitplane-sessiond/blob/main/docs/adr/0032-fs-and-git-watches-are-scoped-per-connection.md).

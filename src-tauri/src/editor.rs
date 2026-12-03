@@ -11,7 +11,7 @@ use crate::files;
 /// Run `code <dir>`, found on the captured `PATH`.
 pub async fn open_in_vscode(dir: &Path, env: &EnvMap) -> Result<(), String> {
     if !dir.is_dir() {
-        return Err(format!("{} no longer exists", dir.display()));
+        return Err(files::gone(dir.display()));
     }
     run_code(&[dir.as_os_str()], dir, env).await
 }
