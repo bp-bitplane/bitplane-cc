@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::process::Command;
 
-use crate::bp;
+use crate::editor;
 use crate::env::EnvMap;
 use crate::git;
 
@@ -45,7 +45,7 @@ pub async fn log(
         .into_iter()
         .find(|dir| dir.to_string_lossy() == repo)
         .ok_or_else(|| format!("{repo} isn't a repo of this plane"))?;
-    let program = bp::find_on_path("git", env.get("PATH").map(String::as_str))
+    let program = editor::find_on_path("git", env.get("PATH").map(String::as_str))
         .ok_or("git isn't on your PATH")?;
     let output = Command::new(&program)
         .args([

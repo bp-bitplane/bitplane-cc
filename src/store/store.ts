@@ -551,7 +551,7 @@ export function closeGraphTab(planeId: string, key: GraphTabKey): void {
       [planeId]: graphTabsOf(state, planeId).filter((tab) => graphTabKey(tab) !== key),
     },
   }));
-  launchIfEmptied(planeId);
+  openLauncherIfEmpty(planeId);
 }
 
 export function goToTab(position: number): void {
