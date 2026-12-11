@@ -13,14 +13,14 @@ use bitplane_protocol::session::{
     SessionOpenAgent, SessionOpenParams, SessionRef, SessionRenameParams, SessionResult,
 };
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::{ClientError, Handle};
+use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 use tokio::sync::watch;
 
-use crate::daemon::{DaemonLink, Subscriber};
+use crate::daemon::{DaemonLink, Failure, Subscriber, call, params};
 use crate::planes::Source;
 
 /// A tab's handle, per launch; `SessionInfo::key` is the daemon's id.
@@ -741,43 +741,9 @@ impl Subscriber for Subscription {
     }
 }
 
-#[derive(Debug)]
-enum Failure {
-    Disconnected,
-    Rpc(ErrorCode, String),
-    Other(String),
-}
-
-impl std::fmt::Display for Failure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Failure::Disconnected => f.write_str("the session daemon isn't connected"),
-            Failure::Rpc(_, message) | Failure::Other(message) => f.write_str(message),
-        }
-    }
-}
-
 impl From<Failure> for SessionError {
     fn from(failure: Failure) -> Self {
         SessionError::Daemon(failure.to_string())
-    }
-}
-
-async fn call<T: DeserializeOwned>(
-    handle: &Handle,
-    method: &str,
-    params: impl Serialize,
-) -> Result<T, Failure> {
-    let params = serde_json::to_value(params).expect("protocol types serialize");
-    let params = (!params.is_null()).then_some(params);
-    match handle.call(method, params).await {
-        Ok(value) => serde_json::from_value(value).map_err(|e| Failure::Other(e.to_string())),
-        Err(ClientError::Rpc(error)) => Err(match error.data {
-            Some(data) => Failure::Rpc(data.code, error.message),
-            None => Failure::Other(error.message),
-        }),
-        Err(ClientError::Closed) => Err(Failure::Disconnected),
-        Err(error) => Err(Failure::Other(error.to_string())),
     }
 }
 
@@ -789,10 +755,6 @@ fn close_attachment(state: &State, attachment: AttachmentId) {
         let params = AttachmentRef { attachment };
         let _ = call::<Value>(&handle, method::SESSION_ATTACHMENT_CLOSE, params).await;
     });
-}
-
-fn params<T: DeserializeOwned>(params: Option<Value>) -> Option<T> {
-    serde_json::from_value(params?).ok()
 }
 
 /// The channel message for an attachment frame, counted as forwarded.
