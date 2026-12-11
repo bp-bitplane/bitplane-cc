@@ -170,6 +170,22 @@ async fn a_claude_terminal_follows_its_agent_and_resumes_after_it_exits() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn agents_are_ready_once_a_fresh_daemon_listed_its_kinds() {
+    let host = Host::new();
+    let _daemon = host.serve().await;
+    let cc = Cc::connect(&host).await;
+    cc.agents.ready(Duration::from_secs(10)).await;
+    assert_eq!(
+        cc.agents.kinds(),
+        [AgentKindInfo {
+            kind: "claude".into(),
+            available: true,
+            error: None,
+        }]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_agent_whose_hooks_are_blocked_is_polled() {
     let host = Host::new();
     let _daemon = host.serve().await;

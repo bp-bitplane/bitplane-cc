@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
 use bitplane_protocol::agent::{
     self as wire, AgentKindStatus, AgentListResult, AgentRef, AgentResult, Tracking,
@@ -14,8 +15,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
+use tokio::sync::watch;
 
-use crate::daemon::{DaemonLink, Subscriber};
+use crate::daemon::{DaemonLink, Failure, Subscriber, call};
 
 /// One agent, as the frontend sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -96,6 +98,7 @@ pub struct Agents {
     emit: EmitAgent,
     emit_kinds: EmitKinds,
     state: Mutex<State>,
+    ready: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -123,9 +126,16 @@ impl Agents {
             emit,
             emit_kinds,
             state: Mutex::default(),
+            ready: watch::Sender::new(false),
         });
         link.subscribe(Arc::new(Subscription(Arc::downgrade(&agents))));
         agents
+    }
+
+    /// Waits until the first `agent.list` was applied, or `timeout`.
+    pub async fn ready(&self, timeout: Duration) {
+        let mut ready = self.ready.subscribe();
+        let _ = tokio::time::timeout(timeout, ready.wait_for(|ready| *ready)).await;
     }
 
     pub fn list(&self) -> Vec<AgentInfo> {
@@ -151,15 +161,19 @@ impl Agents {
         };
         let me = self.me.clone();
         tauri::async_runtime::spawn(async move {
-            let listed = handle.call(method::AGENT_LIST, None).await;
-            // A daemon without the agent module lists nothing.
-            let listed = listed
-                .ok()
-                .and_then(|value| serde_json::from_value::<AgentListResult>(value).ok())
-                .unwrap_or(AgentListResult {
-                    kinds: Vec::new(),
-                    agents: Vec::new(),
-                });
+            let listed = match call::<AgentListResult>(&handle, method::AGENT_LIST, ()).await {
+                Ok(listed) => listed,
+                Err(failure) => {
+                    if !matches!(failure, Failure::Disconnected) {
+                        eprintln!("bitplane-cc: couldn't list agents: {failure}");
+                    }
+                    // A daemon without the agent module lists nothing.
+                    AgentListResult {
+                        kinds: Vec::new(),
+                        agents: Vec::new(),
+                    }
+                }
+            };
             if let Some(agents) = me.upgrade() {
                 agents.resync(connection, listed);
             }
@@ -219,6 +233,7 @@ impl Agents {
         if let Some(kinds) = kinds {
             (self.emit_kinds)(kinds);
         }
+        self.ready.send_replace(true);
     }
 
     fn event(&self, event: Notification) {

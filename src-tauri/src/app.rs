@@ -361,6 +361,7 @@ impl App {
             self.sessions.ready(SESSIONS_READY),
             self.planes.ready(SESSIONS_READY),
             self.jobs.ready(SESSIONS_READY),
+            self.agents.ready(SESSIONS_READY),
         );
         self.remerge();
         let planes = self.state.lock().unwrap().model.clone();
