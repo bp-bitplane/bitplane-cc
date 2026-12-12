@@ -224,16 +224,14 @@ impl Sessions {
         state.tabs.values().map(|tab| tab.info.clone()).collect()
     }
 
-    /// Open a session in `plane_dir`; a missing root opens none.
+    /// Open a session in `plane_dir`; a missing root, as the daemon finds
+    /// it, opens none.
     pub async fn open(
         &self,
         plane_id: &str,
         plane_dir: &Path,
         options: OpenOptions,
     ) -> Result<SessionInfo, SessionError> {
-        if !plane_dir.is_dir() {
-            return Err(SessionError::RootMissing(plane_dir.into()));
-        }
         let params = SessionOpenParams {
             root: plane_dir.display().to_string(),
             env: None,

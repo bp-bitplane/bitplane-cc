@@ -324,15 +324,13 @@ impl Workspace {
     }
 
     /// Every repo of a plane with its status, also kept for the events
-    /// that follow.
+    /// that follow. A removed root drops the plane from `plane.list`, so the
+    /// webview shows it gone; its repos read as missing meanwhile.
     pub async fn source_control(
         &self,
         root: &Path,
         members: &[PathBuf],
     ) -> Result<Vec<Repo>, String> {
-        if !root.is_dir() {
-            return Err(files::gone(root.display()));
-        }
         let dirs = git::repo_dirs(root, members);
         let params = GitStatusParams {
             paths: dirs.iter().map(|dir| path_string(dir)).collect(),
