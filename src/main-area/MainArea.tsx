@@ -15,6 +15,7 @@ import {
   refresh,
   retryDaemon,
   type State,
+  updateDaemonNow,
   useStore,
 } from "../store/store";
 import { fileTabKey } from "../tabs/fileTabs";
@@ -209,6 +210,16 @@ function Banners(): ReactNode[] {
         </span>
         <button type="button" className={styles.link} onClick={() => void retryDaemon()}>
           Retry
+        </button>
+      </div>,
+    );
+  }
+  if (daemon.kind === "connected" && daemon.update) {
+    banners.push(
+      <div key="update" className={styles.warning} role="alert">
+        <span>A newer session daemon is waiting; switching restarts every session.</span>
+        <button type="button" className={styles.link} onClick={() => void updateDaemonNow()}>
+          Restart now
         </button>
       </div>,
     );

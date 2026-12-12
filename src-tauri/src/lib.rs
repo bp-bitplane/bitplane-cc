@@ -12,7 +12,6 @@ pub mod files;
 pub mod git;
 pub mod ipc;
 pub mod jobs;
-pub mod migrate;
 pub mod persist;
 pub mod planes;
 pub mod sessions;
@@ -73,6 +72,10 @@ pub fn run() {
                     }),
                 )
             };
+            match bitplane_sessiond::build::of(&bundled_daemon()) {
+                Ok(build) => daemon.ships(build),
+                Err(error) => eprintln!("bitplane-cc: no bundled daemon to hand over to: {error}"),
+            }
             let emitters = Emitters {
                 planes: {
                     let handle = handle.clone();
@@ -143,7 +146,7 @@ pub fn run() {
             tauri_app.manage::<ipc::DaemonState>(Arc::clone(&daemon));
             tauri::async_runtime::spawn(async move {
                 daemon.start();
-                tokio::join!(app.capture_env(), app.import_legacy());
+                app.capture_env().await;
             });
             Ok(())
         })

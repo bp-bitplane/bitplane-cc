@@ -116,6 +116,26 @@ describe("session daemon banners", () => {
     expect(backend.called("daemon_retry")).toHaveLength(1);
   });
 
+  it("offers the waiting daemon update after Later", async () => {
+    const backend = mockBackend();
+    seed({
+      planes: planesModel([plane("a")]),
+      daemon: {
+        kind: "connected",
+        version: "0.1.0",
+        instance: "i1",
+        restarted: false,
+        modules: [],
+        update: { busy: 1 },
+      },
+      updateDeferred: true,
+    });
+    render(<MainArea />);
+    expect(screen.getByRole("alert")).toHaveTextContent("A newer session daemon is waiting");
+    await userEvent.click(screen.getByRole("button", { name: "Restart now" }));
+    expect(backend.called("daemon_update_now")).toHaveLength(1);
+  });
+
   it("names each unavailable module with the daemon's reason", () => {
     mockBackend();
     seed({
@@ -133,6 +153,7 @@ describe("session daemon banners", () => {
           },
           { module: "git", available: true, reason: null },
         ],
+        update: null,
       },
     });
     render(<MainArea />);

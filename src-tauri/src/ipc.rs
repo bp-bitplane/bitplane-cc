@@ -113,6 +113,7 @@ pub fn builder() -> Builder<Wry> {
             ui_state_save,
             daemon_status,
             daemon_retry,
+            daemon_update_now,
             daemon_info,
         ])
         .events(collect_events![
@@ -169,6 +170,12 @@ fn daemon_info(daemon: State<'_, DaemonState>) -> DaemonInfo {
 #[specta::specta]
 fn daemon_retry(daemon: State<'_, DaemonState>) {
     daemon.retry();
+}
+
+#[tauri::command]
+#[specta::specta]
+fn daemon_update_now(daemon: State<'_, DaemonState>) {
+    daemon.update_now();
 }
 
 #[tauri::command]

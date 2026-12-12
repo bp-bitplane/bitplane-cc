@@ -343,7 +343,7 @@ dependencies = [
 [[package]]
 name = "bitplane-protocol"
 version = "0.1.0"
-source = "git+https://github.com/bp-bitplane/bitplane-protocol?rev=58af2afffefc1497f8b6bec1aabc34e6f1ffbbd5#58af2afffefc1497f8b6bec1aabc34e6f1ffbbd5"
+source = "git+https://github.com/bp-bitplane/bitplane-protocol?rev=647db8f7da6e82268904a40c984e5faa0643463d#647db8f7da6e82268904a40c984e5faa0643463d"
 dependencies = [
  "serde",
  "serde_json",
@@ -352,7 +352,7 @@ dependencies = [
 [[package]]
 name = "bitplane-sessiond"
 version = "0.1.0"
-source = "git+https://github.com/bp-bitplane/bitplane-sessiond?rev=aab2546bae866e8b768c15c34b0dee3cb2e564d8#aab2546bae866e8b768c15c34b0dee3cb2e564d8"
+source = "git+https://github.com/bp-bitplane/bitplane-sessiond?rev=9e8fb6a88bedcb2b7e1864913cae7884d8b1432c#9e8fb6a88bedcb2b7e1864913cae7884d8b1432c"
 dependencies = [
  "base64 0.22.1",
  "bitplane-protocol",
@@ -364,6 +364,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "toml 1.1.6+spec-1.1.0",
  "tracing",

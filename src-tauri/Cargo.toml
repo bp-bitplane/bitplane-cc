@@ -27,9 +27,9 @@ similar = "2"
 base64 = "0.22"
 tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt-multi-thread", "io-util"] }
 libc = "0.2"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "58af2afffefc1497f8b6bec1aabc34e6f1ffbbd5" }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "647db8f7da6e82268904a40c984e5faa0643463d" }
 # Also the rev scripts/build-sidecar.sh bundles, so cc's client and its daemon match.
-bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "aab2546bae866e8b768c15c34b0dee3cb2e564d8" }
+bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "9e8fb6a88bedcb2b7e1864913cae7884d8b1432c" }
 
 [dev-dependencies]
 tempfile = "3"
@@ -38,6 +38,10 @@ tempfile = "3"
 # its Debug build verifies page integrity on every scroll (see sessiond's).
 [profile.dev.package.libghostty-vt-sys]
 debug = false
+opt-level = 3
+
+# cc hashes its sidecar at startup to spot an older daemon build (ADR 0036).
+[profile.dev.package.sha2]
 opt-level = 3
 
 [profile.release]

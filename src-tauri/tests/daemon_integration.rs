@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus, ModuleStatus};
+use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus, ModuleStatus, PendingUpdate};
 use bitplane_protocol::RpcError;
 use bitplane_sessiond::env::EnvMap;
 use bitplane_sessiond::module::{Availability, BoxFuture, Call, Module};
@@ -123,6 +123,95 @@ async fn a_daemon_that_never_answers_fails_with_its_log() {
     assert_eq!(log, Some(host.dirs.log().display().to_string()));
 }
 
+#[tokio::test]
+async fn another_build_with_nothing_busy_is_handed_over() {
+    let host = Host::new();
+    let first = InProcess::serve(&host.dirs, vec![Arc::new(Sessions { busy: false })]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.ships("another build".into());
+    link.start();
+
+    first.exited().await;
+    wait_for(&mut statuses, |s| matches!(s, DaemonStatus::Failed { .. })).await;
+
+    let _second = InProcess::serve(&host.dirs, vec![Arc::new(Sessions { busy: false })]).await;
+    let status = wait_for(&mut statuses, is_connected).await;
+    assert_eq!(update(status), None, "hands over once per run");
+}
+
+#[tokio::test]
+async fn busy_sessions_keep_the_old_build_until_the_update_is_confirmed() {
+    let host = Host::new();
+    let first = InProcess::serve(&host.dirs, vec![Arc::new(Sessions { busy: true })]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.ships("another build".into());
+    link.start();
+
+    let status = wait_for(&mut statuses, is_connected).await;
+    assert_eq!(update(status), Some(PendingUpdate { busy: 1 }));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!first.task.is_finished());
+
+    link.update_now();
+
+    first.exited().await;
+}
+
+#[tokio::test]
+async fn the_shipped_build_is_kept() {
+    let host = Host::new();
+    let daemon = InProcess::serve(&host.dirs, vec![Arc::new(Sessions { busy: false })]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    let exe = std::env::current_exe().unwrap();
+    link.ships(bitplane_sessiond::build::of(&exe).unwrap());
+    link.start();
+
+    let status = wait_for(&mut statuses, is_connected).await;
+
+    assert_eq!(update(status), None);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!daemon.task.is_finished());
+}
+
+#[tokio::test]
+async fn an_older_protocol_versions_daemon_is_stopped_before_connecting() {
+    let host = Host::new();
+    let older = Dirs {
+        runtime: host.dirs.runtime.with_file_name("0"),
+        state: host.dirs.state.with_file_name("0"),
+    };
+    std::fs::create_dir_all(&older.runtime).unwrap();
+    std::fs::create_dir_all(&older.state).unwrap();
+    let mut holder = std::process::Command::new("perl")
+        .args([
+            "-e",
+            "use Fcntl qw(:flock); open(F, '>>', $ARGV[0]) or die; flock(F, LOCK_EX); print STDOUT \"locked\\n\"; STDOUT->flush; sleep 30",
+        ])
+        .arg(older.pidfile())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(holder.stdout.take().unwrap()),
+        &mut line,
+    )
+    .unwrap();
+    std::fs::write(older.pidfile(), holder.id().to_string()).unwrap();
+    let _daemon = InProcess::serve(&host.dirs, vec![]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    let exe = std::env::current_exe().unwrap();
+    link.ships(bitplane_sessiond::build::of(&exe).unwrap());
+    link.start();
+
+    wait_for(&mut statuses, is_connected).await;
+
+    assert!(
+        holder.try_wait().unwrap().is_some(),
+        "the older daemon still runs"
+    );
+}
+
 fn link(host: &Host, exe: &Path) -> (Arc<DaemonLink>, mpsc::UnboundedReceiver<DaemonStatus>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let link = DaemonLink::new(
@@ -159,6 +248,13 @@ async fn wait_for(
 
 fn is_connected(status: &DaemonStatus) -> bool {
     matches!(status, DaemonStatus::Connected { .. })
+}
+
+fn update(status: DaemonStatus) -> Option<PendingUpdate> {
+    match status {
+        DaemonStatus::Connected { update, .. } => update,
+        other => panic!("not connected: {other:?}"),
+    }
 }
 
 fn instance(status: DaemonStatus) -> String {
@@ -237,6 +333,43 @@ impl InProcess {
     async fn stop(self) {
         let _ = self.stop.send(());
         self.task.await.unwrap().unwrap();
+    }
+
+    /// Until it exits on its own, as `daemon.shutdown` makes it.
+    async fn exited(self) {
+        tokio::time::timeout(Duration::from_secs(15), self.task)
+            .await
+            .expect("the daemon never exited")
+            .unwrap()
+            .unwrap();
+    }
+}
+
+/// `session.list` with one session, as busy as asked.
+struct Sessions {
+    busy: bool,
+}
+
+impl Module for Sessions {
+    fn namespace(&self) -> &'static str {
+        "session"
+    }
+
+    fn probe(&self, _env: &EnvMap) -> Availability {
+        Availability::Available { info: None }
+    }
+
+    fn handle(&self, call: Call) -> BoxFuture<'_, Result<Value, RpcError>> {
+        Box::pin(async move {
+            match call.method.as_str() {
+                "session.list" => Ok(serde_json::json!({ "sessions": [{
+                    "id": "s1", "seq": 1, "root": "/", "size": { "cols": 80, "rows": 24 }, "attachments": 0,
+                    "status": { "state": "running" },
+                }] })),
+                "session.busy" => Ok(serde_json::json!({ "busy": self.busy })),
+                _ => Err(RpcError::new(RpcError::METHOD_NOT_FOUND, call.method)),
+            }
+        })
     }
 }
 
