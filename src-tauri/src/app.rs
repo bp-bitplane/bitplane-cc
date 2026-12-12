@@ -261,7 +261,7 @@ impl App {
                     root: root.clone(),
                 });
                 let file_tabs = (!target.file_tabs.is_empty())
-                    .then(|| file_tabs_scope(&target.plane_id, &root, &target.file_tabs));
+                    .then(|| file_tabs_scope(&target.plane_id, &root, &members, &target.file_tabs));
                 Some((source_control, file_tabs))
             })
             .unwrap_or_default();
@@ -427,7 +427,12 @@ fn files_scope(plane_id: &str, root: &Path, dirs: &[String]) -> FilesScope {
 
 /// What open File tabs need watched: each tab's folder, and the repo
 /// holding it.
-fn file_tabs_scope(plane_id: &str, root: &Path, tabs: &[String]) -> FileTabsScope {
+fn file_tabs_scope(
+    plane_id: &str,
+    root: &Path,
+    members: &[PathBuf],
+    tabs: &[String],
+) -> FileTabsScope {
     let mut scope = FileTabsScope {
         plane_id: plane_id.into(),
         ..FileTabsScope::default()
@@ -437,7 +442,7 @@ fn file_tabs_scope(plane_id: &str, root: &Path, tabs: &[String]) -> FileTabsScop
         let Ok(folder) = files::plane_path(root, &parent.to_string_lossy()) else {
             continue;
         };
-        if let Some(repo) = files::containing_repo(root, &folder).map(|repo| path_string(&repo))
+        if let Some(repo) = git::repo_of(root, members, &folder).map(|repo| path_string(&repo))
             && !scope.repos.contains(&repo)
         {
             scope.repos.push(repo);
@@ -498,15 +503,13 @@ mod tests {
     fn file_tabs_watch_their_folders_and_repos() {
         let plane = tempfile::tempdir().unwrap();
         let root = plane.path();
-        std::fs::create_dir_all(root.join("web/.git")).unwrap();
-        std::fs::create_dir_all(root.join("web/src")).unwrap();
         let tabs = [
             "web/src/a.rs".to_string(),
             "web/src/b.rs".into(),
             "notes.md".into(),
             "web/.git/HEAD".into(),
         ];
-        let scope = file_tabs_scope("p", root, &tabs);
+        let scope = file_tabs_scope("p", root, &[PathBuf::from("web")], &tabs);
         assert_eq!(
             scope.folders,
             [path_string(&root.join("web/src")), path_string(root)]

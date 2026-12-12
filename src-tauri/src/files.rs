@@ -74,15 +74,6 @@ pub fn in_git_dir(relative: &str) -> bool {
         .any(|c| c.as_os_str() == GIT_DIR)
 }
 
-/// The nearest folder from `dir` up to `root` holding a `.git`: the repo the
-/// daemon's git module takes.
-pub fn containing_repo(root: &Path, dir: &Path) -> Option<PathBuf> {
-    dir.ancestors()
-        .take_while(|ancestor| ancestor.starts_with(root))
-        .find(|ancestor| ancestor.join(GIT_DIR).exists())
-        .map(Path::to_path_buf)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,24 +93,5 @@ mod tests {
         assert!(in_git_dir(".git"));
         assert!(in_git_dir("projects/web/.git/refs"));
         assert!(!in_git_dir("projects/web/.github"));
-    }
-
-    #[test]
-    fn finds_the_nearest_repo_within_the_plane() {
-        let root = tempfile::tempdir().unwrap();
-        let root = root.path();
-        std::fs::create_dir_all(root.join("web/.git")).unwrap();
-        std::fs::create_dir_all(root.join("web/app/src")).unwrap();
-        std::fs::create_dir_all(root.join("web/app/.git")).unwrap();
-        std::fs::create_dir_all(root.join("notes")).unwrap();
-        assert_eq!(
-            containing_repo(root, &root.join("web/app/src")),
-            Some(root.join("web/app"))
-        );
-        assert_eq!(
-            containing_repo(root, &root.join("web")),
-            Some(root.join("web"))
-        );
-        assert_eq!(containing_repo(root, &root.join("notes")), None);
     }
 }

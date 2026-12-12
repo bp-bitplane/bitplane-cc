@@ -371,8 +371,10 @@ async fn plane_file_diff(
     mode: DiffMode,
     force: bool,
 ) -> Result<FileDiff, String> {
-    let (root, _) = app.source_control_target(&plane_id)?;
-    app.workspace.file_diff(&root, &path, mode, force).await
+    let (root, members) = app.source_control_target(&plane_id)?;
+    app.workspace
+        .file_diff(&root, &members, &path, mode, force)
+        .await
 }
 
 /// Both sides of `path`'s diff in `mode`, for expanding unchanged context.
@@ -384,8 +386,10 @@ async fn plane_file_contents(
     path: String,
     mode: DiffMode,
 ) -> Result<FileContents, String> {
-    let (root, _) = app.source_control_target(&plane_id)?;
-    app.workspace.file_contents(&root, &path, mode).await
+    let (root, members) = app.source_control_target(&plane_id)?;
+    app.workspace
+        .file_contents(&root, &members, &path, mode)
+        .await
 }
 
 #[tauri::command]
