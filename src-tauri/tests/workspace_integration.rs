@@ -81,6 +81,33 @@ async fn source_control_reads_every_repo_through_the_daemon() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_removed_plane_root_is_answered_by_the_daemon() {
+    let host = Host::new().await;
+    let cc = Cc::connect(&host).await;
+    std::fs::remove_dir_all(&host.plane).unwrap();
+
+    let repos = cc
+        .workspace
+        .source_control(&host.plane, &["web".into()])
+        .await
+        .unwrap();
+    assert_eq!(repos[0].state, RepoState::Missing);
+    let listed = cc.workspace.list_dir(&host.plane, "web").await;
+    assert_eq!(listed.unwrap_err(), "web no longer exists");
+    let diff = cc
+        .workspace
+        .file_diff(
+            &host.plane,
+            &["web".into()],
+            "web/a.txt",
+            DiffMode::File,
+            false,
+        )
+        .await;
+    assert_eq!(diff.unwrap_err(), "web no longer exists");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn file_tabs_diff_blobs_from_the_daemon() {
     let host = Host::new().await;
     host.write("web/a.txt", "one\nstaged\n");
