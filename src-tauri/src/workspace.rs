@@ -372,12 +372,13 @@ impl Workspace {
     pub async fn file_diff(
         &self,
         root: &Path,
+        members: &[PathBuf],
         relative: &str,
         mode: DiffMode,
         force: bool,
     ) -> Result<FileDiff, String> {
         let limit = if force { READ_LIMIT } else { MAX_FILE_BYTES };
-        let target = self.locate(root, relative).await?;
+        let target = self.locate(root, members, relative).await?;
         let Some(repo) = &target.repo else {
             return self.plain(&target.path, relative).await;
         };
@@ -409,10 +410,11 @@ impl Workspace {
     pub async fn file_contents(
         &self,
         root: &Path,
+        members: &[PathBuf],
         relative: &str,
         mode: DiffMode,
     ) -> Result<FileContents, String> {
-        let target = self.locate(root, relative).await?;
+        let target = self.locate(root, members, relative).await?;
         let Some(repo) = &target.repo else {
             let new = self
                 .read(&target.path, READ_LIMIT)
@@ -577,7 +579,12 @@ impl Workspace {
         });
     }
 
-    async fn locate(&self, root: &Path, relative: &str) -> Result<Target, String> {
+    async fn locate(
+        &self,
+        root: &Path,
+        members: &[PathBuf],
+        relative: &str,
+    ) -> Result<Target, String> {
         let path = files::plane_path(root, relative)?;
         let name = path.file_name().filter(|_| !relative.is_empty());
         let (Some(parent), Some(name)) = (path.parent(), name) else {
@@ -586,7 +593,7 @@ impl Workspace {
         let repo = if files::in_git_dir(relative) {
             None
         } else {
-            files::containing_repo(root, parent)
+            git::repo_of(root, members, parent)
         };
         let Some(repo_dir) = repo else {
             return Ok(Target { path, repo: None });

@@ -94,7 +94,7 @@ async fn file_tabs_diff_blobs_from_the_daemon() {
         let plane = host.plane.clone();
         async move {
             workspace
-                .file_diff(&plane, path, mode, false)
+                .file_diff(&plane, &[PathBuf::from("web")], path, mode, false)
                 .await
                 .unwrap()
         }
@@ -130,7 +130,12 @@ async fn file_tabs_diff_blobs_from_the_daemon() {
     assert_eq!(diff("web/a.txt", DiffMode::File).await, FileDiff::Plain);
     let contents = cc
         .workspace
-        .file_contents(&host.plane, "web/a.txt", DiffMode::Index)
+        .file_contents(
+            &host.plane,
+            &[PathBuf::from("web")],
+            "web/a.txt",
+            DiffMode::Index,
+        )
         .await
         .unwrap();
     assert_eq!(contents.old, contents.new);

@@ -7,8 +7,6 @@ use bitplane_protocol::git::{GitChange, GitChangeKind, GitHead, GitRepo, GitStat
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::files;
-
 pub const PROJECTS_DIR: &str = "projects";
 
 /// One repo's section in Source control.
@@ -102,20 +100,18 @@ pub fn repo(root: &Path, dir: &Path, read: GitRepo) -> Repo {
     }
 }
 
-/// The Members' worktrees, or for a plane without Members, the git repos at
-/// its root, among its top-level folders and in `projects/*`.
+/// The Members' worktrees: a plane's repos. A plane without Members has none.
 pub fn repo_dirs(root: &Path, members: &[PathBuf]) -> Vec<PathBuf> {
-    if !members.is_empty() {
-        return members.iter().map(|member| root.join(member)).collect();
-    }
-    let mut dirs: Vec<PathBuf> = std::iter::once(root.to_path_buf())
-        .chain(subdirs(root))
-        .chain(subdirs(&root.join(PROJECTS_DIR)))
-        .filter(|dir| dir.join(files::GIT_DIR).exists())
-        .collect();
-    dirs.sort();
-    dirs.dedup();
-    dirs
+    members.iter().map(|member| root.join(member)).collect()
+}
+
+/// The repo holding `dir`: the Member whose worktree contains it, the
+/// innermost when they nest.
+pub fn repo_of(root: &Path, members: &[PathBuf], dir: &Path) -> Option<PathBuf> {
+    repo_dirs(root, members)
+        .into_iter()
+        .filter(|repo| dir.starts_with(repo))
+        .max_by_key(|repo| repo.components().count())
 }
 
 impl From<GitStatus> for Status {
@@ -166,18 +162,6 @@ fn repo_name(root: &Path, dir: &Path) -> String {
         return name.to_string_lossy().into_owned();
     }
     relative.to_string_lossy().into_owned()
-}
-
-fn subdirs(dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(Result::ok)
-        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
-        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|entry| entry.path())
-        .collect()
 }
 
 #[cfg(test)]
@@ -280,16 +264,24 @@ mod tests {
     }
 
     #[test]
-    fn finds_repos_in_a_plane_without_members() {
-        let plane = tempfile::tempdir().unwrap();
-        let root = plane.path();
-        for dir in ["scratch/.git", "projects/web/.git", ".hidden/.git", "notes"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
+    fn a_files_repo_is_the_innermost_member_holding_it() {
+        let root = Path::new("/planes/p");
+        let members = [
+            PathBuf::from("web"),
+            PathBuf::from("web/app"),
+            PathBuf::from("api"),
+        ];
         assert_eq!(
-            repo_dirs(root, &[]),
-            [root.join("projects/web"), root.join("scratch")]
+            repo_of(root, &members, &root.join("web/app/src")),
+            Some(root.join("web/app"))
         );
+        assert_eq!(
+            repo_of(root, &members, &root.join("web")),
+            Some(root.join("web"))
+        );
+        assert_eq!(repo_of(root, &members, &root.join("webby")), None);
+        assert_eq!(repo_of(root, &members, &root.join("notes")), None);
+        assert_eq!(repo_of(root, &[], &root.join("web")), None);
     }
 
     #[test]
