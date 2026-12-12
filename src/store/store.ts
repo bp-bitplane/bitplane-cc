@@ -68,7 +68,8 @@ export type Dialog =
     }
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
-  | { kind: "daemonInfo"; info: DaemonInfo | null };
+  | { kind: "daemonInfo"; info: DaemonInfo | null }
+  | { kind: "confirmUpdate"; busy: number };
 
 /** A Session tab by session id, or a File tab by its key within the plane. */
 export type TabId = number | FileTabKey;
@@ -108,6 +109,8 @@ export interface State {
   notice: string | null;
   /** cc's connection to this host's session daemon. */
   daemon: DaemonStatus;
+  /** Later was chosen for the daemon update; asked again on the next launch. */
+  updateDeferred: boolean;
   toolPanelOpen: boolean;
   /** The tool the panel shows when open; kept while it's collapsed. */
   activeTool: Tool;
@@ -155,6 +158,7 @@ export const initialState = (): State => ({
   scriptFailed: {},
   notice: null,
   daemon: { kind: "connecting" },
+  updateDeferred: false,
   toolPanelOpen: false,
   activeTool: "sourceControl",
   toolPanelWidth: DEFAULT_TOOL_PANEL_WIDTH,
@@ -206,11 +210,11 @@ export async function connect(): Promise<() => void> {
     events.filesChanged(here).listen((e) => applyFilesChanged(e.payload)),
     events.fileTabsChanged(here).listen((e) => applyFileTabsChanged(e.payload)),
     events.createLog.listen((e) => applyCreateLog(e.payload)),
-    events.daemonChanged.listen((e) => set({ daemon: e.payload })),
+    events.daemonChanged.listen((e) => applyDaemon(e.payload)),
   ]);
   loadSnapshot(await commands.snapshot());
   const daemon = await commands.daemonStatus().catch(() => null);
-  if (daemon) set({ daemon });
+  if (daemon) applyDaemon(daemon);
   loadUiState(await commands.uiStateLoad().catch(() => null));
   const stopSaving = saveUiStateOnChange();
   const stopGitWatch = followGitWatch();
@@ -593,6 +597,27 @@ export function dismissNotice(): void {
 export async function openDaemonInfo(): Promise<void> {
   const info = await commands.daemonInfo().catch(() => null);
   set({ dialog: { kind: "daemonInfo", info } });
+}
+
+/** A daemon update waiting on busy sessions asks once, unless deferred. */
+export function applyDaemon(daemon: DaemonStatus): void {
+  set({ daemon });
+  const update = daemon.kind === "connected" ? daemon.update : null;
+  const state = get();
+  if (update && !state.updateDeferred && !state.dialog) {
+    set({ dialog: { kind: "confirmUpdate", busy: update.busy } });
+  }
+}
+
+/** Hand the sessions to cc's daemon now, restarting the busy ones. */
+export async function updateDaemonNow(): Promise<void> {
+  set({ dialog: null });
+  await commands.daemonUpdateNow();
+}
+
+/** Keep the old daemon for this run. */
+export function deferDaemonUpdate(): void {
+  set({ dialog: null, updateDeferred: true });
 }
 
 /** Try reaching the session daemon again now, instead of after the backoff. */

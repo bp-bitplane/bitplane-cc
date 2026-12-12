@@ -74,6 +74,7 @@ export const commands = {
 	uiStateSave: (json: string) => __TAURI_INVOKE<null>("ui_state_save", { json }),
 	daemonStatus: () => __TAURI_INVOKE<DaemonStatus>("daemon_status"),
 	daemonRetry: () => __TAURI_INVOKE<void>("daemon_retry"),
+	daemonUpdateNow: () => __TAURI_INVOKE<void>("daemon_update_now"),
 	daemonInfo: () => __TAURI_INVOKE<DaemonInfo>("daemon_info"),
 };
 
@@ -258,7 +259,9 @@ export type DaemonStatus = { kind: "connecting" } | { kind: "connected"; version
  *  The daemon is a different instance from the one cc was last
  *  connected to; a reconnect to the same one is a blip.
  */
-restarted: boolean; modules: ModuleStatus[] } | { kind: "failed"; message: string; 
+restarted: boolean; modules: ModuleStatus[]; 
+/**  cc ships a newer daemon build, waiting on these busy sessions. */
+update: PendingUpdate | null } | { kind: "failed"; message: string; 
 /**  The daemon's log, when it was started and never answered. */
 log: string | null };
 
@@ -336,6 +339,11 @@ export type ModuleStatus = {
  *  already runs in another session.
  */
 export type OpenError = { code: "agentLive"; message: string } | { code: "other"; message: string };
+
+/**  Handing the sessions to cc's daemon restarts these busy ones (ADR 0036). */
+export type PendingUpdate = {
+	busy: number,
+};
 
 export type Phase = "fetching" | "addingWorktrees" | "runningScripts";
 

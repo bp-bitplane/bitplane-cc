@@ -1,7 +1,13 @@
 import { CreatePlaneDialog } from "../create-plane/CreatePlaneDialog";
 import { Log } from "../create-plane/CreateProgress";
 import type { DaemonInfo } from "../ipc";
-import { closeDialog, closeSession, useStore } from "../store/store";
+import {
+  closeDialog,
+  closeSession,
+  deferDaemonUpdate,
+  updateDaemonNow,
+  useStore,
+} from "../store/store";
 import styles from "./Dialogs.module.css";
 import { Launcher } from "./Launcher";
 import { DialogActions, Modal } from "./Modal";
@@ -52,9 +58,40 @@ export function Dialogs() {
       );
     case "daemonInfo":
       return <DaemonInfoDialog info={dialog.info} />;
+    case "confirmUpdate":
+      return <ConfirmUpdateDialog busy={dialog.busy} />;
     default:
       return null;
   }
+}
+
+function ConfirmUpdateDialog({ busy }: { busy: number }) {
+  const sessions = busy === 1 ? "1 session" : `${busy} sessions`;
+  return (
+    <Modal label={`Update restarts ${sessions}`} onClose={deferDaemonUpdate}>
+      <div className={styles.body}>
+        <h3>Update restarts {sessions}</h3>
+        <p>
+          This version of cc comes with a newer session daemon. Switching to it restarts every
+          session, ending what runs in the busy ones; agents resume their conversations.
+        </p>
+        <DialogActions>
+          <button type="button" onClick={deferDaemonUpdate}>
+            Later
+          </button>
+          <button
+            type="button"
+            className="primary"
+            // biome-ignore lint/a11y/noAutofocus: Enter confirms, like a native sheet
+            autoFocus
+            onClick={() => void updateDaemonNow()}
+          >
+            Restart now
+          </button>
+        </DialogActions>
+      </div>
+    </Modal>
+  );
 }
 
 function CreateLogDialog({ planeId }: { planeId: string }) {

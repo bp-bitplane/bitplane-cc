@@ -2,19 +2,22 @@
 //! window. It starts the bundled daemon when none answers and reconnects when
 //! the connection drops.
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
-use bitplane_protocol::hello::Capability;
-use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification};
+use bitplane_protocol::hello::{Capability, DaemonShutdownParams};
+use bitplane_protocol::session::{SessionBusyResult, SessionListResult, SessionRef};
+use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification, PROTOCOL_VERSION, method};
 use bitplane_sessiond::autostart::{StartError, connect_or_start};
 use bitplane_sessiond::client::{ClientError, Handle, Streams};
 use bitplane_sessiond::paths::Dirs;
+use bitplane_sessiond::pidfile;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,6 +29,8 @@ pub const CLIENT_NAME: &str = "bitplane-cc";
 
 const RETRY_MIN: Duration = Duration::from_millis(250);
 const RETRY_MAX: Duration = Duration::from_secs(5);
+/// How long a daemon handed over may take to save its sessions and exit.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(
@@ -42,12 +47,21 @@ pub enum DaemonStatus {
         /// connected to; a reconnect to the same one is a blip.
         restarted: bool,
         modules: Vec<ModuleStatus>,
+        /// cc ships a newer daemon build, waiting on these busy sessions.
+        update: Option<PendingUpdate>,
     },
     Failed {
         message: String,
         /// The daemon's log, when it was started and never answered.
         log: Option<String>,
     },
+}
+
+/// Handing the sessions to cc's daemon restarts these busy ones (ADR 0036).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingUpdate {
+    pub busy: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -103,6 +117,12 @@ pub struct DaemonLink {
     retry: Notify,
     on_change: OnChange,
     subscribers: Mutex<Vec<Arc<dyn Subscriber>>>,
+    /// The build of the daemon cc ships; unset, cc keeps any daemon it finds.
+    shipped: OnceLock<String>,
+    /// At most one handover per run, so a daemon cc can't replace never
+    /// restarts in a loop.
+    handed_over: AtomicBool,
+    update_now: Notify,
 }
 
 impl DaemonLink {
@@ -117,7 +137,21 @@ impl DaemonLink {
             retry: Notify::new(),
             on_change,
             subscribers: Mutex::default(),
+            shipped: OnceLock::new(),
+            handed_over: AtomicBool::new(false),
+            update_now: Notify::new(),
         })
+    }
+
+    /// Hands the sessions over to cc's daemon whenever another build runs
+    /// (ADR 0036). Call before [`DaemonLink::start`].
+    pub fn ships(&self, build: String) {
+        let _ = self.shipped.set(build);
+    }
+
+    /// Hands the sessions over now, though some are busy.
+    pub fn update_now(&self) {
+        self.update_now.notify_one();
     }
 
     /// Runs the connection for the rest of the app's life. Needs a tokio
@@ -182,19 +216,38 @@ impl DaemonLink {
         let mut previous: Option<String> = None;
         let mut delay = RETRY_MIN;
         loop {
+            self.retire_older_versions().await;
             match self.connect().await {
                 Ok((handle, mut streams, hello)) => {
+                    let mut update = None;
+                    if self.outdated(&hello) {
+                        match busy_sessions(&handle).await {
+                            0 => {
+                                self.hand_over(&handle).await;
+                                continue;
+                            }
+                            busy => update = Some(PendingUpdate { busy }),
+                        }
+                    }
                     let instance = hello.daemon.instance.clone();
                     let restarted = previous.as_ref().is_some_and(|last| *last != instance);
                     previous = Some(instance);
                     delay = RETRY_MIN;
                     *self.handle.lock().unwrap() = Some(handle.clone());
                     *self.hello.lock().unwrap() = Some(hello.clone());
-                    self.set_status(connected(hello, restarted));
+                    self.set_status(connected(hello, restarted, update.clone()));
                     for subscriber in self.subscribers() {
                         subscriber.connected(handle.clone());
                     }
-                    while let Some(incoming) = next_incoming(&mut streams).await {
+                    loop {
+                        let incoming = tokio::select! {
+                            incoming = next_incoming(&mut streams) => incoming,
+                            () = self.update_now.notified(), if update.is_some() => {
+                                self.hand_over(&handle).await;
+                                break;
+                            }
+                        };
+                        let Some(incoming) = incoming else { break };
                         for subscriber in self.subscribers() {
                             match &incoming {
                                 Incoming::Event(event) => subscriber.event(event.clone()),
@@ -237,6 +290,63 @@ impl DaemonLink {
             .map_err(|error| failed(&format!("the daemon refused cc: {error}"), None))?;
         let (handle, streams) = client.split();
         Ok((handle, streams, hello))
+    }
+
+    /// Whether the daemon is another build than the one cc ships, and cc
+    /// hasn't handed over yet this run. A daemon that reports no build is one.
+    fn outdated(&self, hello: &HelloResult) -> bool {
+        let Some(shipped) = self.shipped.get() else {
+            return false;
+        };
+        !self.handed_over.load(Ordering::SeqCst) && hello.daemon.build.as_ref() != Some(shipped)
+    }
+
+    /// Asks the daemon to save its sessions for the next one and exit, and
+    /// waits for it: the next only adopts them once its lock is free.
+    async fn hand_over(&self, handle: &Handle) {
+        self.handed_over.store(true, Ordering::SeqCst);
+        let params = DaemonShutdownParams { restore: true };
+        if let Err(failure) = call::<Value>(handle, method::DAEMON_SHUTDOWN, params).await
+            && !matches!(failure, Failure::Disconnected)
+        {
+            eprintln!("bitplane-cc: the old daemon refused to hand over: {failure}");
+            return;
+        }
+        if let Ok(dirs) = &self.dirs {
+            wait_for_exit(&dirs.pidfile()).await;
+        }
+    }
+
+    /// Stops the daemons an update to a newer protocol version left behind,
+    /// so this version's adopts their sessions. cc can't speak their
+    /// protocol, so SIGTERM, which saves them for restore as a shutdown does.
+    async fn retire_older_versions(&self) {
+        let (Some(_), Ok(dirs)) = (self.shipped.get(), &self.dirs) else {
+            return;
+        };
+        for older in dirs.other_versions() {
+            let version = older
+                .runtime
+                .file_name()
+                .and_then(|name| name.to_str()?.parse().ok());
+            if !version.is_some_and(|version: u32| version < PROTOCOL_VERSION) {
+                continue;
+            }
+            let pidfile = older.pidfile();
+            if !matches!(pidfile::try_lock(&pidfile), Ok(None)) {
+                continue;
+            }
+            let Some(pid) = std::fs::read_to_string(&pidfile)
+                .ok()
+                .and_then(|pid| pid.trim().parse::<i32>().ok())
+                .filter(|pid| *pid > 0)
+            else {
+                continue;
+            };
+            // SAFETY: kill has no memory preconditions.
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+            wait_for_exit(&pidfile).await;
+        }
     }
 
     fn subscribers(&self) -> Vec<Arc<dyn Subscriber>> {
@@ -306,11 +416,40 @@ async fn next_incoming(streams: &mut Streams) -> Option<Incoming> {
     .await
 }
 
-fn connected(hello: HelloResult, restarted: bool) -> DaemonStatus {
+/// How many sessions a restart would interrupt; one that can't be asked
+/// counts as busy.
+async fn busy_sessions(handle: &Handle) -> u32 {
+    let Ok(SessionListResult { sessions }) = call(handle, method::SESSION_LIST, ()).await else {
+        return 0;
+    };
+    let mut busy = 0;
+    for session in sessions {
+        let params = SessionRef {
+            session: session.id,
+        };
+        let reply = call::<SessionBusyResult>(handle, method::SESSION_BUSY, params).await;
+        if reply.is_ok_and(|reply| !reply.busy) {
+            continue;
+        }
+        busy += 1;
+    }
+    busy
+}
+
+/// Until the daemon holding `pidfile` has exited, or [`EXIT_TIMEOUT`].
+async fn wait_for_exit(pidfile: &Path) {
+    let deadline = Instant::now() + EXIT_TIMEOUT;
+    while matches!(pidfile::try_lock(pidfile), Ok(None)) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn connected(hello: HelloResult, restarted: bool, update: Option<PendingUpdate>) -> DaemonStatus {
     DaemonStatus::Connected {
         version: hello.daemon.version,
         instance: hello.daemon.instance,
         restarted,
+        update,
         modules: hello
             .capabilities
             .into_iter()

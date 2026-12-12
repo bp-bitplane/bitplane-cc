@@ -1,5 +1,4 @@
-//! cc's Claude terminals, agent state, resume and the first-launch import
-//! against a real bitplane-sessiond with its `agent` module, served
+//! cc's Claude terminals, agent state and resume against a real bitplane-sessiond with its `agent` module, served
 //! in-process. Claude terminals launch a fake `claude`, the only one on the
 //! `PATH` the test controls; its hooks run the bundled daemon binary.
 
@@ -10,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use bitplane_cc_lib::agents::{AgentEvent, AgentInfo, AgentKindInfo, AgentState, Agents};
 use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus};
-use bitplane_cc_lib::migrate::{self, Legacy};
 use bitplane_cc_lib::sessions::{
     AgentOpen, OpenOptions, OutputSink, SessionConfig, SessionError, SessionInfo, SessionStatus,
     Sessions,
@@ -19,7 +17,6 @@ use bitplane_sessiond::agent::{Agents as AgentModule, Timing};
 use bitplane_sessiond::env::EnvMap;
 use bitplane_sessiond::paths::Dirs;
 use bitplane_sessiond::server::{Config, ServeError, serve};
-use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -275,77 +272,6 @@ async fn a_claude_terminal_that_cannot_launch_keeps_its_tab_and_retries() {
         .await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_first_launch_imports_ccs_old_tabs_and_removes_its_hooks() {
-    let host = Host::new();
-    let _daemon = host.serve().await;
-    let cc = Cc::connect(&host).await;
-    let legacy = host.legacy();
-    let gone = host.root.path().join("gone");
-    let api = host.plane.join("api");
-    std::fs::create_dir_all(&api).unwrap();
-    let entry = |key: &str, dir: &Path, title: Option<&str>, seq: u32| json!({ "key": key, "planeId": "demo", "planeDir": dir, "title": title, "seq": seq });
-    let sessions = json!({ "version": 1, "sessions": [
-        entry("k2", &host.plane, Some("build"), 2),
-        entry("k3", &gone, None, 3),
-        entry("k1", &host.plane, None, 1),
-    ] });
-    std::fs::write(&legacy.sessions, sessions.to_string()).unwrap();
-    std::fs::create_dir_all(&legacy.agents).unwrap();
-    let link = json!({ "session_id": "agent-4", "cwd": api, "hook_event_name": "Stop" });
-    std::fs::write(legacy.agents.join("k1.json"), link.to_string()).unwrap();
-    std::fs::write(legacy.agents.join("k1.pid"), "1").unwrap();
-    let settings = legacy.claude_settings.clone().unwrap();
-    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-    let foreign = json!({ "hooks": [{ "type": "command", "command": "notify-me" }] });
-    let ours =
-        json!({ "hooks": [{ "type": "command", "command": "cat > /dev/null # BITPLANE_CC v2" }] });
-    std::fs::write(
-        &settings,
-        json!({ "hooks": { "Stop": [foreign, ours], "SessionEnd": [ours] } }).to_string(),
-    )
-    .unwrap();
-
-    migrate::import(&legacy, &cc.sessions).await;
-
-    let mut tabs = cc.sessions.list();
-    tabs.sort_by_key(|t| t.seq);
-    assert_eq!(
-        tabs.iter()
-            .map(|t| (t.name.as_deref(), t.agent.as_deref()))
-            .collect::<Vec<_>>(),
-        [(None, Some("claude")), (Some("build"), None)]
-    );
-    let resumed = cc
-        .wait_for_agent("agent-4", |a| a.state == AgentState::Idle)
-        .await;
-    assert_eq!(resumed.session.as_deref(), Some(tabs[0].key.as_str()));
-    assert_eq!(resumed.cwd, api.display().to_string());
-    assert!(
-        host.calls()
-            .starts_with(&format!("{} --settings ", api.display()))
-    );
-    assert!(!legacy.sessions.exists());
-    assert!(!legacy.agents.exists());
-    let after: Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
-    assert_eq!(after, json!({ "hooks": { "Stop": [foreign] } }));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_import_without_a_daemon_keeps_the_old_tabs() {
-    let host = Host::new();
-    let cc = Cc::disconnected(&host);
-    let legacy = host.legacy();
-    let sessions = json!({ "version": 1, "sessions": [
-        { "key": "k1", "planeId": "demo", "planeDir": host.plane, "title": null, "seq": 1 },
-    ] });
-    std::fs::write(&legacy.sessions, sessions.to_string()).unwrap();
-
-    migrate::import(&legacy, &cc.sessions).await;
-
-    assert!(legacy.sessions.exists());
-}
-
 fn claude(resume: Option<&str>, cwd: Option<&str>) -> AgentOpen {
     AgentOpen {
         kind: "claude".into(),
@@ -364,9 +290,8 @@ struct Host {
     plane: PathBuf,
     bin: PathBuf,
     log: PathBuf,
-    home: PathBuf,
     env: EnvMap,
-    root: tempfile::TempDir,
+    _root: tempfile::TempDir,
 }
 
 impl Host {
@@ -402,9 +327,8 @@ impl Host {
             plane,
             bin,
             log,
-            home,
             env,
-            root,
+            _root: root,
         }
     }
 
@@ -420,16 +344,6 @@ impl Host {
     /// The launches the fake `claude` refused.
     fn bad(&self) -> String {
         std::fs::read_to_string(self.log.join("bad")).unwrap_or_default()
-    }
-
-    fn legacy(&self) -> Legacy {
-        let data = self.root.path().join("data");
-        std::fs::create_dir_all(&data).unwrap();
-        Legacy {
-            sessions: data.join("sessions.json"),
-            agents: data.join("agents"),
-            claude_settings: Some(self.home.join(".claude").join("settings.json")),
-        }
     }
 
     /// Stopped when dropped with the runtime, hanging up its sessions.
@@ -499,12 +413,6 @@ impl Cc {
         }
         cc.sessions.ready(Duration::from_secs(10)).await;
         cc
-    }
-
-    /// Never connects: nothing serves the host's socket.
-    fn disconnected(host: &Host) -> Self {
-        let (status_tx, _) = mpsc::unbounded_channel();
-        Self::new(host, status_tx)
     }
 
     fn new(host: &Host, statuses: mpsc::UnboundedSender<DaemonStatus>) -> Self {

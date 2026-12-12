@@ -16,7 +16,6 @@ use crate::env::{self, EnvMap};
 use crate::files;
 use crate::git;
 use crate::jobs::{CreateEvent, CreateInfo, CreateLogEvent, JobEmitters, Jobs};
-use crate::migrate::{self, Legacy};
 use crate::persist;
 use crate::planes::{self, AppStatus, PlaneKind, PlaneRow, Planes};
 use crate::sessions::{SessionConfig, SessionEvent, SessionInfo, Sessions};
@@ -28,10 +27,6 @@ use crate::workspace::{
 /// How long `snapshot` waits for the daemon's sessions, planes and jobs, so
 /// the UI state it restores finds its tabs and a running create shows.
 const SESSIONS_READY: Duration = Duration::from_secs(3);
-
-/// How long the legacy import waits for the daemon; the import runs again on
-/// the next launch if it never answered.
-const IMPORT_READY: Duration = Duration::from_secs(30);
 
 /// `planes_changed`: the whole sidebar model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -64,15 +59,6 @@ pub struct DataDir(pub PathBuf);
 impl DataDir {
     pub fn ui_state(&self) -> PathBuf {
         self.0.join("ui-state.json")
-    }
-
-    /// What cc restored itself before the daemon owned sessions (ADR 0028).
-    pub fn legacy(&self, home: Option<&Path>) -> Legacy {
-        Legacy {
-            sessions: self.0.join("sessions.json"),
-            agents: self.0.join("agents"),
-            claude_settings: home.map(|home| home.join(".claude").join("settings.json")),
-        }
     }
 }
 
@@ -208,18 +194,6 @@ impl App {
             return Ok(());
         };
         persist::write_atomic(&dir.ui_state(), json.as_bytes()).map_err(|e| e.to_string())
-    }
-
-    /// Import the tabs and agent links cc kept before the daemon, once the
-    /// daemon's own sessions are mirrored.
-    pub async fn import_legacy(&self) {
-        let Some(dir) = &self.data_dir else { return };
-        self.sessions.ready(IMPORT_READY).await;
-        migrate::import(&dir.legacy(self.home().as_deref()), &self.sessions).await;
-    }
-
-    pub fn home(&self) -> Option<PathBuf> {
-        self.original_env.get("HOME").map(PathBuf::from)
     }
 
     /// Watch `plane_id`'s expanded folders for `window`'s Files, or stop with `None`.
