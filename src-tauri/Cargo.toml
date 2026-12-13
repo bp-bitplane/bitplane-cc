@@ -27,9 +27,9 @@ similar = "2"
 base64 = "0.22"
 tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt-multi-thread", "io-util"] }
 libc = "0.2"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "647db8f7da6e82268904a40c984e5faa0643463d" }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "f106f6ff2c2a5f9622051f03e4243e0076b4e7cd" }
 # Also the rev scripts/build-sidecar.sh bundles, so cc's client and its daemon match.
-bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "9e8fb6a88bedcb2b7e1864913cae7884d8b1432c" }
+bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "e56380bc364ce6092fbbf8e95d9b0d85d840ea5a" }
 
 [dev-dependencies]
 tempfile = "3"

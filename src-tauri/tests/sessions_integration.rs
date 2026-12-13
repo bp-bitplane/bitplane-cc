@@ -384,6 +384,7 @@ impl Host {
             peer_uid: unsafe { libc::getuid() },
             modules: vec![bitplane_sessiond::session::Sessions::module()],
             env: Some(self.env.clone()),
+            settings: self.dirs.state.join("settings.toml"),
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

@@ -319,6 +319,7 @@ impl InProcess {
             peer_uid: unsafe { libc::getuid() },
             modules,
             env: Some(EnvMap::new()),
+            settings: dirs.state.join("settings.toml"),
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;
