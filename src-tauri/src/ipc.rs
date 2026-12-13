@@ -4,7 +4,10 @@
 //! specta can't describe, so they're registered beside the typed commands and
 //! wrapped by hand in `src/ipc/pty.ts`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use bitplane_protocol::settings::{Settings, SettingsSetParams};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -15,6 +18,7 @@ use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_commands, collect_
 
 use crate::agents::{AgentEvent, AgentKindInfo};
 use crate::app::{App, PlanesModel, Snapshot};
+use crate::cc_settings::{CcSettings, CcSettingsStore};
 use crate::contract::{BranchIntent, ErrorEnvelope};
 use crate::daemon::{DaemonInfo, DaemonLink, DaemonStatus};
 use crate::diff::{DiffMode, FileContents, FileDiff, FileText};
@@ -27,10 +31,12 @@ use crate::sessions::{
     AgentOpen, BusyInfo, OpenOptions, OutputSink, SessionError, SessionEvent, SessionId,
     SessionInfo,
 };
+use crate::settings::{self, SettingsError};
 use crate::workspace::{FileTabsEvent, FilesEvent, GitTarget, SourceControlEvent};
 
 pub type AppState = Arc<App>;
 pub type DaemonState = Arc<DaemonLink>;
+pub type CcSettingsState = Arc<CcSettingsStore>;
 
 /// Header carrying the session id on `pty_write`.
 pub const SESSION_HEADER: &str = "x-session-id";
@@ -82,6 +88,9 @@ pub struct FileTabsChanged(pub FileTabsEvent);
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct DaemonChanged(pub DaemonStatus);
 
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct CcSettingsChanged(pub CcSettings);
+
 /// The typed half of the IPC surface.
 pub fn builder() -> Builder<Wry> {
     Builder::<Wry>::new()
@@ -115,6 +124,12 @@ pub fn builder() -> Builder<Wry> {
             daemon_retry,
             daemon_update_now,
             daemon_info,
+            daemon_restart,
+            host_settings_get,
+            host_settings_set,
+            host_claude_lookup,
+            cc_settings,
+            cc_settings_set_accent,
         ])
         .events(collect_events![
             PlanesChanged,
@@ -126,7 +141,8 @@ pub fn builder() -> Builder<Wry> {
             SourceControlChanged,
             FilesChanged,
             FileTabsChanged,
-            DaemonChanged
+            DaemonChanged,
+            CcSettingsChanged
         ])
         .error_handling(ErrorHandlingMode::Throw)
         .dangerously_cast_bigints_to_number()
@@ -176,6 +192,61 @@ fn daemon_retry(daemon: State<'_, DaemonState>) {
 #[specta::specta]
 fn daemon_update_now(daemon: State<'_, DaemonState>) {
     daemon.update_now();
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn daemon_restart(daemon: State<'_, DaemonState>) -> Result<(), String> {
+    daemon.restart().await
+}
+
+/// The host's sessiond settings: the file now, what is in effect, and what
+/// the next start would resolve.
+#[tauri::command]
+#[specta::specta]
+async fn host_settings_get(daemon: State<'_, DaemonState>) -> Result<Settings, SettingsError> {
+    settings::get(&daemon).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn host_settings_set(
+    daemon: State<'_, DaemonState>,
+    params: SettingsSetParams,
+) -> Result<Settings, SettingsError> {
+    settings::set(&daemon, params).await
+}
+
+/// Where `claude` would resolve with these, unsaved, env tables; `null`
+/// unsets. Resolved over cc's own login env, which stands in for the local
+/// daemon's capture.
+#[tauri::command]
+#[specta::specta]
+fn host_claude_lookup(
+    app: State<'_, AppState>,
+    env: BTreeMap<String, Option<String>>,
+    agent_env: BTreeMap<String, Option<String>>,
+) -> Option<String> {
+    settings::claude_on_path(&app.tool_env(), &env, &agent_env)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn cc_settings(settings: State<'_, CcSettingsState>) -> CcSettings {
+    settings.get()
+}
+
+/// Saves `accent` and tells every window.
+#[tauri::command]
+#[specta::specta]
+fn cc_settings_set_accent(
+    handle: tauri::AppHandle,
+    settings: State<'_, CcSettingsState>,
+    accent: String,
+) -> Result<CcSettings, String> {
+    let saved = settings.set_accent(&accent)?;
+    let _ = CcSettingsChanged(saved.clone()).emit(&handle);
+    Ok(saved)
 }
 
 #[tauri::command]

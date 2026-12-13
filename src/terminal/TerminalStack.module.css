@@ -3,6 +3,11 @@
   inset: 0;
 }
 
+.dimmed {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .pane {
   position: absolute;
   inset: 0;

@@ -290,6 +290,7 @@ impl Host {
             peer_uid: unsafe { libc::getuid() },
             modules: vec![Plane::module()],
             env: Some(env),
+            settings: dirs.state.join("settings.toml"),
         };
         let host = Self {
             dirs,

@@ -134,20 +134,13 @@ describe("Sidebar", () => {
     expect(screen.getByText("Couldn't read your shell environment")).toBeInTheDocument();
   });
 
-  it("opens the daemon info from the footer icon", async () => {
-    const info = {
-      hello: '{ "protocolVersion": 1 }',
-      pid: 42,
-      executable: "/cc/bitplane-sessiond",
-      bundled: "/cc/bitplane-sessiond",
-      socket: "/run/sessiond.sock",
-      log: "/state/sessiond.log",
-    };
-    mockBackend({ daemon_info: () => info });
+  it("opens Settings from the footer gear, where the daemon info moved", async () => {
+    mockBackend();
     seed({ planes: planesModel([]) });
     render(<Sidebar />);
-    await userEvent.click(screen.getByRole("button", { name: "Session daemon info" }));
-    expect(useStore.getState().dialog).toEqual({ kind: "daemonInfo", info });
+    expect(screen.queryByRole("button", { name: "Session daemon info" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Settings (⌘,)" }));
+    expect(useStore.getState().settingsPage).toBe("local");
   });
 
   describe("context menu", () => {

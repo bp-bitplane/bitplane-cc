@@ -529,6 +529,7 @@ async fn serve_daemon(dirs: &Dirs, env: &EnvMap) -> Daemon {
             bitplane_sessiond::git::Git::module(),
         ],
         env: Some(env.clone()),
+        settings: dirs.state.join("settings.toml"),
     };
     let served = tokio::spawn(async move {
         serve(config, async move {

@@ -76,12 +76,29 @@ export const commands = {
 	daemonRetry: () => __TAURI_INVOKE<void>("daemon_retry"),
 	daemonUpdateNow: () => __TAURI_INVOKE<void>("daemon_update_now"),
 	daemonInfo: () => __TAURI_INVOKE<DaemonInfo>("daemon_info"),
+	daemonRestart: () => __TAURI_INVOKE<null>("daemon_restart"),
+	/**
+	 *  The host's sessiond settings: the file now, what is in effect, and what
+	 *  the next start would resolve.
+	 */
+	hostSettingsGet: () => __TAURI_INVOKE<Settings>("host_settings_get"),
+	hostSettingsSet: (params: SettingsSetParams) => __TAURI_INVOKE<Settings>("host_settings_set", { params }),
+	/**
+	 *  Where `claude` would resolve with these, unsaved, env tables; `null`
+	 *  unsets. Resolved over cc's own login env, which stands in for the local
+	 *  daemon's capture.
+	 */
+	hostClaudeLookup: (env: { [key in string]: string | null }, agentEnv: { [key in string]: string | null }) => __TAURI_INVOKE<string | null>("host_claude_lookup", { env, agentEnv }),
+	ccSettings: () => __TAURI_INVOKE<CcSettings>("cc_settings"),
+	/**  Saves `accent` and tells every window. */
+	ccSettingsSetAccent: (accent: string) => __TAURI_INVOKE<CcSettings>("cc_settings_set_accent", { accent }),
 };
 
 /** Events */
 export const events = {
 	agentChanged: makeEvent<AgentChanged>("agent-changed"),
 	agentKindsChanged: makeEvent<AgentKindsChanged>("agent-kinds-changed"),
+	ccSettingsChanged: makeEvent<CcSettingsChanged>("cc-settings-changed"),
 	createChanged: makeEvent<CreateChanged>("create-changed"),
 	createLog: makeEvent<CreateLog>("create-log"),
 	daemonChanged: makeEvent<DaemonChanged>("daemon-changed"),
@@ -168,6 +185,30 @@ export type BusyInfo = {
 	processName: string | null,
 };
 
+export type Capture = {
+	enabled: boolean,
+	timeoutSecs: number,
+	status: CaptureStatus,
+};
+
+/**  `failed`: the daemon's own environment is the base layer instead. */
+export type CaptureStatus = "ok" | "disabled" | { failed: string } | "unknown";
+
+export type CcSettings = {
+	path: string,
+	/**
+	 *  The file as it was last read or written; `invalid`, `unreadable`
+	 *  and `newerVersion` lock editing.
+	 */
+	file: SettingsFile,
+	/**  `#rrggbb`, the default when the file doesn't give a valid one. */
+	accent: string,
+	defaultAccent: string,
+	warnings: SettingsWarning[],
+};
+
+export type CcSettingsChanged = CcSettings;
+
 export type Change = {
 	path: string,
 	kind: ChangeKind,
@@ -176,6 +217,18 @@ export type Change = {
 };
 
 export type ChangeKind = "modified" | "typeChanged" | "added" | "deleted" | "renamed" | "copied" | "conflicted";
+
+/**  `path` is `null` when no `claude` was found. */
+export type ClaudeCommand = {
+	path: string | null,
+	source: ClaudeCommandSource,
+};
+
+export type ClaudeCommandSource = 
+/**  `[agent.claude] command`. */
+"setting" | 
+/**  The first `claude` on the Claude-terminal `PATH`. */
+"path" | "unknown";
 
 /**  What the create dialog asks for; mapped onto bp's `PlaneCreateRequest`. */
 export type CreateArgs = {
@@ -252,6 +305,10 @@ export type DaemonInfo = {
 	bundled: string,
 	socket: string | null,
 	log: string | null,
+	/**  When the running daemon took its pidfile, in Unix milliseconds. */
+	startedAt: number | null,
+	/**  This host's name. */
+	host: string,
 };
 
 export type DaemonStatus = { kind: "connecting" } | { kind: "connected"; version: string; instance: string; 
@@ -261,9 +318,18 @@ export type DaemonStatus = { kind: "connecting" } | { kind: "connected"; version
  */
 restarted: boolean; modules: ModuleStatus[]; 
 /**  cc ships a newer daemon build, waiting on these busy sessions. */
-update: PendingUpdate | null } | { kind: "failed"; message: string; 
+update: PendingUpdate | null; 
+/**  How the instance loaded the host's settings file. */
+settings: SettingsSummary } | 
+/**
+ *  cc asked the daemon to shut down so a new instance restores the
+ *  sessions; ends on the next `hello`, or in `Failed`.
+ */
+{ kind: "restarting" } | { kind: "failed"; message: string; 
 /**  The daemon's log, when it was started and never answered. */
-log: string | null };
+log: string | null; 
+/**  A daemon restart failed: no new instance came up. */
+daemonRestart: boolean };
 
 export type DiffMode = 
 /**  HEAD ↔ index. */
@@ -292,6 +358,28 @@ export type FileEntry = {
 };
 
 export type FileKind = "file" | "directory";
+
+/**
+ *  `invalid`, `unreadable` and `newerVersion` mean the daemon loads no settings and
+ *  `settings.set` refuses to write.
+ */
+export type FileStatus = "ok" | "missing" | 
+/**  Not valid TOML; `line` and `col` are 1-based. */
+({ invalid: {
+	message: string,
+	line: number,
+	col: number,
+} }) & { newerVersion?: never; unreadable?: never } | 
+/**  The file exists but couldn't be read, e.g. permission denied. */
+({ unreadable: {
+	message: string,
+} }) & { invalid?: never; newerVersion?: never } | 
+/**  Written for a daemon that knows a newer `version`. */
+({ newerVersion: {
+	version: number,
+} }) & { invalid?: never; unreadable?: never } | 
+/**  Any status this build does not know, from a newer peer. */
+"unknown";
 
 export type FileTabsChanged = FileTabsEvent;
 
@@ -333,6 +421,10 @@ export type ModuleStatus = {
 	/**  Why it is unavailable, naming the fix. */
 	reason: string | null,
 };
+
+export type NextSettings = {
+	warnings: SettingsWarning[],
+} & Resolved;
 
 /**
  *  Why `session_open` failed; `agentLive` when the agent session to resume
@@ -390,6 +482,15 @@ export type RepoState = { kind: "ready"; status: Status } |
 /**  The worktree folder is gone (bp's `member_worktree_missing`). */
 { kind: "missing" } | { kind: "failed"; message: string };
 
+export type Resolved = {
+	/**  Only the variables the file names; `null` is unset. */
+	env: { [key in string]: string | null },
+	agentClaudeEnv: { [key in string]: string | null },
+	claudeCommand: ClaudeCommand,
+	shell: Shell,
+	capture: Capture,
+};
+
 export type SessionChanged = SessionEvent;
 
 /**  `session_changed`: one session, or `None` once it's closed. */
@@ -434,6 +535,91 @@ export type SessionStatus = { kind: "running" } |
 /**  The process couldn't be started. */
 { kind: "spawnFailed"; error: string };
 
+/**  In `[env]` and `[agent.claude.env]`, `false` unsets the variable. */
+export type SettingValue = string | boolean | number;
+
+/**  The reply to `settings.get` and `settings.set`. */
+export type Settings = {
+	path: string,
+	/**  A hash of the file's bytes; `null` while the file is missing. */
+	revision: string | null,
+	file: SettingsFile,
+	/**  What this daemon instance started with. */
+	loaded: SettingsLoaded,
+	/**  The file differs from what this instance loaded. */
+	pendingRestart: boolean,
+	/**  What is running. */
+	effective: Resolved,
+	/**
+	 *  The file now, resolved against this instance's login-shell capture.
+	 *  Its `capture.status` is the capture it was resolved against, not a
+	 *  prediction of the next start's.
+	 */
+	next: NextSettings,
+};
+
+/**  Why reading or writing the host's settings failed. */
+export type SettingsError = 
+/**  The file changed since the revision the write was based on. */
+{ code: "changed"; message: string } | 
+/**
+ *  The write would leave the file unloadable, or the file already is;
+ *  `op` is the index of the op at fault, when one is.
+ */
+{ code: "invalid"; message: string; op: number | null } | { code: "other"; message: string };
+
+/**  The file as it is now, saved edits not yet in effect included. */
+export type SettingsFile = {
+	status: FileStatus,
+	/**  The TOML document as JSON; `null` unless the file parses. */
+	document: unknown | null,
+};
+
+export type SettingsLoaded = {
+	revision: string | null,
+	status: FileStatus,
+	warnings: SettingsWarning[],
+};
+
+export type SettingsOp = { op: "set"; path: string[]; value: SettingValue } | { op: "remove"; path: string[] };
+
+/**
+ *  `settings.set`: `ops` apply all or none. `revision` is the one the client
+ *  last read (`null` for a missing file); a mismatch is `SETTINGS_CHANGED`.
+ *  A write that would leave the file unloadable, or any write to an
+ *  `invalid` / `newerVersion` file, is `INVALID_PARAMS` with `SETTINGS_INVALID`.
+ */
+export type SettingsSetParams = {
+	revision: string | null,
+	ops: SettingsOp[],
+};
+
+/**  `hello.settings`: enough to badge the host without `settings.get`. */
+export type SettingsSummary = {
+	/**  The file was not loaded: invalid TOML or a newer `version`. */
+	error: string | null,
+	captureError: string | null,
+	warnings: number,
+};
+
+/**  A problem with one entry; the rest of the file still applies. */
+export type SettingsWarning = {
+	path: string[],
+	kind: WarningKind,
+	message: string,
+};
+
+export type Shell = {
+	path: string,
+	source: ShellSource,
+};
+
+export type ShellSource = 
+/**  `[terminal] shell`. */
+"setting" | 
+/**  `$SHELL`, the account database, then `/bin/sh`. */
+"fallback" | "unknown";
+
 /**  Everything the frontend mirrors, for `snapshot`. */
 export type Snapshot = {
 	planes: PlanesModel,
@@ -466,6 +652,22 @@ export type Tracking = {
 };
 
 export type WaitingReason = "permission" | "input" | "other";
+
+export type WarningKind = 
+/**  `${VAR}` names a variable the layer below doesn't define. */
+"undefinedVariable" | 
+/**  A malformed `${…}`; the entry is ignored. */
+"badExpansion" | 
+/**  A variable the daemon sets itself; the entry is ignored. */
+"protectedVariable" | 
+/**  A value of the wrong type or out of range; the default applies. */
+"invalidValue" | 
+/**  `[agent.claude] command` is relative, missing or not executable. */
+"badCommand" | 
+/**  `[terminal] shell` is relative, missing or not executable. */
+"badShell" | 
+/**  A key this daemon doesn't know; ignored. */
+"unknownKey" | "unknown";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

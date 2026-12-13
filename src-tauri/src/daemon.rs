@@ -31,6 +31,9 @@ const RETRY_MIN: Duration = Duration::from_millis(250);
 const RETRY_MAX: Duration = Duration::from_secs(5);
 /// How long a daemon handed over may take to save its sessions and exit.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(15);
+/// A daemon restart's only timer: a shutdown left unanswered this long leaves
+/// cc on the old instance.
+const SHUTDOWN_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(
@@ -49,12 +52,29 @@ pub enum DaemonStatus {
         modules: Vec<ModuleStatus>,
         /// cc ships a newer daemon build, waiting on these busy sessions.
         update: Option<PendingUpdate>,
+        /// How the instance loaded the host's settings file.
+        settings: SettingsSummary,
     },
+    /// cc asked the daemon to shut down so a new instance restores the
+    /// sessions; ends on the next `hello`, or in `Failed`.
+    Restarting,
     Failed {
         message: String,
         /// The daemon's log, when it was started and never answered.
         log: Option<String>,
+        /// A daemon restart failed: no new instance came up.
+        daemon_restart: bool,
     },
+}
+
+/// `hello.settings`: enough to badge the host without `settings.get`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSummary {
+    /// The file was not loaded: invalid TOML or a newer `version`.
+    pub error: Option<String>,
+    pub capture_error: Option<String>,
+    pub warnings: u32,
 }
 
 /// Handing the sessions to cc's daemon restarts these busy ones (ADR 0036).
@@ -86,6 +106,10 @@ pub struct DaemonInfo {
     pub bundled: String,
     pub socket: Option<String>,
     pub log: Option<String>,
+    /// When the running daemon took its pidfile, in Unix milliseconds.
+    pub started_at: Option<f64>,
+    /// This host's name.
+    pub host: String,
 }
 
 pub type OnChange = Arc<dyn Fn(DaemonStatus) + Send + Sync>;
@@ -123,6 +147,9 @@ pub struct DaemonLink {
     /// restarts in a loop.
     handed_over: AtomicBool,
     update_now: Notify,
+    /// The instance a daemon restart is replacing, from the shutdown request
+    /// until the next connection attempt.
+    restarting: Mutex<Option<String>>,
 }
 
 impl DaemonLink {
@@ -140,6 +167,7 @@ impl DaemonLink {
             shipped: OnceLock::new(),
             handed_over: AtomicBool::new(false),
             update_now: Notify::new(),
+            restarting: Mutex::new(None),
         })
     }
 
@@ -204,7 +232,39 @@ impl DaemonLink {
             bundled: self.exe.display().to_string(),
             socket: dirs.map(|dirs| dirs.socket().display().to_string()),
             log: dirs.map(|dirs| dirs.log().display().to_string()),
+            started_at: dirs
+                .and_then(|dirs| std::fs::metadata(dirs.pidfile()).ok()?.modified().ok())
+                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|since| since.as_millis() as f64),
+            host: host_name(),
         }
+    }
+
+    /// Asks the daemon to save its sessions and exit; the reconnect starts a
+    /// new instance, which restores them. An error means the daemon refused
+    /// or didn't reply in time, and cc is still connected to it.
+    pub async fn restart(&self) -> Result<(), String> {
+        let previous = self.status();
+        let (DaemonStatus::Connected { instance, .. }, Some(handle)) = (&previous, self.handle())
+        else {
+            return Err(Failure::Disconnected.to_string());
+        };
+        *self.restarting.lock().unwrap() = Some(instance.clone());
+        self.set_status(DaemonStatus::Restarting);
+        let params = DaemonShutdownParams { restore: true };
+        let reply = tokio::time::timeout(
+            SHUTDOWN_REPLY_TIMEOUT,
+            call::<Value>(&handle, method::DAEMON_SHUTDOWN, params),
+        )
+        .await;
+        let error = match reply {
+            Ok(Ok(_) | Err(Failure::Disconnected)) => return Ok(()),
+            Ok(Err(failure)) => failure.to_string(),
+            Err(_) => "no reply".to_string(),
+        };
+        self.restarting.lock().unwrap().take();
+        self.set_status(previous);
+        Err(error)
     }
 
     /// Tries again at once instead of waiting out the backoff.
@@ -215,10 +275,24 @@ impl DaemonLink {
     async fn supervise(self: Arc<Self>) {
         let mut previous: Option<String> = None;
         let mut delay = RETRY_MIN;
+        // Until a connection succeeds, a failure is the restart's.
+        let mut daemon_restart_failed = false;
         loop {
             self.retire_older_versions().await;
             match self.connect().await {
                 Ok((handle, mut streams, hello)) => {
+                    let replaced = self.restarting.lock().unwrap().take();
+                    if replaced.as_ref() == Some(&hello.daemon.instance) {
+                        self.set_status(DaemonStatus::Failed {
+                            message: "the daemon didn't shut down".into(),
+                            log: None,
+                            daemon_restart: true,
+                        });
+                        drop((handle, streams));
+                        self.retry.notified().await;
+                        continue;
+                    }
+                    daemon_restart_failed = false;
                     let mut update = None;
                     if self.outdated(&hello) {
                         match busy_sessions(&handle).await {
@@ -256,11 +330,18 @@ impl DaemonLink {
                         }
                     }
                     self.handle.lock().unwrap().take();
-                    self.set_status(DaemonStatus::Connecting);
+                    if self.restarting.lock().unwrap().is_none() {
+                        self.set_status(DaemonStatus::Connecting);
+                    }
                 }
                 // Stays failed while retrying, so the banner doesn't flicker.
-                Err(failed) => {
-                    self.set_status(failed);
+                Err((message, log)) => {
+                    daemon_restart_failed |= self.restarting.lock().unwrap().take().is_some();
+                    self.set_status(DaemonStatus::Failed {
+                        message,
+                        log,
+                        daemon_restart: daemon_restart_failed,
+                    });
                     tokio::select! {
                         () = tokio::time::sleep(delay) => {}
                         () = self.retry.notified() => {}
@@ -271,23 +352,22 @@ impl DaemonLink {
         }
     }
 
-    async fn connect(&self) -> Result<(Handle, Streams, HelloResult), DaemonStatus> {
+    /// On failure, why and the daemon's log when it was started.
+    async fn connect(&self) -> Result<(Handle, Streams, HelloResult), (String, Option<String>)> {
         let dirs = self
             .dirs
             .as_ref()
-            .map_err(|message| failed(message, None))?;
+            .map_err(|message| (message.clone(), None))?;
         let client = connect_or_start(dirs, &self.exe)
             .await
             .map_err(|error| match &error {
-                StartError::Timeout { log } => {
-                    failed(&error.to_string(), Some(log.display().to_string()))
-                }
-                StartError::Spawn(_) => failed(&error.to_string(), None),
+                StartError::Timeout { log } => (error.to_string(), Some(log.display().to_string())),
+                StartError::Spawn(_) => (error.to_string(), None),
             })?;
         let hello = client
             .hello(CLIENT_NAME)
             .await
-            .map_err(|error| failed(&format!("the daemon refused cc: {error}"), None))?;
+            .map_err(|error| (format!("the daemon refused cc: {error}"), None))?;
         let (handle, streams) = client.split();
         Ok((handle, streams, hello))
     }
@@ -450,6 +530,11 @@ fn connected(hello: HelloResult, restarted: bool, update: Option<PendingUpdate>)
         instance: hello.daemon.instance,
         restarted,
         update,
+        settings: SettingsSummary {
+            error: hello.settings.error,
+            capture_error: hello.settings.capture_error,
+            warnings: hello.settings.warnings,
+        },
         modules: hello
             .capabilities
             .into_iter()
@@ -462,10 +547,17 @@ fn connected(hello: HelloResult, restarted: bool, update: Option<PendingUpdate>)
     }
 }
 
-fn failed(message: &str, log: Option<String>) -> DaemonStatus {
-    DaemonStatus::Failed {
-        message: message.into(),
-        log,
+fn host_name() -> String {
+    let mut buf = [0u8; 256];
+    // SAFETY: gethostname writes at most `buf.len()` bytes into `buf`.
+    let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
+    let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    let name = String::from_utf8_lossy(&buf[..len]);
+    let name = name.trim_end_matches(".local");
+    if ok && !name.is_empty() {
+        name.to_string()
+    } else {
+        "This computer".into()
     }
 }
 
