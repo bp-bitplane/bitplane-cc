@@ -33,6 +33,10 @@ A context menu is defined once as `MenuEntry[]`. cc renders the plane menu nativ
 
 New shadcn components are added with `pnpm dlx shadcn add <name>` from this directory, then restyled to the tokens and density below.
 
+## Mockups
+
+`mockups/` is a Vite app that draws every cc screen and state, with the theme, accent and window size switchable from its toolbar. Screens are built only from this package's exports and fixtures, through `mockups/shell.tsx`. The terminal, diff, file tree and Markdown views are static stand-ins in `mockups/stand-ins/`. Dialogs portal into the mock window through `PortalContainer`.
+
 ## Token rules
 
 - Names follow shadcn/ui: `background`, `foreground`, `card`, `popover`, `accent` (the hover surface), `primary` (the brand colour), `destructive`, `border`, `input`, `ring`.
@@ -52,5 +56,6 @@ New shadcn components are added with `pnpm dlx shadcn add <name>` from this dire
 
 ```sh
 pnpm --filter @bitplane/ui storybook   # component and token docs on :6006
+pnpm --filter @bitplane/ui mockups     # every cc screen and state on :6007
 pnpm --filter @bitplane/ui test        # contrast and accent tests
 ```

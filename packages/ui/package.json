@@ -13,7 +13,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "mockups": "vite --config mockups/vite.config.ts"
   },
   "peerDependencies": {
     "react": "^19.2.0"

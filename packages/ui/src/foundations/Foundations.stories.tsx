@@ -122,10 +122,7 @@ export const TerminalPalette: StoryObj = {
   render: () => (
     <BothThemes>
       {() => (
-        <div
-          className="rounded-md border p-3 font-mono text-sm"
-          style={{ background: "var(--terminal-background)", color: "var(--terminal-foreground)" }}
-        >
+        <div className="rounded-md border bg-terminal-background p-3 font-mono text-sm text-terminal-foreground">
           <div className="mb-2">
             ~/planes/bitplane-cc ${" "}
             <span style={{ background: "var(--terminal-selection)" }}>git</span>

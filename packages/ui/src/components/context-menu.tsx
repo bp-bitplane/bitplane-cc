@@ -1,6 +1,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import type { ComponentProps } from "react";
 import { cn } from "#lib/cn";
+import { usePortalContainer } from "#lib/portal";
 
 const ContextMenu = ContextMenuPrimitive.Root;
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
@@ -15,7 +16,7 @@ const menuClasses = {
 
 function ContextMenuContent({ className, ...props }: ContextMenuPrimitive.Popup.Props) {
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={usePortalContainer()}>
       <ContextMenuPrimitive.Positioner className="z-50">
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"

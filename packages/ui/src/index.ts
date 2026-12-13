@@ -16,4 +16,5 @@ export * from "./components/table";
 export * from "./components/tabs";
 export * from "./components/tooltip";
 export { cn } from "./lib/cn";
+export { PortalContainer } from "./lib/portal";
 export * from "./menu/menu";

@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { ComponentProps } from "react";
 import { cn } from "#lib/cn";
+import { usePortalContainer } from "#lib/portal";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -12,7 +13,7 @@ function DialogContent({
   ...props
 }: DialogPrimitive.Popup.Props & { size?: "default" | "wide" }) {
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={usePortalContainer()}>
       <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-overlay" />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
