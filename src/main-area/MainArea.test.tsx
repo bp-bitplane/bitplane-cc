@@ -5,7 +5,9 @@ import {
   agent,
   connectedDaemon,
   createInfo,
+  LOCAL_ID,
   mockBackend,
+  onLocal,
   plane,
   planesModel,
   seed,
@@ -103,13 +105,13 @@ describe("session daemon banners", () => {
     const backend = mockBackend();
     seed({
       planes: planesModel([plane("a")]),
-      daemon: {
+      ...onLocal({
         kind: "failed",
         message: "the local gateway didn't answer within 5s",
         log: "/s/gateway.log",
         daemonRestart: false,
         gateway: true,
-      },
+      }),
     });
     render(<MainArea />);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -123,13 +125,13 @@ describe("session daemon banners", () => {
     const backend = mockBackend();
     seed({
       planes: planesModel([plane("a")]),
-      daemon: {
+      ...onLocal({
         kind: "failed",
         message: "no compatible daemon running (found: none)",
         log: null,
         daemonRestart: false,
         gateway: false,
-      },
+      }),
     });
     render(<MainArea />);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -141,7 +143,7 @@ describe("session daemon banners", () => {
 
   it("says the daemon is restarting", () => {
     mockBackend();
-    seed({ planes: planesModel([plane("a")]), daemon: { kind: "restarting" } });
+    seed({ planes: planesModel([plane("a")]), ...onLocal({ kind: "restarting" }) });
     render(<MainArea />);
     expect(screen.getByRole("alert")).toHaveTextContent("Restarting the session daemon…");
   });
@@ -150,13 +152,13 @@ describe("session daemon banners", () => {
     const backend = mockBackend();
     seed({
       planes: planesModel([plane("a")]),
-      daemon: {
+      ...onLocal({
         kind: "failed",
         message: "did not answer within 5s",
         log: "/s/d.log",
         daemonRestart: true,
         gateway: false,
-      },
+      }),
     });
     render(<MainArea />);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -171,14 +173,17 @@ describe("session daemon banners", () => {
     seed({
       planes: planesModel([plane("a")]),
       sessions: sessionsById(session(1, "a")),
-      daemon: connectedDaemon({
-        modules: [{ module: "plane", available: false, reason: "install bitplane-cli" }],
-      }),
+      ...onLocal(
+        connectedDaemon({
+          modules: [{ module: "plane", available: false, reason: "install bitplane-cli" }],
+        }),
+      ),
     });
     render(<MainArea />);
     await userEvent.click(screen.getByRole("button", { name: "Restart daemon" }));
     expect(useStore.getState().dialog).toEqual({
       kind: "confirmRestart",
+      host: LOCAL_ID,
       sessions: [{ id: 1, busy: null }],
     });
     expect(backend.called("daemon_restart")).toHaveLength(0);
@@ -188,7 +193,7 @@ describe("session daemon banners", () => {
     mockBackend();
     seed({
       planes: planesModel([plane("a")]),
-      daemon: {
+      ...onLocal({
         kind: "connected",
         version: "0.1.0",
         instance: "i1",
@@ -202,7 +207,7 @@ describe("session daemon banners", () => {
           { module: "git", available: true, reason: null },
         ],
         settings: { error: null, captureError: null, warnings: 0 },
-      },
+      }),
     });
     render(<MainArea />);
     const alerts = screen.getAllByRole("alert");

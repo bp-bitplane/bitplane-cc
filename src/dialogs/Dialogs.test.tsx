@@ -1,21 +1,22 @@
 import { render, screen, within } from "@testing-library/react";
-import { mockBackend, seed } from "../test/fixtures";
+import { LOCAL_ID, mockBackend, onLocal, seed } from "../test/fixtures";
 import { Dialogs } from "./Dialogs";
 
 describe("daemon info dialog", () => {
   it("shows the gateway, the process, its paths, the live status and the last hello replies", () => {
     mockBackend();
     seed({
-      daemon: {
+      ...onLocal({
         kind: "connected",
         version: "0.1.0",
         instance: "i1",
         restarted: false,
         modules: [],
         settings: { error: null, captureError: null, warnings: 0 },
-      },
+      }),
       dialog: {
         kind: "daemonInfo",
+        host: LOCAL_ID,
         info: {
           hello: '{ "protocolVersion": 1 }',
           gateway: "http://127.0.0.1:7420",
@@ -43,7 +44,7 @@ describe("daemon info dialog", () => {
 
   it("says what it doesn't know before the first hello", () => {
     mockBackend();
-    seed({ dialog: { kind: "daemonInfo", info: null } });
+    seed({ dialog: { kind: "daemonInfo", host: LOCAL_ID, info: null } });
     render(<Dialogs />);
     expect(screen.getByText("No hello reply yet.")).toBeInTheDocument();
     expect(screen.getAllByText("unknown")).toHaveLength(6);

@@ -1,8 +1,19 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Dialogs } from "../dialogs/Dialogs";
-import { openDuplicateDialog, useStore } from "../store/store";
-import { createArgs, flush, mockBackend, plane, planesModel, seed } from "../test/fixtures";
+import { planeKey } from "../store/hosts";
+import { openCreateDialog, openDuplicateDialog, useStore } from "../store/store";
+import {
+  createArgs,
+  flush,
+  gateway,
+  LOCAL,
+  mockBackend,
+  ownGateway,
+  plane,
+  planesModel,
+  seed,
+} from "../test/fixtures";
 import { CreatePlaneDialog } from "./CreatePlaneDialog";
 
 const projects = [
@@ -15,26 +26,27 @@ describe("CreatePlaneDialog", () => {
   beforeEach(() => {
     seed({
       planes: planesModel([plane("taken")]),
-      dialog: { kind: "create", initial: null, failure: null, duplicateOf: null },
+      dialog: { kind: "create", initial: null, failure: null, duplicateOf: null, host: LOCAL },
     });
   });
 
   describe("Empty", () => {
     it("makes a draft plane, selects it and opens the launcher", async () => {
       const backend = mockBackend();
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.type(screen.getByRole("textbox", { name: /Id/ }), "scratch");
       await userEvent.click(screen.getByRole("button", { name: "Create" }));
       await flush();
-      expect(backend.called("plane_create_draft")[0]?.args).toEqual({ id: "scratch" });
-      expect(useStore.getState().selectedPlaneId).toBe("scratch");
-      expect(useStore.getState().dialog).toEqual({ kind: "launcher", planeId: "scratch" });
+      expect(backend.called("plane_create_draft")[0]?.args).toEqual({ host: LOCAL, id: "scratch" });
+      const scratch = planeKey(LOCAL, "scratch");
+      expect(useStore.getState().selectedPlaneId).toBe(scratch);
+      expect(useStore.getState().dialog).toEqual({ kind: "launcher", planeId: scratch });
       expect(backend.called("session_open")).toHaveLength(0);
     });
 
     it("validates the id as you type", async () => {
       mockBackend();
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       const id = screen.getByRole("textbox", { name: /Id/ });
       await userEvent.type(id, "taken");
       expect(screen.getByText("taken already exists")).toBeInTheDocument();
@@ -48,7 +60,7 @@ describe("CreatePlaneDialog", () => {
   describe("From projects", () => {
     it("builds every bp create option", async () => {
       const backend = mockBackend({ project_list: () => projects });
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.click(screen.getByRole("tab", { name: "From projects" }));
 
       await userEvent.type(screen.getByRole("textbox", { name: "Branch" }), "feat/Login");
@@ -67,6 +79,7 @@ describe("CreatePlaneDialog", () => {
       await flush();
 
       expect(backend.called("plane_create")[0]?.args).toEqual({
+        host: LOCAL,
         args: {
           id: "feat-login",
           branch: "feat/Login",
@@ -79,12 +92,12 @@ describe("CreatePlaneDialog", () => {
           noScripts: true,
         },
       });
-      expect(useStore.getState().selectedPlaneId).toBe("feat-login");
+      expect(useStore.getState().selectedPlaneId).toBe(planeKey(LOCAL, "feat-login"));
     });
 
     it("keeps an edited id when the branch changes", async () => {
       mockBackend({ project_list: () => projects });
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.click(screen.getByRole("tab", { name: "From projects" }));
       const id = screen.getByRole("textbox", { name: /^Id/ });
       await userEvent.type(id, "mine");
@@ -94,7 +107,7 @@ describe("CreatePlaneDialog", () => {
 
     it("only offers Skip fetch with New or Existing", async () => {
       mockBackend({ project_list: () => projects });
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.click(screen.getByRole("tab", { name: "From projects" }));
       await userEvent.click(screen.getByText("Advanced"));
       expect(screen.getByRole("checkbox", { name: "Skip fetch" })).toBeDisabled();
@@ -104,7 +117,7 @@ describe("CreatePlaneDialog", () => {
 
     it("requires a branch and a member", async () => {
       const backend = mockBackend({ project_list: () => projects });
-      render(<CreatePlaneDialog initial={null} failure={null} />);
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.click(screen.getByRole("tab", { name: "From projects" }));
       await userEvent.click(screen.getByRole("button", { name: "Create plane" }));
       expect(screen.getByText("Enter a branch")).toBeInTheDocument();
@@ -118,6 +131,7 @@ describe("CreatePlaneDialog", () => {
       render(
         <CreatePlaneDialog
           initial={{ ...args, members: [{ spec: "@sos/api", branch: "dev" }] }}
+          host={LOCAL}
           failure={{
             envelope: {
               error: "lock_timeout",
@@ -165,6 +179,7 @@ describe("CreatePlaneDialog", () => {
       await flush();
 
       expect(backend.called("plane_create")[0]?.args).toEqual({
+        host: LOCAL,
         args: {
           id: "feat-copy",
           branch: "feat/copy",
@@ -177,7 +192,70 @@ describe("CreatePlaneDialog", () => {
           noScripts: false,
         },
       });
-      expect(useStore.getState().duplicates).toEqual({ "feat-copy": "source" });
+      expect(useStore.getState().duplicates).toEqual({ [planeKey(LOCAL, "feat-copy")]: "source" });
+    });
+  });
+
+  describe("Host", () => {
+    const SERVER = "http://server:7420";
+    const box = { gateway: SERVER, host: "box" };
+    const lab = { gateway: SERVER, host: "lab" };
+    const slow = { gateway: SERVER, host: "slow" };
+
+    beforeEach(() => {
+      seed({
+        planes: planesModel([plane("taken")]),
+        gateways: [
+          ownGateway("studio"),
+          gateway(SERVER, "server", [
+            { key: box, run: "user", transport: "system" },
+            {
+              key: lab,
+              run: "user",
+              transport: "system",
+              status: { state: "error", phase: "ssh", message: "refused" },
+            },
+            { key: slow, run: "user", transport: "system", status: { state: "connecting" } },
+          ]),
+        ],
+      });
+    });
+
+    it("starts on the given host, disables failing ones and shows a not-ready one's status", () => {
+      mockBackend();
+      render(<CreatePlaneDialog initial={null} failure={null} host={box} />);
+      const picker = screen.getByRole("combobox", { name: "Host" });
+      expect(picker).toHaveDisplayValue("box · via server");
+      expect(screen.getByRole("option", { name: "lab · via server (error)" })).toBeDisabled();
+      expect(screen.getByRole("option", { name: "slow · via server (connecting)" })).toBeEnabled();
+      expect(screen.getByRole("option", { name: "studio · via studio" })).toBeEnabled();
+    });
+
+    it("is required", () => {
+      mockBackend();
+      render(<CreatePlaneDialog initial={null} failure={null} host={null} />);
+      expect(screen.getByText("Pick a host")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    });
+
+    it("creates on the picked host, where the id need only be free", async () => {
+      const backend = mockBackend();
+      render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "Host" }),
+        "box · via server",
+      );
+      await userEvent.type(screen.getByRole("textbox", { name: /Id/ }), "taken");
+      expect(screen.queryByText("taken already exists")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Create" }));
+      await flush();
+      expect(backend.called("plane_create_draft")[0]?.args).toEqual({ host: box, id: "taken" });
+    });
+
+    it("defaults to the selected plane's host", () => {
+      useStore.setState({ selectedPlaneId: planeKey(box, "web") });
+      openCreateDialog();
+      expect(useStore.getState().dialog).toMatchObject({ kind: "create", host: box });
     });
   });
 });

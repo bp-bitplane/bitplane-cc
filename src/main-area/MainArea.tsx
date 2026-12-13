@@ -5,7 +5,15 @@ import { CreateProgress } from "../create-plane/CreateProgress";
 import { FileTabView } from "../file-tab/FileTabView";
 import type { AppStatus } from "../ipc";
 import { labelFor } from "../keymap";
-import { activeFileTab, activeSession, agentOf, findPlane, tabsOf } from "../store/selectors";
+import { daemonOf, findHost, planeName, USER_RUN_HINT } from "../store/hosts";
+import {
+  activeFileTab,
+  activeSession,
+  agentOf,
+  findPlane,
+  shownHostId,
+  tabsOf,
+} from "../store/selectors";
 import { requestDaemonRestart } from "../store/settings";
 import {
   dismissCreate,
@@ -135,7 +143,7 @@ function Screen({ view }: { view: MainView }) {
       );
     case "gone":
       return (
-        <Centered title={`${planeId} is gone`}>
+        <Centered title={`${planeName(planeId)} is gone`}>
           <p>Its plane root no longer exists and it has no running sessions.</p>
         </Centered>
       );
@@ -144,7 +152,7 @@ function Screen({ view }: { view: MainView }) {
     case "noSessions":
       return (
         <Centered
-          title={`No sessions in ${planeId}`}
+          title={`No sessions in ${planeName(planeId)}`}
           actions={
             <button type="button" className="primary" onClick={() => openLauncher(planeId)}>
               New session
@@ -195,7 +203,11 @@ function Banners(): ReactNode[] {
   const gone = useStore((s) => (planeId ? findPlane(s, planeId)?.kind === "gone" : false));
   const scriptFailed = useStore((s) => (planeId ? Boolean(s.scriptFailed[planeId]) : false));
   const notice = useStore((s) => s.notice);
-  const daemon = useStore((s) => s.daemon);
+  const host = useStore(shownHostId);
+  const daemon = useStore((s) => daemonOf(s, host));
+  const gateways = useStore((s) => s.gateways);
+  const found = host !== null ? findHost(gateways, host) : undefined;
+  const userRun = found?.host.run === "user";
   const agent = useStore((s) => {
     const session = activeSession(s, planeId);
     return session ? agentOf(s, session) : undefined;
@@ -215,12 +227,16 @@ function Banners(): ReactNode[] {
           {daemon.daemonRestart
             ? "Restart failed: "
             : daemon.gateway
-              ? "Couldn't reach the local gateway: "
+              ? `Couldn't reach ${found?.gateway.own ? "the local gateway" : `the gateway ${found?.gateway.name ?? ""}`}: `
               : "Couldn't reach the session daemon: "}
           {daemon.message}
           {daemon.log && <> Log: {daemon.log}</>}
         </span>
-        <button type="button" className={styles.link} onClick={() => void retryDaemon()}>
+        <button
+          type="button"
+          className={styles.link}
+          onClick={() => host !== null && void retryDaemon(host)}
+        >
           Retry
         </button>
       </div>,
@@ -233,9 +249,17 @@ function Banners(): ReactNode[] {
           <span>
             <strong>{module.module}</strong> unavailable: {module.reason ?? "no reason given"}
           </span>
-          <button type="button" className={styles.link} onClick={() => void requestDaemonRestart()}>
-            Restart daemon
-          </button>
+          {userRun ? (
+            <span className={styles.hint}>{USER_RUN_HINT}</span>
+          ) : (
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => host !== null && void requestDaemonRestart(host)}
+            >
+              Restart daemon
+            </button>
+          )}
         </div>,
       );
     }
@@ -243,8 +267,8 @@ function Banners(): ReactNode[] {
   if (planeId && gone) {
     banners.push(
       <div key="gone" className={styles.danger} role="alert">
-        <strong>{planeId}</strong>'s plane root no longer exists. Its sessions keep running; new
-        sessions are disabled.
+        <strong>{planeName(planeId)}</strong>'s plane root no longer exists. Its sessions keep
+        running; new sessions are disabled.
       </div>,
     );
   }

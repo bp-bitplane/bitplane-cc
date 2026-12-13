@@ -502,6 +502,7 @@ impl InProcess {
             env: Some(EnvMap::new()),
             settings: dirs.state.join("settings.toml"),
             home: dirs.state.join("home"),
+            on_ready: None,
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

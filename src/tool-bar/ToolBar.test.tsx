@@ -1,7 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { planeKey } from "../store/hosts";
 import { selectTool, useStore } from "../store/store";
-import { flush, mockBackend, plane, planesModel, seed } from "../test/fixtures";
+import {
+  flush,
+  gateway,
+  mockBackend,
+  ownGateway,
+  plane,
+  planesModel,
+  seed,
+} from "../test/fixtures";
 import { run } from "../useShortcuts";
 import { ToolBar } from "./ToolBar";
 import { ToolPanel } from "./ToolPanel";
@@ -30,6 +39,24 @@ describe("Tool bar", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open in VS Code" }));
     await flush();
     expect(useStore.getState().notice).toBe("code isn't on your PATH");
+  });
+
+  it("disables Open in VS Code for a plane on another machine, saying why", () => {
+    mockBackend();
+    const box = { gateway: "http://server:7420", host: "box" };
+    const remote = { ...plane("web"), id: planeKey(box, "web"), host: box };
+    seed({
+      planes: planesModel([remote]),
+      gateways: [
+        ownGateway(),
+        gateway("http://server:7420", "server", [{ key: box, run: "user" }]),
+      ],
+      selectedPlaneId: remote.id,
+    });
+    render(<ToolBar />);
+    const button = screen.getByRole("button", { name: "Open in VS Code" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "Only planes on this machine open in VS Code");
   });
 
   it.each(["old", "new", null])("disables Open in VS Code for %s", (planeId) => {

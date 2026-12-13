@@ -33,11 +33,24 @@ impl TestGateway {
     /// A gateway whose home and runtime dir are under `root`; its `local`
     /// host finds the daemon in [`daemon_dirs`].
     pub fn start(root: &Path) -> Self {
+        Self::start_with(root, None, "127.0.0.1:0")
+    }
+
+    /// With `config` as its `config.toml` (the default when `None`) on
+    /// `listen`; a stub `ssh` that runs the remote command here is first on
+    /// its `PATH`.
+    pub fn start_with(root: &Path, config: Option<&str>, listen: &str) -> Self {
         let env = env(root);
         install_stand_in(root);
+        install_ssh_stub(root);
+        if let Some(config) = config {
+            let path = root.join("home/.bitplane/gateway/config.toml");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, config).unwrap();
+        }
         let log = root.join("bpg-server.log");
         let mut child = Command::new(BUNDLED_GATEWAY)
-            .args(["--listen", "127.0.0.1:0"])
+            .args(["--listen", listen])
             .env_clear()
             .envs(env)
             .stdin(Stdio::null())
@@ -103,9 +116,25 @@ pub fn env(root: &Path) -> Vec<(String, String)> {
         ("XDG_RUNTIME_DIR".into(), path("run")),
         ("TMPDIR".into(), path("run")),
         ("XDG_STATE_HOME".into(), path("state")),
-        ("PATH".into(), "/usr/bin:/bin".into()),
+        ("PATH".into(), format!("{}:/usr/bin:/bin", path("stub-bin"))),
         ("SHELL".into(), "/bin/sh".into()),
     ]
+}
+
+/// An `ssh` that runs its last argument, the remote command, here.
+fn install_ssh_stub(root: &Path) {
+    let dir = root.join("stub-bin");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ssh = dir.join("ssh");
+    std::fs::write(
+        &ssh,
+        "#!/bin/sh
+eval \"command=\\${$#}\"
+exec /bin/sh -c \"$command\"
+",
+    )
+    .unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// The `local` instance's dirs as every sessiond process run with [`env`]
@@ -125,8 +154,8 @@ pub fn daemon_version() -> String {
     line["version"].as_str().unwrap().to_string()
 }
 
-/// Installs a stand-in for the daemon the gateway starts: its `serve` only
-/// holds the lifeline and its `status` answers while it does, so the
+/// Installs a stand-in for the daemon the gateway starts: its `serve` says
+/// ready and holds the lifeline, and its `status` answers while it does, so the
 /// gateway never finds the test's own daemon `owned`; `stdio` is the real
 /// one, bridging to that daemon.
 fn install_stand_in(root: &Path) {
@@ -139,7 +168,7 @@ fn install_stand_in(root: &Path) {
         format!(
             r#"#!/bin/sh
 case " $* " in
-*" serve "*) touch '{serving}'; cat <&3 >/dev/null; rm -f '{serving}'; exit 0 ;;
+*" serve "*) touch '{serving}'; printf r >&4; exec 4>&-; cat <&3 >/dev/null; rm -f '{serving}'; exit 0 ;;
 *" status "*) [ -e '{serving}' ] || exit 3; echo '{{"sessions":0,"busyAgents":0}}'; exit 0 ;;
 esac
 exec '{DAEMON}' "$@"

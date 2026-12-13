@@ -94,6 +94,8 @@ pub type EmitSession = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 #[derive(Debug, Clone, Default)]
 pub struct SessionConfig {
     pub shell_name: String,
+    /// Shared by every host's sessions, so a tab id names one session in cc.
+    pub ids: Arc<std::sync::atomic::AtomicU32>,
 }
 
 /// What a new session starts with besides its plane.
@@ -155,7 +157,6 @@ pub struct Sessions {
 
 #[derive(Default)]
 struct State {
-    next_id: SessionId,
     ids: HashMap<String, SessionId>,
     tabs: BTreeMap<SessionId, Tab>,
     handle: Option<Handle>,
@@ -427,11 +428,11 @@ impl Sessions {
     }
 
     fn upsert(&self, state: &mut State, session: Session) -> (SessionInfo, Option<SessionEvent>) {
-        let next = state.next_id + 1;
-        let id = *state.ids.entry(session.id.clone()).or_insert(next);
-        if id == next {
-            state.next_id = next;
-        }
+        let ids = &self.config.ids;
+        let id = *state
+            .ids
+            .entry(session.id.clone())
+            .or_insert_with(|| ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
         let info = SessionInfo {
             id,
             plane_id: session

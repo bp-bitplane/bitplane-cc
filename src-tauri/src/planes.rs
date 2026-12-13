@@ -28,7 +28,10 @@ pub const MODULE: &str = "plane";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaneRow {
+    /// Unique across hosts once it reaches the frontend: see `hub::plane_key`.
     pub id: String,
+    /// The plane's id on its host.
+    pub name: String,
     pub directory: String,
     pub kind: PlaneKind,
     /// Finding tags from `bp list`; empty unless `kind` is `Plane`.
@@ -237,6 +240,7 @@ pub fn rows(
             };
             Some(PlaneRow {
                 id: row.id.clone(),
+                name: row.id.clone(),
                 directory: row.root.clone(),
                 kind,
                 findings: row.findings.clone(),
@@ -256,6 +260,7 @@ pub fn rows(
         });
         rows.push(PlaneRow {
             id: create.id.clone(),
+            name: create.id.clone(),
             directory,
             kind: PlaneKind::Creating,
             findings: Vec::new(),

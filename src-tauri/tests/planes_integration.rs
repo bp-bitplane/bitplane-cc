@@ -296,6 +296,7 @@ impl Host {
             env: Some(env),
             settings: dirs.state.join("settings.toml"),
             home: dirs.state.join("home"),
+            on_ready: None,
         };
         let host = Self {
             gateway,

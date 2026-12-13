@@ -4,7 +4,9 @@ import { useStore } from "../store/store";
 import {
   agent,
   flush,
+  LOCAL_ID,
   mockBackend,
+  onLocal,
   plane,
   planesModel,
   seed,
@@ -136,11 +138,11 @@ describe("Sidebar", () => {
 
   it("opens Settings from the footer gear, where the daemon info moved", async () => {
     mockBackend();
-    seed({ planes: planesModel([]) });
+    seed({ planes: planesModel([]), ...onLocal() });
     render(<Sidebar />);
     expect(screen.queryByRole("button", { name: "Session daemon info" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Settings (⌘,)" }));
-    expect(useStore.getState().settingsPage).toBe("local");
+    expect(useStore.getState().settingsPage).toBe(LOCAL_ID);
   });
 
   describe("context menu", () => {

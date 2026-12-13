@@ -115,10 +115,12 @@ struct State {
 
 impl App {
     /// Without a data dir nothing is saved.
+    /// `session_ids` numbers the tabs of every host this cc follows.
     pub fn new(
         original_env: EnvMap,
         daemon: &Arc<DaemonLink>,
         data_dir: Option<DataDir>,
+        session_ids: Arc<std::sync::atomic::AtomicU32>,
         emitters: Emitters,
     ) -> Arc<Self> {
         let shell = env::resolve_shell(original_env.get("SHELL").map(String::as_str));
@@ -140,6 +142,7 @@ impl App {
             daemon,
             SessionConfig {
                 shell_name: env::shell_name(&shell),
+                ids: session_ids,
             },
             Arc::new(move |event| {
                 emit_session(event);
@@ -282,12 +285,21 @@ impl App {
     /// Needs a tokio runtime.
     pub async fn capture_env(&self) {
         let captured = env::capture(&self.original_env, env::CAPTURE_TIMEOUT).await;
+        self.set_env(captured.vars, captured.warning);
+    }
+
+    /// The login shell's environment, captured once for every host.
+    pub fn set_env(&self, vars: EnvMap, warning: Option<String>) {
         {
             let mut state = self.state.lock().unwrap();
-            state.captured_env = Some(captured.vars);
-            state.env_warning = captured.warning;
+            state.captured_env = Some(vars);
+            state.env_warning = warning;
         }
         self.remerge();
+    }
+
+    pub fn daemon(&self) -> &Arc<DaemonLink> {
+        &self.daemon
     }
 
     /// Re-read the plane list (the sidebar's Refresh and every Retry); the
@@ -478,6 +490,7 @@ mod tests {
             EnvMap::new(),
             &daemon,
             None,
+            Arc::default(),
             Emitters {
                 planes: Arc::new(|_| {}),
                 session: Arc::new(|_| {}),

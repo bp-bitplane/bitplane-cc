@@ -391,6 +391,7 @@ impl Host {
             env: Some(self.env.clone()),
             settings: self.dirs.state.join("settings.toml"),
             home: self.dirs.state.join("home"),
+            on_ready: None,
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

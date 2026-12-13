@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import type { AgentInfo } from "../ipc";
-import { resumableAgents } from "../store/selectors";
+import { planeName } from "../store/hosts";
+import { agentKindsOf, resumableAgents } from "../store/selectors";
 import { closeDialog, resumeAgent, type State, startNewSession, useStore } from "../store/store";
 import { agentKindName, KindIcon } from "../tabs/KindIcon";
 import { ListboxOption, useListbox } from "./Listbox";
@@ -30,7 +31,7 @@ export function launcherItems(
 ): LauncherItem[] {
   return [
     { key: "terminal", type: "terminal", label: "Terminal", disabled: false },
-    ...state.agentKinds.map(
+    ...agentKindsOf(state, planeId).map(
       (k): LauncherItem => ({
         key: `kind:${k.kind}`,
         type: "agent",
@@ -69,13 +70,13 @@ export function Launcher({ planeId }: { planeId: string }) {
   );
 
   return (
-    <Modal label={`Start in ${planeId}`} onClose={closeDialog}>
+    <Modal label={`Start in ${planeName(planeId)}`} onClose={closeDialog}>
       <input
         // biome-ignore lint/a11y/noAutofocus: the launcher exists to be typed into
         autoFocus
         className={styles.input}
-        placeholder={`Start in ${planeId}…`}
-        aria-label={`Start in ${planeId}`}
+        placeholder={`Start in ${planeName(planeId)}…`}
+        aria-label={`Start in ${planeName(planeId)}`}
         {...input}
       />
       <div className={styles.list} role="listbox" aria-label="Start">

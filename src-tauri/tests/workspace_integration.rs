@@ -536,6 +536,7 @@ async fn serve_daemon(dirs: &Dirs, env: &EnvMap) -> Daemon {
         env: Some(env.clone()),
         settings: dirs.state.join("settings.toml"),
         home: dirs.state.join("home"),
+        on_ready: None,
     };
     let served = tokio::spawn(async move {
         serve(config, async move {

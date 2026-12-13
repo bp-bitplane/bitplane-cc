@@ -34,6 +34,12 @@ pub enum SettingsError {
     },
 }
 
+impl SettingsError {
+    pub fn other(message: String) -> Self {
+        SettingsError::Other { message }
+    }
+}
+
 pub async fn get(daemon: &DaemonLink) -> Result<Settings, SettingsError> {
     call(daemon, method::SETTINGS_GET, None).await
 }

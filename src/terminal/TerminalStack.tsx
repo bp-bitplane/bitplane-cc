@@ -3,7 +3,8 @@ import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { commands, type SessionInfo } from "../ipc";
-import { findPlane } from "../store/selectors";
+import { daemonOf } from "../store/hosts";
+import { findPlane, shownHostId } from "../store/selectors";
 import { closeSession, restartSession, sendInput, useStore } from "../store/store";
 import { AgentOverlay, agentOverlaid } from "./AgentOverlay";
 import { openClickedLink } from "./links";
@@ -17,7 +18,7 @@ import styles from "./TerminalStack.module.css";
 export function TerminalStack({ visibleId }: { visibleId: number | null }) {
   const sessions = useStore(useShallow((s) => Object.values(s.sessions)));
   const fontSize = useStore((s) => s.fontSize);
-  const restarting = useStore((s) => s.daemon.kind === "restarting");
+  const restarting = useStore((s) => daemonOf(s, shownHostId(s)).kind === "restarting");
   useDisposeClosed(sessions);
 
   return (

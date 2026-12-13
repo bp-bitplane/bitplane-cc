@@ -5,13 +5,18 @@ import {
   createArgs,
   createInfo,
   flush,
+  hubSnapshot,
+  LOCAL,
+  LOCAL_ID,
   mockBackend,
+  onLocal,
   plane,
   planesModel,
   seed,
   session,
   sessionsById,
 } from "../test/fixtures";
+import { planeKey } from "./hosts";
 import { activeFileTab, activeSession, fileTabsOf, sessionsOf, tabLabel } from "./selectors";
 import {
   applyCreate,
@@ -203,9 +208,13 @@ describe("creating a plane", () => {
   it("selects the plane without opening a shell in it", async () => {
     const backend = mockBackend();
     seed({ planes: planesModel([]) });
-    await createPlane(createArgs("feat"));
+    await createPlane(LOCAL, createArgs("feat"));
     await flush();
-    expect(state().selectedPlaneId).toBe("feat");
+    expect(state().selectedPlaneId).toBe(planeKey(LOCAL, "feat"));
+    expect(backend.called("plane_create")[0]?.args).toEqual({
+      host: LOCAL,
+      args: createArgs("feat"),
+    });
     expect(backend.called("session_open")).toHaveLength(0);
   });
 });
@@ -506,23 +515,36 @@ describe("create outcomes", () => {
       initial: createArgs("feat"),
       failure: { envelope, log: "git said no", retryable: false },
       duplicateOf: null,
+      host: null,
     });
   });
 
   it("reopens a failed duplicate still duplicating its source", async () => {
     mockBackend();
     seed({ planes: planesModel([]) });
-    await createPlane(createArgs("feat"), "alpha");
-    applyCreate({ job: "job-feat", id: "feat", create: createInfo("feat") });
+    const feat = planeKey(LOCAL, "feat");
+    await createPlane(LOCAL, createArgs("feat"), "alpha");
     applyCreate({
       job: "job-feat",
-      id: "feat",
-      create: createInfo("feat", {
+      id: feat,
+      create: createInfo(feat, { job: "job-feat", args: createArgs("feat") }),
+    });
+    applyCreate({
+      job: "job-feat",
+      id: feat,
+      create: createInfo(feat, {
+        job: "job-feat",
+        args: createArgs("feat"),
         status: { kind: "nothingCreated", envelope: null, retryable: true },
       }),
     });
     await flush();
-    expect(state().dialog).toMatchObject({ kind: "create", duplicateOf: "alpha" });
+    expect(state().dialog).toMatchObject({
+      kind: "create",
+      duplicateOf: "alpha",
+      host: LOCAL,
+      initial: createArgs("feat"),
+    });
     expect(state().duplicates).toEqual({});
   });
 
@@ -559,27 +581,28 @@ describe("creates from the daemon's jobs", () => {
 
   it("shows a create still running after a relaunch, with its log and starter", async () => {
     mockBackend({
-      snapshot: () => ({
-        planes: planesModel([plane("feat", "creating")]),
-        sessions: [],
-        agents: [],
-        agentKinds: [],
-        creates: [
-          createInfo("feat", {
-            job: "j1",
-            startedAt: 1,
-            status: { kind: "nothingCreated", envelope: null, retryable: false },
-          }),
-          createInfo("feat", {
-            job: "j2",
-            startedAt: 2,
-            args: null,
-            phase: "addingWorktrees",
-            log: "fetching api",
-            startedBy: "bitplane-cc 0.1.0",
-          }),
-        ],
-      }),
+      snapshot: () =>
+        hubSnapshot({
+          planes: planesModel([plane("feat", "creating")]),
+          sessions: [],
+          agents: [],
+          agentKinds: [],
+          creates: [
+            createInfo("feat", {
+              job: "j1",
+              startedAt: 1,
+              status: { kind: "nothingCreated", envelope: null, retryable: false },
+            }),
+            createInfo("feat", {
+              job: "j2",
+              startedAt: 2,
+              args: null,
+              phase: "addingWorktrees",
+              log: "fetching api",
+              startedBy: "bitplane-cc 0.1.0",
+            }),
+          ],
+        }),
     });
     const stop = await connect();
     expect(state().creates.feat).toMatchObject({
@@ -639,6 +662,24 @@ describe("restoring", () => {
     expect(state().fontSize).toBe(32);
   });
 
+  it("puts planes saved before hosts existed on cc's own local host", () => {
+    const alpha = planeKey(LOCAL, "alpha");
+    seed({
+      ...onLocal(),
+      sessions: sessionsById(session(1, alpha, { key: "k-one" })),
+    });
+    loadUiState(
+      JSON.stringify({
+        selectedPlaneId: "alpha",
+        activeTab: { alpha: "k-one" },
+        collapsed: { beta: true },
+      }),
+    );
+    expect(state().selectedPlaneId).toBe(alpha);
+    expect(state().activeTab).toEqual({ [alpha]: 1 });
+    expect(state().collapsed).toEqual({ [planeKey(LOCAL, "beta")]: true });
+  });
+
   it("ignores a missing or garbled UI state", () => {
     seed({ activeTab: { alpha: 1 }, fontSize: 14 });
     loadUiState(null);
@@ -663,26 +704,29 @@ it("zooms within bounds and resets to 12 px", () => {
 describe("the session daemon", () => {
   it("loads its status on connect and follows changes", async () => {
     mockBackend({
-      snapshot: () => ({
-        planes: planesModel([]),
-        sessions: [],
-        agents: [],
-        agentKinds: [],
-        creates: [],
-      }),
-      daemon_status: () => ({
-        kind: "failed",
-        message: "timed out",
-        log: "/s/sessiond.log",
-        daemonRestart: false,
-      }),
+      snapshot: () =>
+        hubSnapshot({
+          planes: planesModel([]),
+          sessions: [],
+          agents: [],
+          agentKinds: [],
+          creates: [],
+          daemon: {
+            kind: "failed",
+            message: "timed out",
+            log: "/s/sessiond.log",
+            daemonRestart: false,
+            gateway: false,
+          },
+        }),
     });
     const stop = await connect();
-    expect(state().daemon).toEqual({
+    expect(state().daemons[LOCAL_ID]).toEqual({
       kind: "failed",
       message: "timed out",
       log: "/s/sessiond.log",
       daemonRestart: false,
+      gateway: false,
     });
 
     const connected = {
@@ -692,9 +736,9 @@ describe("the session daemon", () => {
       restarted: false,
       modules: [],
     };
-    await emit("daemon-changed", connected);
+    await emit("daemon-changed", { host: LOCAL, status: connected });
     await flush();
-    expect(state().daemon).toEqual(connected);
+    expect(state().daemons[LOCAL_ID]).toEqual(connected);
     stop();
   });
 });
@@ -702,9 +746,10 @@ describe("the session daemon", () => {
 describe("terminal input", () => {
   it("is dropped while the daemon restarts", async () => {
     const backend = mockBackend();
-    seed({ daemon: { kind: "restarting" } });
+    const tab = { planes: planesModel([plane("a")]), sessions: sessionsById(session(1, "a")) };
+    seed({ ...tab, ...onLocal({ kind: "restarting" }) });
     sendInput(1, "ls\r");
-    seed({});
+    seed(tab);
     sendInput(1, "pwd\r");
     await flush();
     expect(backend.called("pty_write")).toHaveLength(1);
@@ -716,13 +761,14 @@ describe("cc's settings", () => {
 
   it("applies the accent cc starts with and one saved in another window", async () => {
     mockBackend({
-      snapshot: () => ({
-        planes: planesModel([]),
-        sessions: [],
-        agents: [],
-        agentKinds: [],
-        creates: [],
-      }),
+      snapshot: () =>
+        hubSnapshot({
+          planes: planesModel([]),
+          sessions: [],
+          agents: [],
+          agentKinds: [],
+          creates: [],
+        }),
       cc_settings: () => ccSettings({ accent: "#7c8cff" }),
     });
     const stop = await connect();
@@ -739,22 +785,25 @@ describe("cc's settings", () => {
 describe("agents", () => {
   it("loads them and their kinds with the snapshot and follows their changes", async () => {
     mockBackend({
-      snapshot: () => ({
-        planes: planesModel([]),
-        sessions: [],
-        agents: [agent("a1", "key-1")],
-        agentKinds: [{ kind: "claude", available: true, error: null }],
-        creates: [],
-      }),
+      snapshot: () =>
+        hubSnapshot({
+          planes: planesModel([]),
+          sessions: [],
+          agents: [agent("a1", "key-1")],
+          agentKinds: [{ kind: "claude", available: true, error: null }],
+          creates: [],
+        }),
     });
     const stop = await connect();
     expect(state().agents.a1?.state).toEqual({ kind: "idle" });
-    expect(state().agentKinds).toEqual([{ kind: "claude", available: true, error: null }]);
+    expect(state().agentKinds[LOCAL_ID]).toEqual([
+      { kind: "claude", available: true, error: null },
+    ]);
 
     const missing = { kind: "claude", available: false, error: "claude not found on PATH" };
-    await emit("agent-kinds-changed", [missing]);
+    await emit("agent-kinds-changed", { host: LOCAL, kinds: [missing] });
     await flush();
-    expect(state().agentKinds).toEqual([missing]);
+    expect(state().agentKinds[LOCAL_ID]).toEqual([missing]);
 
     await emit("agent-changed", {
       agentSession: "a1",

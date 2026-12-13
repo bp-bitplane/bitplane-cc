@@ -1,11 +1,54 @@
-import type { AgentInfo, PlaneRow, SessionInfo } from "../ipc";
+import type { AgentInfo, AgentKindInfo, SessionInfo } from "../ipc";
 import { type FileTab, fileTabKey } from "../tabs/fileTabs";
-import type { State, TabId } from "./store";
+import { findHost, hostId, ownLocalHost, planeHostId } from "./hosts";
+import type { ShownPlane, State, TabId } from "./store";
 
-type Mirror = Pick<State, "planes" | "sessions">;
-
-export function findPlane(state: Mirror, planeId: string): PlaneRow | undefined {
+export function findPlane(state: Pick<State, "planes">, planeId: string): ShownPlane | undefined {
   return state.planes.planes.find((p) => p.id === planeId);
+}
+
+/** The host a plane is on, as a host id: from its key, else from its row. */
+export function hostIdOfPlane(state: Pick<State, "planes">, planeId: string): string | null {
+  const fromKey = planeHostId(planeId);
+  if (fromKey !== null) return fromKey;
+  const row = findPlane(state, planeId);
+  return row ? hostId(row.host) : null;
+}
+
+/** The host of the plane on screen, else cc's own machine. */
+export function shownHostId(
+  state: Pick<State, "planes" | "gateways" | "selectedPlaneId">,
+): string | null {
+  const planeId = state.selectedPlaneId;
+  const host = planeId !== null ? hostIdOfPlane(state, planeId) : null;
+  if (host !== null) return host;
+  const local = ownLocalHost(state.gateways);
+  return local ? hostId(local) : null;
+}
+
+/**
+ * Whether the plane's files are on this disk, so the editor hand-off is
+ * offered: a local instance on a loopback gateway. A host this cc doesn't
+ * list yet counts as this machine.
+ */
+export function onThisMachine(state: Pick<State, "planes" | "gateways">, planeId: string): boolean {
+  const host = hostIdOfPlane(state, planeId);
+  const found = host !== null ? findHost(state.gateways, host) : undefined;
+  return found ? found.host.onThisMachine : true;
+}
+
+/** Why "Open in VS Code" is off for a plane on another machine. */
+export const NOT_ON_THIS_MACHINE = "Only planes on this machine open in VS Code";
+
+const NO_KINDS: AgentKindInfo[] = [];
+
+/** The agent kinds the plane's host can launch. */
+export function agentKindsOf(
+  state: Pick<State, "planes" | "agentKinds">,
+  planeId: string,
+): AgentKindInfo[] {
+  const host = hostIdOfPlane(state, planeId);
+  return (host !== null ? state.agentKinds[host] : undefined) ?? NO_KINDS;
 }
 
 /** A plane's tabs, in creation order. */

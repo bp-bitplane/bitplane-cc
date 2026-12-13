@@ -2,10 +2,16 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
 import type {
   AgentInfo,
+  AgentKindInfo,
   CcSettings,
   CreateArgs,
   CreateInfo,
   DaemonStatus,
+  GatewayView,
+  HostDaemonStatus,
+  HostKey,
+  HostView,
+  HubSnapshot,
   PlaneKind,
   PlaneRow,
   PlanesModel,
@@ -15,22 +21,72 @@ import type {
   Settings,
   Status,
 } from "../ipc";
-import { initialState, type State, useStore } from "../store/store";
+import { hostId } from "../store/hosts";
+import {
+  initialState,
+  type MergedPlanes,
+  type ShownPlane,
+  type State,
+  useStore,
+} from "../store/store";
 
-export function plane(id: string, kind: PlaneKind = "plane", findings: string[] = []): PlaneRow {
-  return { id, directory: `/planes/${id}`, kind, findings, members: [] };
+/** cc's own gateway's `local` host, where fixture planes live. */
+export const LOCAL: HostKey = { gateway: "http://127.0.0.1:7420", host: "local" };
+export const LOCAL_ID = hostId(LOCAL);
+
+export function plane(id: string, kind: PlaneKind = "plane", findings: string[] = []): ShownPlane {
+  return {
+    id,
+    name: id,
+    directory: `/planes/${id}`,
+    kind,
+    findings,
+    members: [],
+    host: LOCAL,
+    stale: false,
+  };
 }
 
-export function planesModel(rows: PlaneRow[], overrides: Partial<PlanesModel> = {}): PlanesModel {
+/** One host's model, also usable as the merged list. */
+export function planesModel(
+  rows: PlaneRow[],
+  overrides: Partial<PlanesModel> = {},
+): PlanesModel & MergedPlanes {
+  const host = overrides.host ?? LOCAL;
   return {
-    host: { gateway: "http://127.0.0.1:7420", host: "local" },
+    host,
     status: { kind: "ready" },
     planesDir: "/planes",
     planesDirExists: true,
     refreshedAt: 0,
     envWarning: null,
-    planes: rows,
     ...overrides,
+    planes: rows.map((row) => ({ host, stale: false, ...row })),
+  };
+}
+
+/** A gateway listing `hosts`, ready unless they say otherwise. */
+export function gateway(
+  url: string,
+  name: string,
+  hosts: Partial<HostView>[] = [{}],
+  overrides: Partial<GatewayView> = {},
+): GatewayView {
+  return {
+    url,
+    name,
+    own: false,
+    status: { kind: "connected", version: "0.1.0", daemonVersion: "0.1.0", mode: "explicit" },
+    configPath: null,
+    ...overrides,
+    hosts: hosts.map((host) => ({
+      key: { gateway: url, host: "local" },
+      run: "gateway",
+      transport: "local",
+      status: { state: "ready" },
+      onThisMachine: false,
+      ...host,
+    })),
   };
 }
 
@@ -131,6 +187,52 @@ export function connectedDaemon(
   };
 }
 
+/** cc's own gateway, named `name`, listing `local` on this machine. */
+export function ownGateway(name = "studio"): GatewayView {
+  return gateway(LOCAL.gateway, name, [{ onThisMachine: true }], {
+    own: true,
+    configPath: "/home/me/.bitplane/gateway/config.toml",
+    status: { kind: "connected", version: "0.1.0", daemonVersion: "0.1.0", mode: "onDemand" },
+  });
+}
+
+/** `local` on cc's own gateway, cc's connection to it being `daemon`. */
+export function onLocal(
+  daemon: DaemonStatus = connectedDaemon(),
+): Pick<State, "gateways" | "daemons"> {
+  return { gateways: [ownGateway()], daemons: { [LOCAL_ID]: daemon } };
+}
+
+/** A `snapshot` reply with one host, `local` on cc's own gateway. */
+export function hubSnapshot({
+  planes = planesModel([]),
+  sessions = [],
+  agents = [],
+  agentKinds = [],
+  creates = [],
+  daemon = connectedDaemon(),
+}: {
+  planes?: PlanesModel;
+  sessions?: SessionInfo[];
+  agents?: AgentInfo[];
+  agentKinds?: AgentKindInfo[];
+  creates?: CreateInfo[];
+  daemon?: DaemonStatus;
+} = {}): HubSnapshot {
+  return {
+    gateways: [ownGateway()],
+    hosts: [{ host: LOCAL, daemon, planes, agentKinds }],
+    sessions,
+    agents,
+    creates,
+  };
+}
+
+/** A `daemon_changed` payload for `local`. */
+export function localDaemon(status: DaemonStatus): HostDaemonStatus {
+  return { host: LOCAL, status };
+}
+
 export const SETTINGS_PATH = "/home/me/.config/bitplane/sessiond/settings.toml";
 
 export function resolved(overrides: Partial<Resolved> = {}): Resolved {
@@ -164,14 +266,22 @@ export function ccSettings(overrides: Partial<CcSettings> = {}): CcSettings {
     file: { status: "ok", document: { version: 1, accent: "#4cb8b4" } },
     accent: "#4cb8b4",
     defaultAccent: "#4cb8b4",
+    gateways: [],
     warnings: [],
     ...overrides,
   };
 }
 
 /** Reset the store, then apply `overrides`. */
+/**
+ * Reset the store, then apply `overrides`. A `planes` from `planesModel`
+ * also becomes its host's model, so later host updates keep it.
+ */
 export function seed(overrides: Partial<State> = {}): void {
-  useStore.setState({ ...initialState(), platform: "mac", ...overrides }, true);
+  const planes = overrides.planes as Partial<PlanesModel> | undefined;
+  const hostPlanes =
+    overrides.hostPlanes ?? (planes?.host ? { [hostId(planes.host)]: planes as PlanesModel } : {});
+  useStore.setState({ ...initialState(), platform: "mac", hostPlanes, ...overrides }, true);
 }
 
 export function sessionsById(...sessions: SessionInfo[]): Record<number, SessionInfo> {

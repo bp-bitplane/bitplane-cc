@@ -2,7 +2,16 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MainArea } from "../main-area/MainArea";
 import { selectPlane, useStore } from "../store/store";
-import { agent, flush, mockBackend, plane, planesModel, seed, session } from "../test/fixtures";
+import {
+  agent,
+  flush,
+  LOCAL_ID,
+  mockBackend,
+  plane,
+  planesModel,
+  seed,
+  session,
+} from "../test/fixtures";
 import { Dialogs } from "./Dialogs";
 
 vi.mock("../terminal/TerminalStack", () => ({ TerminalStack: () => null }));
@@ -16,10 +25,12 @@ describe("Launcher", () => {
     mockBackend();
     seed({
       planes: planesModel([plane("kiosk"), plane("docs")]),
-      agentKinds: [
-        { kind: "claude", available: true, error: null },
-        { kind: "codex", available: false, error: "codex not found on PATH" },
-      ],
+      agentKinds: {
+        [LOCAL_ID]: [
+          { kind: "claude", available: true, error: null },
+          { kind: "codex", available: false, error: "codex not found on PATH" },
+        ],
+      },
       agents: {
         here: agent("here", null, { state: { kind: "exited" }, cwd: "/planes/kiosk/api" }),
         live: agent("live", "key-1", { cwd: "/planes/kiosk" }),
@@ -73,10 +84,12 @@ describe("Launcher", () => {
     render(<Dialogs />);
     act(() =>
       useStore.setState({
-        agentKinds: [
-          { kind: "claude", available: false, error: "claude not found on PATH" },
-          { kind: "codex", available: true, error: null },
-        ],
+        agentKinds: {
+          [LOCAL_ID]: [
+            { kind: "claude", available: false, error: "claude not found on PATH" },
+            { kind: "codex", available: true, error: null },
+          ],
+        },
       }),
     );
     expect(screen.getByRole("option", { name: /Claude/ })).toHaveAttribute("aria-disabled", "true");

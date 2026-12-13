@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bitplane_cc_lib::cc_settings::{self, DEFAULT_ACCENT};
+use bitplane_cc_lib::cc_settings::{self, DEFAULT_ACCENT, GatewaySetting};
 use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus};
 use bitplane_cc_lib::settings::{self, SettingsError};
 use bitplane_protocol::settings::{
@@ -117,6 +117,56 @@ fn ccs_accent_is_saved_keeping_comments_and_unknown_keys() {
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "# mine\nversion = 1\naccent = \"#445566\" # favourite\nfont = \"Iosevka\"\n\n[later]\nk = 1\n"
+    );
+}
+
+#[test]
+fn gateways_are_added_renamed_and_removed_by_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "version = 1\naccent = \"#112233\" # mine\n").unwrap();
+
+    cc_settings::set_gateway(&path, "http://box.lan:7420/", Some("server")).unwrap();
+    cc_settings::set_gateway(&path, "http://127.0.0.1:7420", Some("This Mac")).unwrap();
+    let renamed = cc_settings::set_gateway(&path, "http://box.lan:7420", None).unwrap();
+
+    assert_eq!(
+        renamed.gateways,
+        [
+            GatewaySetting {
+                url: "http://box.lan:7420".into(),
+                name: None,
+            },
+            GatewaySetting {
+                url: "http://127.0.0.1:7420".into(),
+                name: Some("This Mac".into()),
+            },
+        ]
+    );
+    let removed = cc_settings::remove_gateway(&path, "http://box.lan:7420").unwrap();
+    assert_eq!(removed.gateways.len(), 1);
+    assert_eq!(removed.accent, "#112233");
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .starts_with("version = 1\naccent = \"#112233\" # mine\n")
+    );
+}
+
+#[test]
+fn a_gateway_url_must_be_http_with_a_host() {
+    for url in [
+        "box:7420",
+        "http://",
+        "ftp://box",
+        "http://box/ws",
+        "http://a b",
+    ] {
+        assert!(cc_settings::normalize_gateway_url(url).is_err(), "{url}");
+    }
+    assert_eq!(
+        cc_settings::normalize_gateway_url(" http://box:7420/ ").unwrap(),
+        "http://box:7420"
     );
 }
 
@@ -305,6 +355,7 @@ impl InProcess {
             env: Some(EnvMap::new()),
             settings: settings.to_path_buf(),
             home: dirs.state.join("home"),
+            on_ready: None,
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

@@ -110,6 +110,27 @@
   color: var(--dim);
 }
 
+.stale .planeId {
+  color: var(--faint);
+}
+
+.hostMark {
+  flex: none;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  opacity: 0.5;
+}
+
+.staleBadge {
+  font-size: 10px;
+  font-weight: 400;
+  border-radius: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  color: var(--dim);
+}
+
 .chevron {
   display: grid;
   place-items: center;

@@ -30,7 +30,7 @@ tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt-mu
 libc = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio-tungstenite = "0.28"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "87c323847eda9c33879ce3ac7bdcc80752ab7414", features = ["specta"] }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "e0b6ec415e22047edb94aadaebb47e03adbeb97c", features = ["specta"] }
 # Settings files and the agent hooks' config; tests also serve it in-process.
 bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "75461d756095acd4dc0f92289d67cafb07f51f9a" }
 

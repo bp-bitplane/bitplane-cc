@@ -16,15 +16,16 @@ use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{State, Window, Wry};
 use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_commands, collect_events};
 
-use crate::agents::{AgentEvent, AgentKindInfo};
-use crate::app::{App, PlanesModel, Snapshot};
-use crate::cc_settings::{CcSettings, CcSettingsStore};
+use crate::agents::AgentEvent;
+use crate::app::{App, PlanesModel};
+use crate::cc_settings::{CcSettings, CcSettingsStore, normalize_gateway_url};
 use crate::contract::{BranchIntent, ErrorEnvelope};
-use crate::daemon::{DaemonInfo, DaemonLink, DaemonStatus};
+use crate::daemon::{DaemonInfo, DaemonStatus, HostKey};
 use crate::diff::{DiffMode, FileContents, FileDiff, FileText};
 use crate::editor;
 use crate::files::FileEntry;
 use crate::git::Repo;
+use crate::hub::{GatewayView, HostAgentKinds, HostDaemonStatus, Hub, HubSnapshot};
 use crate::jobs::{CreateArgs, CreateEvent, CreateLogEvent};
 use crate::planes::Project;
 use crate::sessions::{
@@ -34,8 +35,7 @@ use crate::sessions::{
 use crate::settings::{self, SettingsError};
 use crate::workspace::{FileTabsEvent, FilesEvent, GitTarget, SourceControlEvent};
 
-pub type AppState = Arc<App>;
-pub type DaemonState = Arc<DaemonLink>;
+pub type AppState = Arc<Hub>;
 pub type CcSettingsState = Arc<CcSettingsStore>;
 
 /// Header carrying the session id on `pty_write`.
@@ -68,7 +68,7 @@ pub struct SessionChanged(pub SessionEvent);
 pub struct AgentChanged(pub AgentEvent);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct AgentKindsChanged(pub Vec<AgentKindInfo>);
+pub struct AgentKindsChanged(pub HostAgentKinds);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct CreateChanged(pub CreateEvent);
@@ -86,7 +86,10 @@ pub struct FilesChanged(pub FilesEvent);
 pub struct FileTabsChanged(pub FileTabsEvent);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct DaemonChanged(pub DaemonStatus);
+pub struct DaemonChanged(pub HostDaemonStatus);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct GatewaysChanged(pub Vec<GatewayView>);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct CcSettingsChanged(pub CcSettings);
@@ -124,6 +127,11 @@ pub fn builder() -> Builder<Wry> {
             daemon_retry,
             daemon_info,
             daemon_restart,
+            gateways,
+            gateway_set,
+            gateway_remove,
+            gateway_retry,
+            gateway_reveal_config,
             host_settings_get,
             host_settings_set,
             host_claude_lookup,
@@ -141,6 +149,7 @@ pub fn builder() -> Builder<Wry> {
             FilesChanged,
             FileTabsChanged,
             DaemonChanged,
+            GatewaysChanged,
             CcSettingsChanged
         ])
         .error_handling(ErrorHandlingMode::Throw)
@@ -165,49 +174,129 @@ fn raw_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
 
 #[tauri::command]
 #[specta::specta]
-async fn snapshot(app: State<'_, AppState>) -> Result<Snapshot, String> {
-    Ok(app.snapshot().await)
+async fn snapshot(hub: State<'_, AppState>) -> Result<HubSnapshot, String> {
+    Ok(hub.snapshot().await)
 }
 
 #[tauri::command]
 #[specta::specta]
-fn daemon_status(daemon: State<'_, DaemonState>) -> DaemonStatus {
-    daemon.status()
+fn daemon_status(hub: State<'_, AppState>, host: HostKey) -> Result<DaemonStatus, String> {
+    Ok(hub.host(&host)?.link.status())
 }
 
 #[tauri::command]
 #[specta::specta]
-fn daemon_info(daemon: State<'_, DaemonState>) -> DaemonInfo {
-    daemon.info()
+fn daemon_info(hub: State<'_, AppState>, host: HostKey) -> Result<DaemonInfo, String> {
+    Ok(hub.host(&host)?.link.info())
 }
 
 #[tauri::command]
 #[specta::specta]
-fn daemon_retry(daemon: State<'_, DaemonState>) {
-    daemon.retry();
+fn daemon_retry(hub: State<'_, AppState>, host: HostKey) -> Result<(), String> {
+    hub.host(&host)?.link.retry();
+    Ok(())
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn daemon_restart(daemon: State<'_, DaemonState>) -> Result<(), String> {
-    daemon.restart().await
+async fn daemon_restart(hub: State<'_, AppState>, host: HostKey) -> Result<(), String> {
+    hub.host(&host)?.link.restart().await
+}
+
+/// Every gateway with its hosts, cc's own first.
+#[tauri::command]
+#[specta::specta]
+fn gateways(hub: State<'_, AppState>) -> Vec<GatewayView> {
+    hub.gateways()
+}
+
+/// Adds the gateway at `url` or renames it, and connects to it; cc never
+/// starts or stops a gateway it didn't start itself.
+#[tauri::command]
+#[specta::specta]
+fn gateway_set(
+    handle: tauri::AppHandle,
+    hub: State<'_, AppState>,
+    settings: State<'_, CcSettingsState>,
+    url: String,
+    name: Option<String>,
+) -> Result<CcSettings, String> {
+    let url = normalize_gateway_url(&url)?;
+    let saved = settings.set_gateway(&url, name.as_deref())?;
+    hub.sync_gateways(&saved.gateways);
+    let _ = CcSettingsChanged(saved.clone()).emit(&handle);
+    Ok(saved)
+}
+
+/// Forgets a gateway the user added; its hosts leave the plane list.
+#[tauri::command]
+#[specta::specta]
+fn gateway_remove(
+    handle: tauri::AppHandle,
+    hub: State<'_, AppState>,
+    settings: State<'_, CcSettingsState>,
+    url: String,
+) -> Result<CcSettings, String> {
+    if hub
+        .gateways()
+        .iter()
+        .any(|gateway| gateway.own && gateway.url == url)
+    {
+        return Err("cc's own gateway can't be removed".into());
+    }
+    let saved = settings.remove_gateway(&url)?;
+    hub.sync_gateways(&saved.gateways);
+    let _ = CcSettingsChanged(saved.clone()).emit(&handle);
+    Ok(saved)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn gateway_retry(hub: State<'_, AppState>, url: String) {
+    hub.retry_gateway(&url);
+}
+
+/// Shows cc's own gateway's `config.toml` in the file manager.
+#[tauri::command]
+#[specta::specta]
+fn gateway_reveal_config(hub: State<'_, AppState>) -> Result<(), String> {
+    let path = hub
+        .gateways()
+        .into_iter()
+        .find_map(|gateway| gateway.config_path.filter(|_| gateway.own))
+        .ok_or("cc's own gateway has no config file")?;
+    let path = std::path::PathBuf::from(path);
+    let target = if path.exists() {
+        path
+    } else {
+        path.parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or(path)
+    };
+    tauri_plugin_opener::reveal_item_in_dir(target).map_err(|e| e.to_string())
 }
 
 /// The host's sessiond settings: the file now, what is in effect, and what
 /// the next start would resolve.
 #[tauri::command]
 #[specta::specta]
-async fn host_settings_get(daemon: State<'_, DaemonState>) -> Result<Settings, SettingsError> {
-    settings::get(&daemon).await
+async fn host_settings_get(
+    hub: State<'_, AppState>,
+    host: HostKey,
+) -> Result<Settings, SettingsError> {
+    let host = hub.host(&host).map_err(SettingsError::other)?;
+    settings::get(&host.link).await
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn host_settings_set(
-    daemon: State<'_, DaemonState>,
+    hub: State<'_, AppState>,
+    host: HostKey,
     params: SettingsSetParams,
 ) -> Result<Settings, SettingsError> {
-    settings::set(&daemon, params).await
+    let host = hub.host(&host).map_err(SettingsError::other)?;
+    settings::set(&host.link, params).await
 }
 
 /// Where `claude` would resolve with these, unsaved, env tables; `null`
@@ -216,11 +305,11 @@ async fn host_settings_set(
 #[tauri::command]
 #[specta::specta]
 fn host_claude_lookup(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     env: BTreeMap<String, Option<String>>,
     agent_env: BTreeMap<String, Option<String>>,
 ) -> Option<String> {
-    settings::claude_on_path(&app.tool_env(), &env, &agent_env)
+    settings::claude_on_path(&hub.tool_env(), &env, &agent_env)
 }
 
 #[tauri::command]
@@ -244,8 +333,8 @@ fn cc_settings_set_accent(
 
 #[tauri::command]
 #[specta::specta]
-async fn refresh(app: State<'_, AppState>) -> Result<(), String> {
-    app.refresh().await
+async fn refresh(hub: State<'_, AppState>) -> Result<(), String> {
+    hub.refresh().await
 }
 
 /// Open a session in a plane's root: an agent terminal running `agent`, or
@@ -254,16 +343,19 @@ async fn refresh(app: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 async fn session_open(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     agent: Option<AgentOpen>,
 ) -> Result<SessionInfo, OpenError> {
-    let dir = app
-        .plane_dir(&plane_id)
-        .map_err(|message| OpenError::Other { message })?;
+    let other = |message| OpenError::Other { message };
+    let (app, id) = hub.plane(&plane_id).map_err(other)?;
+    let dir = app.plane_dir(&id).map_err(other)?;
     let options = OpenOptions { name: None, agent };
-    let result = app.sessions.open(&plane_id, &dir, options).await;
-    refresh_if_gone(&app, result).await.map_err(OpenError::from)
+    let result = app.sessions.open(&id, &dir, options).await;
+    let info = refresh_if_gone(&app, result)
+        .await
+        .map_err(OpenError::from)?;
+    Ok(SessionInfo { plane_id, ..info })
 }
 
 /// Why `session_open` failed; `agentLive` when the agent session to resume
@@ -287,44 +379,64 @@ impl From<SessionError> for OpenError {
 
 #[tauri::command]
 #[specta::specta]
-async fn session_restart(app: State<'_, AppState>, id: SessionId) -> Result<SessionInfo, String> {
+async fn session_restart(hub: State<'_, AppState>, id: SessionId) -> Result<SessionInfo, String> {
+    let app = hub.session(id)?;
     let result = app.sessions.restart(id).await;
-    refresh_if_gone(&app, result)
+    let info = refresh_if_gone(&app, result)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(SessionInfo {
+        plane_id: crate::hub::plane_key(app.daemon().host(), &info.plane_id),
+        ..info
+    })
 }
 
 /// Closes the session for every client of the daemon.
 #[tauri::command]
 #[specta::specta]
-async fn session_close(app: State<'_, AppState>, id: SessionId) -> Result<(), String> {
-    app.sessions.close(id).await.map_err(|e| e.to_string())
+async fn session_close(hub: State<'_, AppState>, id: SessionId) -> Result<(), String> {
+    hub.session(id)?
+        .sessions
+        .close(id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn session_busy(app: State<'_, AppState>, id: SessionId) -> Result<BusyInfo, String> {
-    app.sessions.busy(id).await.map_err(|e| e.to_string())
+async fn session_busy(hub: State<'_, AppState>, id: SessionId) -> Result<BusyInfo, String> {
+    hub.session(id)?
+        .sessions
+        .busy(id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The tab's own name, apart from the title the program sets; `None` clears it.
 #[tauri::command]
 #[specta::specta]
 async fn session_rename(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     id: SessionId,
     name: Option<String>,
 ) -> Result<SessionInfo, String> {
-    app.sessions
+    let app = hub.session(id)?;
+    let info = app
+        .sessions
         .rename(id, name)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(SessionInfo {
+        plane_id: crate::hub::plane_key(app.daemon().host(), &info.plane_id),
+        ..info
+    })
 }
 
 #[tauri::command]
 #[specta::specta]
-fn pty_resize(app: State<'_, AppState>, id: SessionId, cols: u16, rows: u16) -> Result<(), String> {
-    app.sessions
+fn pty_resize(hub: State<'_, AppState>, id: SessionId, cols: u16, rows: u16) -> Result<(), String> {
+    hub.session(id)?
+        .sessions
         .resize(id, cols, rows)
         .map_err(|e| e.to_string())
 }
@@ -332,56 +444,67 @@ fn pty_resize(app: State<'_, AppState>, id: SessionId, cols: u16, rows: u16) -> 
 /// The cumulative count of bytes the terminal has drawn since it attached.
 #[tauri::command]
 #[specta::specta]
-fn pty_ack(app: State<'_, AppState>, id: SessionId, bytes: u64) {
-    app.sessions.ack(id, bytes);
+fn pty_ack(hub: State<'_, AppState>, id: SessionId, bytes: u64) {
+    if let Ok(app) = hub.session(id) {
+        app.sessions.ack(id, bytes);
+    }
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn plane_create_draft(app: State<'_, AppState>, id: String) -> Result<(), String> {
-    app.planes.create_draft(&id).await
+async fn plane_create_draft(
+    hub: State<'_, AppState>,
+    host: HostKey,
+    id: String,
+) -> Result<(), String> {
+    hub.host(&host)?.app.planes.create_draft(&id).await
 }
 
-/// Starts `bp create` as a daemon job; returns the job.
+/// Starts `bp create` on `host` as a daemon job; returns the job.
 #[tauri::command]
 #[specta::specta]
-async fn plane_create(app: State<'_, AppState>, args: CreateArgs) -> Result<String, String> {
-    app.jobs.create(args).await
+async fn plane_create(
+    hub: State<'_, AppState>,
+    host: HostKey,
+    args: CreateArgs,
+) -> Result<String, String> {
+    let job = hub.host(&host)?.app.jobs.create(args).await?;
+    Ok(crate::hub::plane_key(&host, &job))
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn plane_create_cancel(app: State<'_, AppState>, job: String) -> Result<(), String> {
+async fn plane_create_cancel(hub: State<'_, AppState>, job: String) -> Result<(), String> {
+    let (app, job) = hub.plane(&job)?;
     app.jobs.cancel(&job).await
 }
 
 /// Forgets a finished create for every client of the daemon.
 #[tauri::command]
 #[specta::specta]
-async fn plane_create_dismiss(app: State<'_, AppState>, job: String) -> Result<(), String> {
+async fn plane_create_dismiss(hub: State<'_, AppState>, job: String) -> Result<(), String> {
+    let (app, job) = hub.plane(&job)?;
     app.jobs.dismiss(&job).await
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn plane_open_in_vscode(
-    app: State<'_, AppState>,
-    daemon: State<'_, DaemonState>,
-    plane_id: String,
-) -> Result<(), String> {
-    if !daemon.is_on_this_machine() {
+async fn plane_open_in_vscode(hub: State<'_, AppState>, plane_id: String) -> Result<(), String> {
+    let (app, id) = hub.plane(&plane_id)?;
+    if !app.daemon().is_on_this_machine() {
         return Err("only planes on this machine open in VS Code".into());
     }
-    editor::open_in_vscode(&app.plane_dir(&plane_id)?, &app.tool_env()).await
+    editor::open_in_vscode(&app.plane_dir(&id)?, &hub.tool_env()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn plane_source_control(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
 ) -> Result<Vec<Repo>, String> {
-    let (root, members) = app.source_control_target(&plane_id)?;
+    let (app, id) = hub.plane(&plane_id)?;
+    let (root, members) = app.source_control_target(&id)?;
     app.workspace.source_control(&root, &members).await
 }
 
@@ -390,19 +513,20 @@ async fn plane_source_control(
 /// calls apply in the order the frontend made them.
 #[tauri::command]
 #[specta::specta]
-fn plane_git_watch(app: State<'_, AppState>, window: Window, target: Option<GitTarget>) {
-    app.watch_git(window.label(), target);
+fn plane_git_watch(hub: State<'_, AppState>, window: Window, target: Option<GitTarget>) {
+    hub.watch_git(window.label(), target);
 }
 
 /// One folder of a plane for Files; `path` is relative to the plane root.
 #[tauri::command]
 #[specta::specta]
 async fn plane_list_dir(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     path: String,
 ) -> Result<Vec<FileEntry>, String> {
-    let (root, _) = app.source_control_target(&plane_id)?;
+    let (app, id) = hub.plane(&plane_id)?;
+    let (root, _) = app.source_control_target(&id)?;
     app.workspace.list_dir(&root, &path).await
 }
 
@@ -412,23 +536,27 @@ async fn plane_list_dir(
 #[tauri::command]
 #[specta::specta]
 fn plane_files_watch(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     window: Window,
     plane_id: Option<String>,
     dirs: Vec<String>,
 ) {
-    app.watch_files(window.label(), plane_id.map(|id| (id, dirs)));
+    hub.watch_files(window.label(), plane_id.map(|id| (id, dirs)));
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn plane_open_file(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     path: String,
     line: Option<u32>,
 ) -> Result<(), String> {
-    editor::open_file_in_vscode(&app.plane_dir(&plane_id)?, &path, line, &app.tool_env()).await
+    let (app, id) = hub.plane(&plane_id)?;
+    if !app.daemon().is_on_this_machine() {
+        return Err("only files on this machine open in VS Code".into());
+    }
+    editor::open_file_in_vscode(&app.plane_dir(&id)?, &path, line, &hub.tool_env()).await
 }
 
 /// What a File tab of `path` in `mode` shows; `path` is relative to the plane
@@ -436,13 +564,14 @@ async fn plane_open_file(
 #[tauri::command]
 #[specta::specta]
 async fn plane_file_diff(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     path: String,
     mode: DiffMode,
     force: bool,
 ) -> Result<FileDiff, String> {
-    let (root, members) = app.source_control_target(&plane_id)?;
+    let (app, id) = hub.plane(&plane_id)?;
+    let (root, members) = app.source_control_target(&id)?;
     app.workspace
         .file_diff(&root, &members, &path, mode, force)
         .await
@@ -452,12 +581,13 @@ async fn plane_file_diff(
 #[tauri::command]
 #[specta::specta]
 async fn plane_file_contents(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     path: String,
     mode: DiffMode,
 ) -> Result<FileContents, String> {
-    let (root, members) = app.source_control_target(&plane_id)?;
+    let (app, id) = hub.plane(&plane_id)?;
+    let (root, members) = app.source_control_target(&id)?;
     app.workspace
         .file_contents(&root, &members, &path, mode)
         .await
@@ -466,36 +596,37 @@ async fn plane_file_contents(
 #[tauri::command]
 #[specta::specta]
 async fn plane_read_file(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     plane_id: String,
     path: String,
 ) -> Result<FileText, String> {
-    let (root, _) = app.source_control_target(&plane_id)?;
+    let (app, id) = hub.plane(&plane_id)?;
+    let (root, _) = app.source_control_target(&id)?;
     app.workspace.read_file(&root, &path).await
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn project_list(app: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    app.planes.projects().await
+async fn project_list(hub: State<'_, AppState>, host: HostKey) -> Result<Vec<Project>, String> {
+    hub.host(&host)?.app.planes.projects().await
 }
 
 /// The frontend's own state (selection, collapsed planes, zoom), opaque here.
 #[tauri::command]
 #[specta::specta]
-fn ui_state_load(app: State<'_, AppState>) -> Option<String> {
-    app.ui_state_load()
+fn ui_state_load(hub: State<'_, AppState>) -> Option<String> {
+    hub.ui_state_load()
 }
 
 #[tauri::command]
 #[specta::specta]
-fn ui_state_save(app: State<'_, AppState>, json: String) -> Result<(), String> {
-    app.ui_state_save(&json)
+fn ui_state_save(hub: State<'_, AppState>, json: String) -> Result<(), String> {
+    hub.ui_state_save(&json)
 }
 
 /// Input: the raw body, with the session id in a header.
 #[tauri::command]
-fn pty_write(app: State<'_, AppState>, request: Request<'_>) -> Result<(), String> {
+fn pty_write(hub: State<'_, AppState>, request: Request<'_>) -> Result<(), String> {
     let id: SessionId = request
         .headers()
         .get(SESSION_HEADER)
@@ -510,20 +641,24 @@ fn pty_write(app: State<'_, AppState>, request: Request<'_>) -> Result<(), Strin
             .as_bytes()
             .to_vec(),
     };
-    app.sessions.write(id, &bytes).map_err(|e| e.to_string())
+    hub.session(id)?
+        .sessions
+        .write(id, &bytes)
+        .map_err(|e| e.to_string())
 }
 
 /// Bind an output channel at the terminal's size: it starts with a snapshot,
 /// and acks count from zero again.
 #[tauri::command]
 fn session_attach(
-    app: State<'_, AppState>,
+    hub: State<'_, AppState>,
     id: SessionId,
     cols: u16,
     rows: u16,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
-    app.sessions
+    hub.session(id)?
+        .sessions
         .attach(id, cols, rows, Arc::new(ChannelSink(channel)))
         .map_err(|e| e.to_string())
 }

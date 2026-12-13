@@ -11,7 +11,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
-use bitplane_protocol::gateway::{GatewayHelloResult, HostTransport};
+use bitplane_protocol::gateway::{HostRun, HostTransport};
 use bitplane_protocol::hello::{Capability, DaemonShutdownParams};
 use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification, method};
 use bitplane_sessiond::paths::{Dirs, Layout};
@@ -20,8 +20,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 
 use crate::gateway::{self, ClientError, Handle, Streams};
+use crate::gateway_link::{GatewayLink, GatewayState};
 
 /// The client name cc gives in `hello`.
 pub const CLIENT_NAME: &str = "bitplane-cc";
@@ -152,15 +154,15 @@ pub(crate) enum Failure {
 }
 
 pub struct DaemonLink {
-    gateway: GatewayConfig,
+    gateway: Arc<GatewayLink>,
+    /// Started and stopped with this link: made by [`DaemonLink::new`].
+    owns_gateway: bool,
     host: HostKey,
     status: Mutex<DaemonStatus>,
     handle: Mutex<Option<Handle>>,
     hello: Mutex<Option<HelloResult>>,
-    gateway_hello: Mutex<Option<GatewayHelloResult>>,
-    /// The host's transport in the gateway's host list.
-    transport: Mutex<Option<HostTransport>>,
     retry: Notify,
+    task: Mutex<Option<JoinHandle<()>>>,
     on_change: OnChange,
     subscribers: Mutex<Vec<Arc<dyn Subscriber>>>,
     /// The instance a daemon restart is replacing, from the shutdown request
@@ -169,21 +171,35 @@ pub struct DaemonLink {
 }
 
 impl DaemonLink {
-    /// The `local` host through `gateway`.
+    /// The `local` host through a gateway connection of its own.
     pub fn new(gateway: GatewayConfig, on_change: OnChange) -> Arc<Self> {
+        Self::build(GatewayLink::new(gateway), true, LOCAL_HOST, on_change)
+    }
+
+    /// Host `host` through `gateway`, which the caller starts.
+    pub fn on(gateway: &Arc<GatewayLink>, host: &str, on_change: OnChange) -> Arc<Self> {
+        Self::build(Arc::clone(gateway), false, host, on_change)
+    }
+
+    fn build(
+        gateway: Arc<GatewayLink>,
+        owns_gateway: bool,
+        host: &str,
+        on_change: OnChange,
+    ) -> Arc<Self> {
         let host = HostKey {
-            gateway: gateway.url.clone(),
-            host: LOCAL_HOST.into(),
+            gateway: gateway.url().to_string(),
+            host: host.into(),
         };
         Arc::new(Self {
             gateway,
+            owns_gateway,
             host,
             status: Mutex::new(DaemonStatus::Connecting),
             handle: Mutex::new(None),
             hello: Mutex::new(None),
-            gateway_hello: Mutex::new(None),
-            transport: Mutex::new(None),
             retry: Notify::new(),
+            task: Mutex::new(None),
             on_change,
             subscribers: Mutex::default(),
             restarting: Mutex::new(None),
@@ -198,14 +214,40 @@ impl DaemonLink {
     /// a loopback gateway. An SSH port-forward to a remote gateway also
     /// looks loopback.
     pub fn is_on_this_machine(&self) -> bool {
-        *self.transport.lock().unwrap() == Some(HostTransport::Local)
-            && crate::gateway::is_loopback(&self.gateway.url)
+        self.transport() == Some(HostTransport::Local)
+            && crate::gateway::is_loopback(self.gateway.url())
     }
 
-    /// Runs the connection for the rest of the app's life. Needs a tokio
-    /// runtime.
+    /// The host's transport in the gateway's host list.
+    pub fn transport(&self) -> Option<HostTransport> {
+        Some(self.gateway.state().host(&self.host.host)?.transport)
+    }
+
+    /// Who runs the host's daemon, from the gateway's host list.
+    pub fn run(&self) -> Option<HostRun> {
+        Some(self.gateway.state().host(&self.host.host)?.run)
+    }
+
+    /// Runs the connection for the rest of the app's life, or until
+    /// [`DaemonLink::stop`]. Needs a tokio runtime.
     pub fn start(self: &Arc<Self>) {
-        tokio::spawn(Arc::clone(self).supervise());
+        if self.owns_gateway {
+            self.gateway.start();
+        }
+        *self.task.lock().unwrap() = Some(tokio::spawn(Arc::clone(self).supervise()));
+    }
+
+    /// Closes the host connection for good: the host left its gateway's list.
+    pub fn stop(&self) {
+        if let Some(task) = self.task.lock().unwrap().take() {
+            task.abort();
+        }
+        if let Some(handle) = self.handle.lock().unwrap().take() {
+            handle.close();
+        }
+        if self.owns_gateway {
+            self.gateway.stop();
+        }
     }
 
     /// Subscribe before [`DaemonLink::start`], or the first connection is missed.
@@ -247,26 +289,26 @@ impl DaemonLink {
                 local_dirs(
                     &self.host.host,
                     &hello.daemon.version,
-                    &self.gateway.start_env,
+                    &self.gateway.config().start_env,
                 )
             });
         let dirs = dirs.as_ref();
         let pid = dirs
             .and_then(|dirs| std::fs::read_to_string(dirs.pidfile()).ok())
             .and_then(|pid| pid.trim().parse().ok());
+        let gateway_hello = match self.gateway.state() {
+            GatewayState::Connected { hello, .. } => serde_json::to_string_pretty(&hello).ok(),
+            _ => None,
+        };
         DaemonInfo {
             hello: hello.and_then(|hello| serde_json::to_string_pretty(&hello).ok()),
-            gateway: self.gateway.url.clone(),
-            gateway_hello: self
-                .gateway_hello
-                .lock()
-                .unwrap()
-                .as_ref()
-                .and_then(|hello| serde_json::to_string_pretty(hello).ok()),
+            gateway: self.gateway.url().to_string(),
+            gateway_hello,
             pid,
             executable: pid.and_then(executable_of),
             bundled: self
                 .gateway
+                .config()
                 .start
                 .as_ref()
                 .map(|exe| exe.display().to_string())
@@ -285,6 +327,9 @@ impl DaemonLink {
     /// new instance, which restores them. An error means the daemon refused
     /// or didn't reply in time, and cc is still connected to it.
     pub async fn restart(&self) -> Result<(), String> {
+        if self.run() == Some(HostRun::User) {
+            return Err(USER_RUN_RESTART.into());
+        }
         let previous = self.status();
         let (DaemonStatus::Connected { instance, .. }, Some(handle)) = (&previous, self.handle())
         else {
@@ -308,8 +353,10 @@ impl DaemonLink {
         Err(error)
     }
 
-    /// Tries again at once instead of waiting out the backoff.
+    /// Tries again at once instead of waiting out the backoff, the gateway
+    /// connection included.
     pub fn retry(&self) {
+        self.gateway.retry();
         self.retry.notify_one();
     }
 
@@ -321,8 +368,7 @@ impl DaemonLink {
         loop {
             match self.connect().await {
                 Ok(Connected {
-                    gateway,
-                    mut gateway_streams,
+                    generation,
                     handle,
                     mut streams,
                     hello,
@@ -336,7 +382,7 @@ impl DaemonLink {
                             gateway: false,
                         });
                         handle.close();
-                        drop((handle, streams, gateway, gateway_streams));
+                        drop((handle, streams));
                         self.retry.notified().await;
                         continue;
                     }
@@ -351,12 +397,13 @@ impl DaemonLink {
                     for subscriber in self.subscribers() {
                         subscriber.connected(handle.clone());
                     }
+                    let mut gateway = self.gateway.subscribe();
                     loop {
                         let incoming = tokio::select! {
                             incoming = next_incoming(&mut streams) => incoming,
                             // When the gateway connection drops, every host
                             // connection through it drops too.
-                            None = gateway_streams.next_event() => None,
+                            _ = gateway.wait_for(|state| !is_generation(state, generation)) => None,
                         };
                         let Some(incoming) = incoming else { break };
                         for subscriber in self.subscribers() {
@@ -367,7 +414,6 @@ impl DaemonLink {
                         }
                     }
                     handle.close();
-                    gateway.close();
                     self.handle.lock().unwrap().take();
                     if self.restarting.lock().unwrap().is_none() {
                         self.set_status(DaemonStatus::Connecting);
@@ -395,21 +441,30 @@ impl DaemonLink {
     /// The gateway connection, starting cc's gateway when nothing answers,
     /// then the host connection with its `hello` answered.
     async fn connect(&self) -> Result<Connected, ConnectFailed> {
-        let gateway = gateway::open_or_start_gateway(&self.gateway)
+        let mut gateway = self.gateway.subscribe();
+        let state = gateway
+            .wait_for(|state| !matches!(state, GatewayState::Connecting))
             .await
-            .map_err(|(message, log)| ConnectFailed {
-                message,
-                log: log.map(|log| log.display().to_string()),
-                gateway: true,
-            })?;
-        *self.gateway_hello.lock().unwrap() = Some(gateway.hello.clone());
-        *self.transport.lock().unwrap() = gateway
-            .hosts
-            .hosts
-            .iter()
-            .find(|host| host.id == self.host.host)
-            .map(|host| host.transport);
-        let (handle, streams, hello) = gateway::open_host(&self.gateway.url, &self.host.host)
+            .map(|state| state.clone())
+            .unwrap_or(GatewayState::Connecting);
+        let generation = match state {
+            GatewayState::Connected { generation, .. } => generation,
+            GatewayState::Failed { message, log } => {
+                return Err(ConnectFailed {
+                    message,
+                    log,
+                    gateway: true,
+                });
+            }
+            GatewayState::Connecting => {
+                return Err(ConnectFailed {
+                    message: "the gateway connection closed".into(),
+                    log: None,
+                    gateway: true,
+                });
+            }
+        };
+        let (handle, streams, hello) = gateway::open_host(self.gateway.url(), &self.host.host)
             .await
             .map_err(|message| ConnectFailed {
                 message,
@@ -417,8 +472,7 @@ impl DaemonLink {
                 gateway: false,
             })?;
         Ok(Connected {
-            gateway: gateway.handle,
-            gateway_streams: gateway.streams,
+            generation,
             handle,
             streams,
             hello,
@@ -476,9 +530,12 @@ pub(crate) fn params<T: DeserializeOwned>(params: Option<Value>) -> Option<T> {
 /// The id every gateway gives the machine it runs on.
 pub const LOCAL_HOST: &str = "local";
 
+/// The answer to restarting a user-run host's daemon from cc.
+pub const USER_RUN_RESTART: &str = "This daemon is run on the host; restart it there";
+
 struct Connected {
-    gateway: Handle,
-    gateway_streams: Streams,
+    /// The gateway connection the host connection went through.
+    generation: u64,
     handle: Handle,
     streams: Streams,
     hello: HelloResult,
@@ -501,6 +558,10 @@ fn local_dirs(instance: &str, version: &str, start_env: &[(String, String)]) -> 
             .or_else(|| std::env::var(name).ok())
     };
     Some(Layout::from_env(&var).ok()?.dirs(instance, version))
+}
+
+fn is_generation(state: &GatewayState, generation: u64) -> bool {
+    matches!(state, GatewayState::Connected { generation: current, .. } if *current == generation)
 }
 
 enum Incoming {

@@ -11,7 +11,9 @@ pub mod editor;
 pub mod env;
 pub mod files;
 pub mod gateway;
+pub mod gateway_link;
 pub mod git;
+pub mod hub;
 pub mod ipc;
 pub mod jobs;
 pub mod persist;
@@ -27,11 +29,11 @@ use tauri::{Manager, Runtime, Url, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 use tauri_specta::Event;
 
-use crate::app::{App, DataDir, Emitters};
-use crate::daemon::{DaemonLink, GatewayConfig};
+use crate::app::DataDir;
+use crate::hub::{Hub, HubEmitters};
 use crate::ipc::{
     AgentChanged, AgentKindsChanged, CreateChanged, CreateLog, DaemonChanged, FileTabsChanged,
-    FilesChanged, PlanesChanged, SessionChanged, SourceControlChanged,
+    FilesChanged, GatewaysChanged, PlanesChanged, SessionChanged, SourceControlChanged,
 };
 use crate::workspace::WorkspaceEmitters;
 
@@ -65,21 +67,19 @@ pub fn run() {
         .setup(move |tauri_app| {
             builder.mount_events(tauri_app);
             let handle = tauri_app.handle().clone();
-            let daemon = {
-                let handle = handle.clone();
-                DaemonLink::new(
-                    GatewayConfig {
-                        url: gateway::LOCAL_GATEWAY_URL.into(),
-                        start: Some(bundled_gateway()),
-                        state_dir: gateway_state_dir(),
-                        start_env: Vec::new(),
-                    },
+            let emitters = HubEmitters {
+                gateways: {
+                    let handle = handle.clone();
+                    Arc::new(move |gateways| {
+                        let _ = GatewaysChanged(gateways).emit(&handle);
+                    })
+                },
+                daemon: {
+                    let handle = handle.clone();
                     Arc::new(move |status| {
                         let _ = DaemonChanged(status).emit(&handle);
-                    }),
-                )
-            };
-            let emitters = Emitters {
+                    })
+                },
                 planes: {
                     let handle = handle.clone();
                     Arc::new(move |model| {
@@ -144,15 +144,20 @@ pub fn run() {
                     None
                 }
             };
-            let app = App::new(env::original(), &daemon, data_dir, emitters);
-            tauri_app.manage::<ipc::AppState>(Arc::clone(&app));
-            tauri_app.manage::<ipc::DaemonState>(Arc::clone(&daemon));
-            tauri_app.manage::<ipc::CcSettingsState>(Arc::new(cc_settings::CcSettingsStore::load(
-                cc_settings::locate(&env::original()),
+            let hub = Hub::new(
+                env::original(),
+                data_dir,
+                Hub::own_gateway(Some(bundled_gateway()), gateway_state_dir()),
+                emitters,
+            );
+            let settings = Arc::new(cc_settings::CcSettingsStore::load(cc_settings::locate(
+                &env::original(),
             )));
+            let gateways = settings.get().gateways;
+            tauri_app.manage::<ipc::AppState>(Arc::clone(&hub));
+            tauri_app.manage::<ipc::CcSettingsState>(settings);
             tauri::async_runtime::spawn(async move {
-                daemon.start();
-                app.capture_env().await;
+                hub.start(&gateways).await;
             });
             Ok(())
         })

@@ -1,6 +1,7 @@
 import { Files, GitBranch, type LucideIcon, SquareCode } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { labelFor } from "../keymap";
+import { NOT_ON_THIS_MACHINE, onThisMachine } from "../store/selectors";
 import { openInVscode, selectTool, useStore } from "../store/store";
 import styles from "./ToolBar.module.css";
 import { toolPanelView } from "./toolPanelView";
@@ -13,6 +14,7 @@ const TOOL_ICONS: Record<Tool, LucideIcon> = {
 
 export function ToolBar() {
   const { planeId, screen } = useStore(useShallow(toolPanelView));
+  const local = useStore((s) => planeId === null || onThisMachine(s, planeId));
   return (
     <nav className={styles.bar} aria-label="Tools">
       <div className={styles.head} data-tauri-drag-region />
@@ -25,9 +27,9 @@ export function ToolBar() {
         <button
           type="button"
           className={styles.tool}
-          title="Open in VS Code"
+          title={local ? "Open in VS Code" : NOT_ON_THIS_MACHINE}
           aria-label="Open in VS Code"
-          disabled={planeId === null || screen !== null}
+          disabled={planeId === null || screen !== null || !local}
           onClick={() => planeId && void openInVscode(planeId)}
         >
           <SquareCode size={18} strokeWidth={1.75} />
