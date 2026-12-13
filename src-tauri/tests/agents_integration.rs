@@ -2,6 +2,8 @@
 //! in-process. Claude terminals launch a fake `claude`, the only one on the
 //! `PATH` the test controls; its hooks run the bundled daemon binary.
 
+mod support;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,12 +21,6 @@ use bitplane_sessiond::paths::Dirs;
 use bitplane_sessiond::server::{Config, ServeError, serve};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-
-const BUNDLED: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/binaries/bitplane-sessiond-",
-    env!("CC_TARGET_TRIPLE")
-);
 
 /// Launched as a Claude terminal's PTY child, it checks its argv is exactly
 /// `--settings <absolute hooks file> [--resume <id>]` with the hook env set,
@@ -287,6 +283,7 @@ fn claude(resume: Option<&str>, cwd: Option<&str>) -> AgentOpen {
 /// whose `path_helper` would put the host's real `claude` first.
 struct Host {
     dirs: Dirs,
+    gateway: support::TestGateway,
     plane: PathBuf,
     bin: PathBuf,
     log: PathBuf,
@@ -301,7 +298,8 @@ impl Host {
             .tempdir_in("/tmp")
             .unwrap();
         let base = root.path().canonicalize().unwrap();
-        let dirs = Dirs::for_version(&base.join("run"), &base.join("state"));
+        let dirs = support::daemon_dirs(&base);
+        let gateway = support::TestGateway::start(&base);
         let plane = base.join("demo");
         let home = base.join("home");
         let bin = base.join("bin");
@@ -323,6 +321,7 @@ impl Host {
             ("FAKE_CLAUDE_LOG".into(), log.display().to_string()),
         ]);
         Self {
+            gateway,
             dirs,
             plane,
             bin,
@@ -361,10 +360,11 @@ impl Host {
             peer_uid: unsafe { libc::getuid() },
             modules: vec![
                 bitplane_sessiond::session::Sessions::module(),
-                AgentModule::claude_with(PathBuf::from(BUNDLED), timing),
+                AgentModule::claude_with(PathBuf::from(support::DAEMON), timing),
             ],
             env: Some(self.env.clone()),
             settings: self.dirs.state.join("settings.toml"),
+            home: self.dirs.state.join("home"),
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;
@@ -418,9 +418,7 @@ impl Cc {
 
     fn new(host: &Host, statuses: mpsc::UnboundedSender<DaemonStatus>) -> Self {
         let link = DaemonLink::new(
-            Ok(host.dirs.clone()),
-            // Starting it does nothing, so only the in-process daemon answers.
-            PathBuf::from("/usr/bin/true"),
+            host.gateway.config(),
             Arc::new(move |status| {
                 let _ = statuses.send(status);
             }),

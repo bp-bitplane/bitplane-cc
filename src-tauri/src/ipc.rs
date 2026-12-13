@@ -122,7 +122,6 @@ pub fn builder() -> Builder<Wry> {
             ui_state_save,
             daemon_status,
             daemon_retry,
-            daemon_update_now,
             daemon_info,
             daemon_restart,
             host_settings_get,
@@ -186,12 +185,6 @@ fn daemon_info(daemon: State<'_, DaemonState>) -> DaemonInfo {
 #[specta::specta]
 fn daemon_retry(daemon: State<'_, DaemonState>) {
     daemon.retry();
-}
-
-#[tauri::command]
-#[specta::specta]
-fn daemon_update_now(daemon: State<'_, DaemonState>) {
-    daemon.update_now();
 }
 
 #[tauri::command]
@@ -371,7 +364,14 @@ async fn plane_create_dismiss(app: State<'_, AppState>, job: String) -> Result<(
 
 #[tauri::command]
 #[specta::specta]
-async fn plane_open_in_vscode(app: State<'_, AppState>, plane_id: String) -> Result<(), String> {
+async fn plane_open_in_vscode(
+    app: State<'_, AppState>,
+    daemon: State<'_, DaemonState>,
+    plane_id: String,
+) -> Result<(), String> {
+    if !daemon.is_on_this_machine() {
+        return Err("only planes on this machine open in VS Code".into());
+    }
     editor::open_in_vscode(&app.plane_dir(&plane_id)?, &app.tool_env()).await
 }
 

@@ -12,9 +12,9 @@ GitHub issues across the `bp-bitplane` repos, collected on org Project #1; cross
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
-## The bundled daemon
+## The bundled gateway
 
-cc ships `bitplane-sessiond` as a Tauri sidecar (`bundle.externalBin`). `scripts/build-sidecar.sh` (`pnpm sidecar`) builds it into `src-tauri/binaries/` at the `rev` that `src-tauri/Cargo.toml` pins for the `bitplane-sessiond` dependency, so cc's client and its daemon always match. `dev`, `build`, `lint`, `test` and `dmg` run it first, because Tauri's build script fails without the binary.
+cc ships `bpg-server` as its only Tauri sidecar (`bundle.externalBin`); the gateway embeds the `bitplane-sessiond` it runs on the local host. Every daemon connection goes through a gateway: cc starts its own on demand on `127.0.0.1:7420` and reaches this machine as the gateway's `local` host. `scripts/build-sidecar.sh` (`pnpm sidecar`) builds it into `src-tauri/binaries/` at the gateway rev in `src-tauri/gateway.rev` (with the sessiond rev that gateway pins) and leaves the embedded daemon in `src-tauri/target/sidecar/` for the integration tests. `dev`, `build`, `lint`, `test` and `dmg` run it first, because Tauri's build script fails without the binary.
 
 To build against sibling checkouts instead, create the gitignored `.cargo/config.toml` at the repo root:
 
@@ -26,7 +26,9 @@ bitplane-sessiond = { path = "../bitplane-sessiond/crates/bitplane-sessiond" }
 bitplane-protocol = { path = "../bitplane-protocol/crates/bitplane-protocol" }
 ```
 
-`build-sidecar.sh` then builds the daemon from `../bitplane-sessiond`. The patch rewrites `Cargo.lock`; never commit that version.
+`build-sidecar.sh` then builds the gateway from `../bitplane-gateway` and its daemon from `../bitplane-sessiond`. The patch rewrites `Cargo.lock`; never commit that version.
+
+The integration tests run the bundled gateway per test (`tests/support`), with its home and runtime dir in a temp dir. A stand-in replaces the daemon it would start, so its `local` host bridges to the daemon the test serves in-process.
 
 ## bp's wire types
 
@@ -34,4 +36,4 @@ bitplane-protocol = { path = "../bitplane-protocol/crates/bitplane-protocol" }
 
 ## Building
 
-The daemon links libghostty-vt, and so does cc through the `bitplane-sessiond` lib. Building it needs Zig 0.15.2 on `PATH` and sessiond's build environment (the vendored ghostty source and, on macOS, the SDK shim; see sessiond's `docs/build.md`). Run cargo through `scripts/build-env.sh` (`scripts/build-env.sh cargo test --manifest-path src-tauri/Cargo.toml`); the pnpm scripts already do. It uses `../bitplane-sessiond` when the patch above exists, else a checkout of the pinned rev in `src-tauri/target/sessiond-src`.
+The daemon links libghostty-vt, and so does cc through the `bitplane-sessiond` lib (settings files, and the in-process daemons of the tests). Building it needs Zig 0.15.2 on `PATH` and sessiond's build environment (the vendored ghostty source and, on macOS, the SDK shim; see sessiond's `docs/build.md`). Run cargo through `scripts/build-env.sh` (`scripts/build-env.sh cargo test --manifest-path src-tauri/Cargo.toml`); the pnpm scripts already do. It uses `../bitplane-sessiond` when the patch above exists, else a checkout of the pinned rev in `src-tauri/target/sessiond-src`.

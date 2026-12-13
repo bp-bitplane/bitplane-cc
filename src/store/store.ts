@@ -74,7 +74,6 @@ export type Dialog =
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
   | { kind: "daemonInfo"; info: DaemonInfo | null }
-  | { kind: "confirmUpdate"; busy: number }
   | { kind: "confirmRestart"; sessions: RestartSession[] };
 
 /** A running session a daemon restart ends, as the confirmation lists it. */
@@ -135,8 +134,6 @@ export interface State {
   notice: string | null;
   /** cc's connection to this host's session daemon. */
   daemon: DaemonStatus;
-  /** Later was chosen for the daemon update; asked again on the next launch. */
-  updateDeferred: boolean;
   toolPanelOpen: boolean;
   /** The tool the panel shows when open; kept while it's collapsed. */
   activeTool: Tool;
@@ -171,6 +168,7 @@ export interface SourceControl {
 export const initialState = (): State => ({
   platform: detectPlatform(),
   planes: {
+    host: { gateway: "http://127.0.0.1:7420", host: "local" },
     status: { kind: "loading" },
     planesDir: null,
     planesDirExists: false,
@@ -192,7 +190,6 @@ export const initialState = (): State => ({
   scriptFailed: {},
   notice: null,
   daemon: { kind: "connecting" },
-  updateDeferred: false,
   toolPanelOpen: false,
   activeTool: "sourceControl",
   toolPanelWidth: DEFAULT_TOOL_PANEL_WIDTH,
@@ -652,25 +649,8 @@ export function sendInput(sessionId: number, data: string): void {
   void ptyWrite(sessionId, data).catch(() => undefined);
 }
 
-/** A daemon update waiting on busy sessions asks once, unless deferred. */
 export function applyDaemon(daemon: DaemonStatus): void {
   set({ daemon });
-  const update = daemon.kind === "connected" ? daemon.update : null;
-  const state = get();
-  if (update && !state.updateDeferred && !state.dialog) {
-    set({ dialog: { kind: "confirmUpdate", busy: update.busy } });
-  }
-}
-
-/** Hand the sessions to cc's daemon now, restarting the busy ones. */
-export async function updateDaemonNow(): Promise<void> {
-  set({ dialog: null });
-  await commands.daemonUpdateNow();
-}
-
-/** Keep the old daemon for this run. */
-export function deferDaemonUpdate(): void {
-  set({ dialog: null, updateDeferred: true });
 }
 
 /** Try reaching the session daemon again now, instead of after the backoff. */

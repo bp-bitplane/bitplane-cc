@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::gateway::Handle;
 use bitplane_protocol::job::{
     Job, JobChanged, JobKind, JobListResult, JobLog, JobPhase, JobRef, JobStatus, JobWatchParams,
 };
 use bitplane_protocol::plane::{PlaneCreateDetail, PlaneCreateParams, PlaneCreateResult};
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

@@ -105,14 +105,35 @@ describe("session daemon banners", () => {
       planes: planesModel([plane("a")]),
       daemon: {
         kind: "failed",
-        message: "the daemon did not answer within 5s",
-        log: "/s/sessiond.log",
+        message: "the local gateway didn't answer within 5s",
+        log: "/s/gateway.log",
         daemonRestart: false,
+        gateway: true,
       },
     });
     render(<MainArea />);
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn't start the session daemon: the daemon did not answer within 5s Log: /s/sessiond.log",
+      "Couldn't reach the local gateway: the local gateway didn't answer within 5s Log: /s/gateway.log",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(backend.called("daemon_retry")).toHaveLength(1);
+  });
+
+  it("shows a host the gateway can't bridge to and retries", async () => {
+    const backend = mockBackend();
+    seed({
+      planes: planesModel([plane("a")]),
+      daemon: {
+        kind: "failed",
+        message: "no compatible daemon running (found: none)",
+        log: null,
+        daemonRestart: false,
+        gateway: false,
+      },
+    });
+    render(<MainArea />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't reach the session daemon: no compatible daemon running (found: none)",
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(backend.called("daemon_retry")).toHaveLength(1);
@@ -134,6 +155,7 @@ describe("session daemon banners", () => {
         message: "did not answer within 5s",
         log: "/s/d.log",
         daemonRestart: true,
+        gateway: false,
       },
     });
     render(<MainArea />);
@@ -162,27 +184,6 @@ describe("session daemon banners", () => {
     expect(backend.called("daemon_restart")).toHaveLength(0);
   });
 
-  it("offers the waiting daemon update after Later", async () => {
-    const backend = mockBackend();
-    seed({
-      planes: planesModel([plane("a")]),
-      daemon: {
-        kind: "connected",
-        version: "0.1.0",
-        instance: "i1",
-        restarted: false,
-        modules: [],
-        update: { busy: 1 },
-        settings: { error: null, captureError: null, warnings: 0 },
-      },
-      updateDeferred: true,
-    });
-    render(<MainArea />);
-    expect(screen.getByRole("alert")).toHaveTextContent("A newer session daemon is waiting");
-    await userEvent.click(screen.getByRole("button", { name: "Restart now" }));
-    expect(backend.called("daemon_update_now")).toHaveLength(1);
-  });
-
   it("names each unavailable module with the daemon's reason", () => {
     mockBackend();
     seed({
@@ -200,7 +201,6 @@ describe("session daemon banners", () => {
           },
           { module: "git", available: true, reason: null },
         ],
-        update: null,
         settings: { error: null, captureError: null, warnings: 0 },
       },
     });

@@ -1,36 +1,33 @@
-//! cc's one connection to this host's bitplane-sessiond, shared by every
-//! window. It starts the bundled daemon when none answers and reconnects when
-//! the connection drops.
+//! cc's one connection to a host's bitplane-sessiond, shared by every
+//! window. Every connection goes through a gateway: cc's own on-demand local
+//! gateway, which it starts when nothing answers, reaches this machine as the
+//! `local` host. The link reconnects when the connection drops.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
+use bitplane_protocol::gateway::{GatewayHelloResult, HostTransport};
 use bitplane_protocol::hello::{Capability, DaemonShutdownParams};
-use bitplane_protocol::session::{SessionBusyResult, SessionListResult, SessionRef};
-use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification, PROTOCOL_VERSION, method};
-use bitplane_sessiond::autostart::{StartError, connect_or_start};
-use bitplane_sessiond::client::{ClientError, Handle, Streams};
-use bitplane_sessiond::paths::Dirs;
-use bitplane_sessiond::pidfile;
+use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification, method};
+use bitplane_sessiond::paths::{Dirs, Layout};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 use tokio::sync::Notify;
 
+use crate::gateway::{self, ClientError, Handle, Streams};
+
 /// The client name cc gives in `hello`.
 pub const CLIENT_NAME: &str = "bitplane-cc";
 
 const RETRY_MIN: Duration = Duration::from_millis(250);
 const RETRY_MAX: Duration = Duration::from_secs(5);
-/// How long a daemon handed over may take to save its sessions and exit.
-const EXIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// A daemon restart's only timer: a shutdown left unanswered this long leaves
 /// cc on the old instance.
 const SHUTDOWN_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -50,8 +47,6 @@ pub enum DaemonStatus {
         /// connected to; a reconnect to the same one is a blip.
         restarted: bool,
         modules: Vec<ModuleStatus>,
-        /// cc ships a newer daemon build, waiting on these busy sessions.
-        update: Option<PendingUpdate>,
         /// How the instance loaded the host's settings file.
         settings: SettingsSummary,
     },
@@ -60,11 +55,37 @@ pub enum DaemonStatus {
     Restarting,
     Failed {
         message: String,
-        /// The daemon's log, when it was started and never answered.
+        /// The gateway's log, when cc started it and it never answered.
         log: Option<String>,
         /// A daemon restart failed: no new instance came up.
         daemon_restart: bool,
+        /// The gateway itself couldn't be reached or started; there is no
+        /// fallback.
+        gateway: bool,
     },
+}
+
+/// A host, as cc keys it: the same host id on two gateways is two hosts.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostKey {
+    pub gateway: String,
+    pub host: String,
+}
+
+/// Which gateway a link goes through, and how to start it.
+#[derive(Debug, Clone)]
+pub struct GatewayConfig {
+    /// `http://<host>:<port>`.
+    pub url: String,
+    /// cc's bundled `bpg-server`, started on demand when nothing answers;
+    /// `None` never starts one.
+    pub start: Option<PathBuf>,
+    /// `$BITPLANE_HOME_DIR/.bitplane/gateway/state`: the start lock and the
+    /// log of a gateway cc started.
+    pub state_dir: PathBuf,
+    /// Added to a started gateway's environment; empty but in tests.
+    pub start_env: Vec<(String, String)>,
 }
 
 /// `hello.settings`: enough to badge the host without `settings.get`.
@@ -75,13 +96,6 @@ pub struct SettingsSummary {
     pub error: Option<String>,
     pub capture_error: Option<String>,
     pub warnings: u32,
-}
-
-/// Handing the sessions to cc's daemon restarts these busy ones (ADR 0036).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct PendingUpdate {
-    pub busy: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -99,10 +113,15 @@ pub struct ModuleStatus {
 pub struct DaemonInfo {
     /// The last `hello` reply as pretty JSON; kept after a drop.
     pub hello: Option<String>,
+    /// The gateway's URL.
+    pub gateway: String,
+    /// Its last `gateway.hello` reply as pretty JSON.
+    pub gateway_hello: Option<String>,
     /// From the pidfile, which only the lock holder writes.
     pub pid: Option<u32>,
-    /// The running daemon's executable, which may not be cc's bundled one.
+    /// The running daemon's executable.
     pub executable: Option<String>,
+    /// cc's bundled gateway.
     pub bundled: String,
     pub socket: Option<String>,
     pub log: Option<String>,
@@ -133,53 +152,54 @@ pub(crate) enum Failure {
 }
 
 pub struct DaemonLink {
-    dirs: Result<Dirs, String>,
-    exe: PathBuf,
+    gateway: GatewayConfig,
+    host: HostKey,
     status: Mutex<DaemonStatus>,
     handle: Mutex<Option<Handle>>,
     hello: Mutex<Option<HelloResult>>,
+    gateway_hello: Mutex<Option<GatewayHelloResult>>,
+    /// The host's transport in the gateway's host list.
+    transport: Mutex<Option<HostTransport>>,
     retry: Notify,
     on_change: OnChange,
     subscribers: Mutex<Vec<Arc<dyn Subscriber>>>,
-    /// The build of the daemon cc ships; unset, cc keeps any daemon it finds.
-    shipped: OnceLock<String>,
-    /// At most one handover per run, so a daemon cc can't replace never
-    /// restarts in a loop.
-    handed_over: AtomicBool,
-    update_now: Notify,
     /// The instance a daemon restart is replacing, from the shutdown request
     /// until the next connection attempt.
     restarting: Mutex<Option<String>>,
 }
 
 impl DaemonLink {
-    /// `exe` is the daemon binary to start when none answers.
-    pub fn new(dirs: Result<Dirs, String>, exe: PathBuf, on_change: OnChange) -> Arc<Self> {
+    /// The `local` host through `gateway`.
+    pub fn new(gateway: GatewayConfig, on_change: OnChange) -> Arc<Self> {
+        let host = HostKey {
+            gateway: gateway.url.clone(),
+            host: LOCAL_HOST.into(),
+        };
         Arc::new(Self {
-            dirs,
-            exe,
+            gateway,
+            host,
             status: Mutex::new(DaemonStatus::Connecting),
             handle: Mutex::new(None),
             hello: Mutex::new(None),
+            gateway_hello: Mutex::new(None),
+            transport: Mutex::new(None),
             retry: Notify::new(),
             on_change,
             subscribers: Mutex::default(),
-            shipped: OnceLock::new(),
-            handed_over: AtomicBool::new(false),
-            update_now: Notify::new(),
             restarting: Mutex::new(None),
         })
     }
 
-    /// Hands the sessions over to cc's daemon whenever another build runs
-    /// (ADR 0036). Call before [`DaemonLink::start`].
-    pub fn ships(&self, build: String) {
-        let _ = self.shipped.set(build);
+    pub fn host(&self) -> &HostKey {
+        &self.host
     }
 
-    /// Hands the sessions over now, though some are busy.
-    pub fn update_now(&self) {
-        self.update_now.notify_one();
+    /// Whether the host's plane roots are on this disk: a local instance on
+    /// a loopback gateway. An SSH port-forward to a remote gateway also
+    /// looks loopback.
+    pub fn is_on_this_machine(&self) -> bool {
+        *self.transport.lock().unwrap() == Some(HostTransport::Local)
+            && crate::gateway::is_loopback(&self.gateway.url)
     }
 
     /// Runs the connection for the rest of the app's life. Needs a tokio
@@ -219,17 +239,38 @@ impl DaemonLink {
     }
 
     pub fn info(&self) -> DaemonInfo {
-        let dirs = self.dirs.as_ref().ok();
+        let hello = self.hello();
+        let dirs = hello
+            .as_ref()
+            .filter(|_| self.is_on_this_machine())
+            .and_then(|hello| {
+                local_dirs(
+                    &self.host.host,
+                    &hello.daemon.version,
+                    &self.gateway.start_env,
+                )
+            });
+        let dirs = dirs.as_ref();
         let pid = dirs
             .and_then(|dirs| std::fs::read_to_string(dirs.pidfile()).ok())
             .and_then(|pid| pid.trim().parse().ok());
         DaemonInfo {
-            hello: self
-                .hello()
-                .and_then(|hello| serde_json::to_string_pretty(&hello).ok()),
+            hello: hello.and_then(|hello| serde_json::to_string_pretty(&hello).ok()),
+            gateway: self.gateway.url.clone(),
+            gateway_hello: self
+                .gateway_hello
+                .lock()
+                .unwrap()
+                .as_ref()
+                .and_then(|hello| serde_json::to_string_pretty(hello).ok()),
             pid,
             executable: pid.and_then(executable_of),
-            bundled: self.exe.display().to_string(),
+            bundled: self
+                .gateway
+                .start
+                .as_ref()
+                .map(|exe| exe.display().to_string())
+                .unwrap_or_default(),
             socket: dirs.map(|dirs| dirs.socket().display().to_string()),
             log: dirs.map(|dirs| dirs.log().display().to_string()),
             started_at: dirs
@@ -278,48 +319,44 @@ impl DaemonLink {
         // Until a connection succeeds, a failure is the restart's.
         let mut daemon_restart_failed = false;
         loop {
-            self.retire_older_versions().await;
             match self.connect().await {
-                Ok((handle, mut streams, hello)) => {
+                Ok(Connected {
+                    gateway,
+                    mut gateway_streams,
+                    handle,
+                    mut streams,
+                    hello,
+                }) => {
                     let replaced = self.restarting.lock().unwrap().take();
                     if replaced.as_ref() == Some(&hello.daemon.instance) {
                         self.set_status(DaemonStatus::Failed {
                             message: "the daemon didn't shut down".into(),
                             log: None,
                             daemon_restart: true,
+                            gateway: false,
                         });
-                        drop((handle, streams));
+                        handle.close();
+                        drop((handle, streams, gateway, gateway_streams));
                         self.retry.notified().await;
                         continue;
                     }
                     daemon_restart_failed = false;
-                    let mut update = None;
-                    if self.outdated(&hello) {
-                        match busy_sessions(&handle).await {
-                            0 => {
-                                self.hand_over(&handle).await;
-                                continue;
-                            }
-                            busy => update = Some(PendingUpdate { busy }),
-                        }
-                    }
                     let instance = hello.daemon.instance.clone();
                     let restarted = previous.as_ref().is_some_and(|last| *last != instance);
                     previous = Some(instance);
                     delay = RETRY_MIN;
                     *self.handle.lock().unwrap() = Some(handle.clone());
                     *self.hello.lock().unwrap() = Some(hello.clone());
-                    self.set_status(connected(hello, restarted, update.clone()));
+                    self.set_status(connected(hello, restarted));
                     for subscriber in self.subscribers() {
                         subscriber.connected(handle.clone());
                     }
                     loop {
                         let incoming = tokio::select! {
                             incoming = next_incoming(&mut streams) => incoming,
-                            () = self.update_now.notified(), if update.is_some() => {
-                                self.hand_over(&handle).await;
-                                break;
-                            }
+                            // When the gateway connection drops, every host
+                            // connection through it drops too.
+                            None = gateway_streams.next_event() => None,
                         };
                         let Some(incoming) = incoming else { break };
                         for subscriber in self.subscribers() {
@@ -329,18 +366,21 @@ impl DaemonLink {
                             }
                         }
                     }
+                    handle.close();
+                    gateway.close();
                     self.handle.lock().unwrap().take();
                     if self.restarting.lock().unwrap().is_none() {
                         self.set_status(DaemonStatus::Connecting);
                     }
                 }
                 // Stays failed while retrying, so the banner doesn't flicker.
-                Err((message, log)) => {
+                Err(failed) => {
                     daemon_restart_failed |= self.restarting.lock().unwrap().take().is_some();
                     self.set_status(DaemonStatus::Failed {
-                        message,
-                        log,
+                        message: failed.message,
+                        log: failed.log,
                         daemon_restart: daemon_restart_failed,
+                        gateway: failed.gateway,
                     });
                     tokio::select! {
                         () = tokio::time::sleep(delay) => {}
@@ -352,81 +392,37 @@ impl DaemonLink {
         }
     }
 
-    /// On failure, why and the daemon's log when it was started.
-    async fn connect(&self) -> Result<(Handle, Streams, HelloResult), (String, Option<String>)> {
-        let dirs = self
-            .dirs
-            .as_ref()
-            .map_err(|message| (message.clone(), None))?;
-        let client = connect_or_start(dirs, &self.exe)
+    /// The gateway connection, starting cc's gateway when nothing answers,
+    /// then the host connection with its `hello` answered.
+    async fn connect(&self) -> Result<Connected, ConnectFailed> {
+        let gateway = gateway::open_or_start_gateway(&self.gateway)
             .await
-            .map_err(|error| match &error {
-                StartError::Timeout { log } => (error.to_string(), Some(log.display().to_string())),
-                StartError::Spawn(_) => (error.to_string(), None),
+            .map_err(|(message, log)| ConnectFailed {
+                message,
+                log: log.map(|log| log.display().to_string()),
+                gateway: true,
             })?;
-        let hello = client
-            .hello(CLIENT_NAME)
+        *self.gateway_hello.lock().unwrap() = Some(gateway.hello.clone());
+        *self.transport.lock().unwrap() = gateway
+            .hosts
+            .hosts
+            .iter()
+            .find(|host| host.id == self.host.host)
+            .map(|host| host.transport);
+        let (handle, streams, hello) = gateway::open_host(&self.gateway.url, &self.host.host)
             .await
-            .map_err(|error| (format!("the daemon refused cc: {error}"), None))?;
-        let (handle, streams) = client.split();
-        Ok((handle, streams, hello))
-    }
-
-    /// Whether the daemon is another build than the one cc ships, and cc
-    /// hasn't handed over yet this run. A daemon that reports no build is one.
-    fn outdated(&self, hello: &HelloResult) -> bool {
-        let Some(shipped) = self.shipped.get() else {
-            return false;
-        };
-        !self.handed_over.load(Ordering::SeqCst) && hello.daemon.build.as_ref() != Some(shipped)
-    }
-
-    /// Asks the daemon to save its sessions for the next one and exit, and
-    /// waits for it: the next only adopts them once its lock is free.
-    async fn hand_over(&self, handle: &Handle) {
-        self.handed_over.store(true, Ordering::SeqCst);
-        let params = DaemonShutdownParams { restore: true };
-        if let Err(failure) = call::<Value>(handle, method::DAEMON_SHUTDOWN, params).await
-            && !matches!(failure, Failure::Disconnected)
-        {
-            eprintln!("bitplane-cc: the old daemon refused to hand over: {failure}");
-            return;
-        }
-        if let Ok(dirs) = &self.dirs {
-            wait_for_exit(&dirs.pidfile()).await;
-        }
-    }
-
-    /// Stops the daemons an update to a newer protocol version left behind,
-    /// so this version's adopts their sessions. cc can't speak their
-    /// protocol, so SIGTERM, which saves them for restore as a shutdown does.
-    async fn retire_older_versions(&self) {
-        let (Some(_), Ok(dirs)) = (self.shipped.get(), &self.dirs) else {
-            return;
-        };
-        for older in dirs.other_versions() {
-            let version = older
-                .runtime
-                .file_name()
-                .and_then(|name| name.to_str()?.parse().ok());
-            if !version.is_some_and(|version: u32| version < PROTOCOL_VERSION) {
-                continue;
-            }
-            let pidfile = older.pidfile();
-            if !matches!(pidfile::try_lock(&pidfile), Ok(None)) {
-                continue;
-            }
-            let Some(pid) = std::fs::read_to_string(&pidfile)
-                .ok()
-                .and_then(|pid| pid.trim().parse::<i32>().ok())
-                .filter(|pid| *pid > 0)
-            else {
-                continue;
-            };
-            // SAFETY: kill has no memory preconditions.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-            wait_for_exit(&pidfile).await;
-        }
+            .map_err(|message| ConnectFailed {
+                message,
+                log: None,
+                gateway: false,
+            })?;
+        Ok(Connected {
+            gateway: gateway.handle,
+            gateway_streams: gateway.streams,
+            handle,
+            streams,
+            hello,
+        })
     }
 
     fn subscribers(&self) -> Vec<Arc<dyn Subscriber>> {
@@ -477,6 +473,36 @@ pub(crate) fn params<T: DeserializeOwned>(params: Option<Value>) -> Option<T> {
     serde_json::from_value(params?).ok()
 }
 
+/// The id every gateway gives the machine it runs on.
+pub const LOCAL_HOST: &str = "local";
+
+struct Connected {
+    gateway: Handle,
+    gateway_streams: Streams,
+    handle: Handle,
+    streams: Streams,
+    hello: HelloResult,
+}
+
+struct ConnectFailed {
+    message: String,
+    log: Option<String>,
+    gateway: bool,
+}
+
+/// The dirs of `instance`'s daemon of `version` on this machine, as a
+/// gateway cc starts with `start_env` sees them.
+fn local_dirs(instance: &str, version: &str, start_env: &[(String, String)]) -> Option<Dirs> {
+    let var = |name: &str| {
+        start_env
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+            .or_else(|| std::env::var(name).ok())
+    };
+    Some(Layout::from_env(&var).ok()?.dirs(instance, version))
+}
+
 enum Incoming {
     Event(Notification),
     Frame(Frame),
@@ -496,40 +522,11 @@ async fn next_incoming(streams: &mut Streams) -> Option<Incoming> {
     .await
 }
 
-/// How many sessions a restart would interrupt; one that can't be asked
-/// counts as busy.
-async fn busy_sessions(handle: &Handle) -> u32 {
-    let Ok(SessionListResult { sessions }) = call(handle, method::SESSION_LIST, ()).await else {
-        return 0;
-    };
-    let mut busy = 0;
-    for session in sessions {
-        let params = SessionRef {
-            session: session.id,
-        };
-        let reply = call::<SessionBusyResult>(handle, method::SESSION_BUSY, params).await;
-        if reply.is_ok_and(|reply| !reply.busy) {
-            continue;
-        }
-        busy += 1;
-    }
-    busy
-}
-
-/// Until the daemon holding `pidfile` has exited, or [`EXIT_TIMEOUT`].
-async fn wait_for_exit(pidfile: &Path) {
-    let deadline = Instant::now() + EXIT_TIMEOUT;
-    while matches!(pidfile::try_lock(pidfile), Ok(None)) && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
-fn connected(hello: HelloResult, restarted: bool, update: Option<PendingUpdate>) -> DaemonStatus {
+fn connected(hello: HelloResult, restarted: bool) -> DaemonStatus {
     DaemonStatus::Connected {
         version: hello.daemon.version,
         instance: hello.daemon.instance,
         restarted,
-        update,
         settings: SettingsSummary {
             error: hello.settings.error,
             capture_error: hello.settings.capture_error,

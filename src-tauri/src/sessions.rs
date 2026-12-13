@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::gateway::Handle;
 use bitplane_protocol::session::{
     AttachmentAckParams, AttachmentError, AttachmentId, AttachmentOpenParams, AttachmentOpenResult,
     AttachmentRef, AttachmentResizeParams, Session, SessionBusyResult, SessionListResult,
     SessionOpenAgent, SessionOpenParams, SessionRef, SessionRenameParams, SessionResult,
 };
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

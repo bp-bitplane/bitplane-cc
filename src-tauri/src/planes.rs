@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::gateway::Handle;
 use bitplane_protocol::hello::Capability;
 use bitplane_protocol::plane::{
     PlaneCreateDraftParams, PlaneProjectsResult, PlanesModel as DaemonModel,
 };
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use specta::Type;

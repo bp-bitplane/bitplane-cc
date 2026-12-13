@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::agents::{AgentEvent, AgentInfo, AgentKindInfo, Agents};
-use crate::daemon::DaemonLink;
+use crate::daemon::{DaemonLink, HostKey};
 use crate::env::{self, EnvMap};
 use crate::files;
 use crate::git;
@@ -32,6 +32,9 @@ const SESSIONS_READY: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanesModel {
+    /// The host these planes live on: a plane is keyed by (gateway URL,
+    /// host id, plane id).
+    pub host: HostKey,
     pub status: AppStatus,
     pub planes_dir: Option<String>,
     pub planes_dir_exists: bool,
@@ -309,6 +312,7 @@ impl App {
         let capability = self.daemon.capability(planes::MODULE);
         let mut state = self.state.lock().unwrap();
         let model = PlanesModel {
+            host: self.daemon.host().clone(),
             status: planes::status(capability.as_ref(), daemon_model.as_ref()),
             planes_dir: daemon_model.as_ref().map(|m| m.planes_dir.clone()),
             planes_dir_exists: daemon_model.as_ref().is_some_and(|m| m.planes_dir_exists),
@@ -341,6 +345,7 @@ impl App {
         let planes = self.state.lock().unwrap().model.clone();
         Snapshot {
             planes: planes.unwrap_or_else(|| PlanesModel {
+                host: self.daemon.host().clone(),
                 status: AppStatus::Loading,
                 planes_dir: None,
                 planes_dir_exists: false,
@@ -460,7 +465,15 @@ mod tests {
     use super::*;
 
     fn quiet_app() -> Arc<App> {
-        let daemon = DaemonLink::new(Err("no daemon".into()), PathBuf::new(), Arc::new(|_| {}));
+        let daemon = DaemonLink::new(
+            crate::daemon::GatewayConfig {
+                url: "http://127.0.0.1:1".into(),
+                start: None,
+                state_dir: PathBuf::new(),
+                start_env: Vec::new(),
+            },
+            Arc::new(|_| {}),
+        );
         App::new(
             EnvMap::new(),
             &daemon,

@@ -1,6 +1,8 @@
 //! Host settings through cc's daemon connection, against a daemon served
 //! in-process with a settings file, and cc's own settings file.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -236,7 +238,7 @@ fn claude_lookup_drops_a_malformed_reference_as_sessiond_does() {
 /// A host's directories and settings file in a short temp dir (macOS caps
 /// socket paths at 104 bytes), with a daemon served in-process.
 struct Host {
-    dirs: Dirs,
+    gateway: support::TestGateway,
     settings: PathBuf,
     _daemon: InProcess,
     _root: tempfile::TempDir,
@@ -248,14 +250,15 @@ impl Host {
             .prefix("cc")
             .tempdir_in("/tmp")
             .unwrap();
-        let dirs = Dirs::for_version(&root.path().join("run"), &root.path().join("state"));
+        let dirs = support::daemon_dirs(root.path());
+        let gateway = support::TestGateway::start(root.path());
         let file = root.path().join("settings.toml");
         if let Some(text) = settings {
             std::fs::write(&file, text).unwrap();
         }
         let daemon = InProcess::serve(&dirs, &file);
         Self {
-            dirs,
+            gateway,
             settings: file,
             _daemon: daemon,
             _root: root,
@@ -265,8 +268,7 @@ impl Host {
     async fn connect(&self) -> Arc<DaemonLink> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let link = DaemonLink::new(
-            Ok(self.dirs.clone()),
-            Path::new("/usr/bin/true").to_path_buf(),
+            self.gateway.config(),
             Arc::new(move |status| {
                 let _ = tx.send(status);
             }),
@@ -302,6 +304,7 @@ impl InProcess {
             modules: vec![],
             env: Some(EnvMap::new()),
             settings: settings.to_path_buf(),
+            home: dirs.state.join("home"),
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

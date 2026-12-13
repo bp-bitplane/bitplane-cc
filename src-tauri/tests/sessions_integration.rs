@@ -1,6 +1,8 @@
 //! cc's session tabs against a real bitplane-sessiond, served in-process on a
 //! temp host so a test can stop it and start the next instance.
 
+mod support;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -344,6 +346,7 @@ async fn output_waits_for_the_webviews_acks() {
 /// bytes), with a plane root and a `HOME` of its own so no profile runs.
 struct Host {
     dirs: Dirs,
+    gateway: support::TestGateway,
     plane: PathBuf,
     env: EnvMap,
     _root: tempfile::TempDir,
@@ -355,7 +358,8 @@ impl Host {
             .prefix("cc")
             .tempdir_in("/tmp")
             .unwrap();
-        let dirs = Dirs::for_version(&root.path().join("run"), &root.path().join("state"));
+        let dirs = support::daemon_dirs(root.path());
+        let gateway = support::TestGateway::start(root.path());
         let plane = root.path().join("demo");
         let home = root.path().join("home");
         std::fs::create_dir_all(&plane).unwrap();
@@ -367,6 +371,7 @@ impl Host {
             ("PS1".into(), "$ ".into()),
         ]);
         Self {
+            gateway,
             dirs,
             plane: plane.canonicalize().unwrap(),
             env,
@@ -385,6 +390,7 @@ impl Host {
             modules: vec![bitplane_sessiond::session::Sessions::module()],
             env: Some(self.env.clone()),
             settings: self.dirs.state.join("settings.toml"),
+            home: self.dirs.state.join("home"),
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;
@@ -432,9 +438,7 @@ impl Cc {
     async fn connect(host: &Host) -> Self {
         let (status_tx, statuses) = mpsc::unbounded_channel();
         let link = DaemonLink::new(
-            Ok(host.dirs.clone()),
-            // Starting it does nothing, so only the in-process daemon answers.
-            PathBuf::from("/usr/bin/true"),
+            host.gateway.config(),
             Arc::new(move |status| {
                 let _ = status_tx.send(status);
             }),

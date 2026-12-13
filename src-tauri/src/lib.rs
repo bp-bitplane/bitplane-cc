@@ -10,6 +10,7 @@ pub mod diff;
 pub mod editor;
 pub mod env;
 pub mod files;
+pub mod gateway;
 pub mod git;
 pub mod ipc;
 pub mod jobs;
@@ -27,7 +28,7 @@ use tauri_plugin_window_state::StateFlags;
 use tauri_specta::Event;
 
 use crate::app::{App, DataDir, Emitters};
-use crate::daemon::DaemonLink;
+use crate::daemon::{DaemonLink, GatewayConfig};
 use crate::ipc::{
     AgentChanged, AgentKindsChanged, CreateChanged, CreateLog, DaemonChanged, FileTabsChanged,
     FilesChanged, PlanesChanged, SessionChanged, SourceControlChanged,
@@ -67,17 +68,17 @@ pub fn run() {
             let daemon = {
                 let handle = handle.clone();
                 DaemonLink::new(
-                    bitplane_sessiond::paths::Dirs::for_host(),
-                    bundled_daemon(),
+                    GatewayConfig {
+                        url: gateway::LOCAL_GATEWAY_URL.into(),
+                        start: Some(bundled_gateway()),
+                        state_dir: gateway_state_dir(),
+                        start_env: Vec::new(),
+                    },
                     Arc::new(move |status| {
                         let _ = DaemonChanged(status).emit(&handle);
                     }),
                 )
             };
-            match bitplane_sessiond::build::of(&bundled_daemon()) {
-                Ok(build) => daemon.ships(build),
-                Err(error) => eprintln!("bitplane-cc: no bundled daemon to hand over to: {error}"),
-            }
             let emitters = Emitters {
                 planes: {
                     let handle = handle.clone();
@@ -180,9 +181,16 @@ fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
 
 /// Tauri puts the sidecar next to cc's own executable, in a bundle and in
 /// `target/<profile>` alike.
-fn bundled_daemon() -> std::path::PathBuf {
+fn bundled_gateway() -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
-    exe.with_file_name(bitplane_sessiond::DAEMON_NAME)
+    exe.with_file_name("bpg-server")
+}
+
+/// `$BITPLANE_HOME_DIR/.bitplane/gateway/state`, where the gateway's start
+/// lock is.
+fn gateway_state_dir() -> std::path::PathBuf {
+    bitplane_sessiond::paths::home_dir(&|name| std::env::var(name).ok())
+        .join(".bitplane/gateway/state")
 }
 
 /// Write the TypeScript bindings to `path`.

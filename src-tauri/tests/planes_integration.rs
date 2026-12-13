@@ -1,6 +1,8 @@
 //! The sidebar's planes and plane creation against a real bitplane-sessiond
 //! with its plane module, served in-process, running a fake `bp`.
 
+mod support;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -248,6 +250,7 @@ fn progress(steps: &[(&str, &str, &str)]) -> String {
 /// A daemon with the plane module, `bp` being the fake above.
 struct Host {
     dirs: Dirs,
+    gateway: support::TestGateway,
     control: PathBuf,
     planes: PathBuf,
     _root: tempfile::TempDir,
@@ -262,7 +265,8 @@ impl Host {
             .tempdir_in("/tmp")
             .unwrap();
         let path = root.path().canonicalize().unwrap();
-        let dirs = Dirs::for_version(&path.join("run"), &path.join("state"));
+        let dirs = support::daemon_dirs(&path);
+        let gateway = support::TestGateway::start(&path);
         let (control, bin, home, planes) = (
             path.join("control"),
             path.join("bin"),
@@ -291,8 +295,10 @@ impl Host {
             modules: vec![Plane::module()],
             env: Some(env),
             settings: dirs.state.join("settings.toml"),
+            home: dirs.state.join("home"),
         };
         let host = Self {
+            gateway,
             dirs,
             control,
             planes,
@@ -372,8 +378,7 @@ impl Cc {
     async fn connect(host: &Host) -> Self {
         let (connected_tx, mut connected) = mpsc::unbounded_channel();
         let link = DaemonLink::new(
-            Ok(host.dirs.clone()),
-            PathBuf::from("/usr/bin/true"),
+            host.gateway.config(),
             Arc::new(move |status| {
                 if let DaemonStatus::Connected { .. } = status {
                     let _ = connected_tx.send(());

@@ -19,6 +19,8 @@ import {
 
 const info: DaemonInfo = {
   hello: '{ "protocolVersion": 1 }',
+  gateway: "http://127.0.0.1:7420",
+  gatewayHello: null,
   pid: 42,
   executable: "/cc/bitplane-sessiond",
   bundled: "/cc/bitplane-sessiond",
@@ -490,6 +492,7 @@ describe("daemon restart from the card", () => {
         message: "did not answer within 5s",
         log: "/s/d.log",
         daemonRestart: true,
+        gateway: false,
       }),
     );
     expect(screen.getByRole("region", { name: "Session daemon" })).toHaveTextContent(

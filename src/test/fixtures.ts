@@ -23,6 +23,7 @@ export function plane(id: string, kind: PlaneKind = "plane", findings: string[] 
 
 export function planesModel(rows: PlaneRow[], overrides: Partial<PlanesModel> = {}): PlanesModel {
   return {
+    host: { gateway: "http://127.0.0.1:7420", host: "local" },
     status: { kind: "ready" },
     planesDir: "/planes",
     planesDirExists: true,
@@ -125,7 +126,6 @@ export function connectedDaemon(
     instance: "i1",
     restarted: false,
     modules: [],
-    update: null,
     settings: { error: null, captureError: null, warnings: 0 },
     ...overrides,
   };

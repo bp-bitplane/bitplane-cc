@@ -74,7 +74,6 @@ export const commands = {
 	uiStateSave: (json: string) => __TAURI_INVOKE<null>("ui_state_save", { json }),
 	daemonStatus: () => __TAURI_INVOKE<DaemonStatus>("daemon_status"),
 	daemonRetry: () => __TAURI_INVOKE<void>("daemon_retry"),
-	daemonUpdateNow: () => __TAURI_INVOKE<void>("daemon_update_now"),
 	daemonInfo: () => __TAURI_INVOKE<DaemonInfo>("daemon_info"),
 	daemonRestart: () => __TAURI_INVOKE<null>("daemon_restart"),
 	/**
@@ -298,10 +297,15 @@ export type DaemonChanged = DaemonStatus;
 export type DaemonInfo = {
 	/**  The last `hello` reply as pretty JSON; kept after a drop. */
 	hello: string | null,
+	/**  The gateway's URL. */
+	gateway: string,
+	/**  Its last `gateway.hello` reply as pretty JSON. */
+	gatewayHello: string | null,
 	/**  From the pidfile, which only the lock holder writes. */
 	pid: number | null,
-	/**  The running daemon's executable, which may not be cc's bundled one. */
+	/**  The running daemon's executable. */
 	executable: string | null,
+	/**  cc's bundled gateway. */
 	bundled: string,
 	socket: string | null,
 	log: string | null,
@@ -317,8 +321,6 @@ export type DaemonStatus = { kind: "connecting" } | { kind: "connected"; version
  *  connected to; a reconnect to the same one is a blip.
  */
 restarted: boolean; modules: ModuleStatus[]; 
-/**  cc ships a newer daemon build, waiting on these busy sessions. */
-update: PendingUpdate | null; 
 /**  How the instance loaded the host's settings file. */
 settings: SettingsSummary } | 
 /**
@@ -326,10 +328,15 @@ settings: SettingsSummary } |
  *  sessions; ends on the next `hello`, or in `Failed`.
  */
 { kind: "restarting" } | { kind: "failed"; message: string; 
-/**  The daemon's log, when it was started and never answered. */
+/**  The gateway's log, when cc started it and it never answered. */
 log: string | null; 
 /**  A daemon restart failed: no new instance came up. */
-daemonRestart: boolean };
+daemonRestart: boolean; 
+/**
+ *  The gateway itself couldn't be reached or started; there is no
+ *  fallback.
+ */
+gateway: boolean };
 
 export type DiffMode = 
 /**  HEAD ↔ index. */
@@ -409,6 +416,12 @@ export type GitTarget = {
 
 export type Head = { kind: "branch"; name: string } | { kind: "detached"; sha: string };
 
+/**  A host, as cc keys it: the same host id on two gateways is two hosts. */
+export type HostKey = {
+	gateway: string,
+	host: string,
+};
+
 /**  `@project` or a repo path, with an optional branch override. */
 export type Member = {
 	spec: string,
@@ -432,11 +445,6 @@ export type NextSettings = {
  */
 export type OpenError = { code: "agentLive"; message: string } | { code: "other"; message: string };
 
-/**  Handing the sessions to cc's daemon restarts these busy ones (ADR 0036). */
-export type PendingUpdate = {
-	busy: number,
-};
-
 export type Phase = "fetching" | "addingWorktrees" | "runningScripts";
 
 export type PlaneKind = "plane" | "draft" | "creating" | "gone";
@@ -456,6 +464,11 @@ export type PlanesChanged = PlanesModel;
 
 /**  `planes_changed`: the whole sidebar model. */
 export type PlanesModel = {
+	/**
+	 *  The host these planes live on: a plane is keyed by (gateway URL,
+	 *  host id, plane id).
+	 */
+	host: HostKey,
 	status: AppStatus,
 	planesDir: string | null,
 	planesDirExists: boolean,

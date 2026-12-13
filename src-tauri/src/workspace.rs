@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
+use crate::gateway::Handle;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use bitplane_protocol::fs::{
@@ -14,7 +15,6 @@ use bitplane_protocol::fs::{
 };
 use bitplane_protocol::git::{GitRepo, GitRev, GitShowParams, GitStatusParams, GitStatusResult};
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

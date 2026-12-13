@@ -1,9 +1,9 @@
 //! The host's sessiond settings, read and patched through the daemon
 //! connection (`settings.get` / `settings.set`).
 
+use crate::gateway::ClientError;
 use bitplane_protocol::settings::{Settings, SettingsSetParams};
 use bitplane_protocol::{ErrorCode, method};
-use bitplane_sessiond::client::ClientError;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 

@@ -5,14 +5,7 @@ import { toOps } from "../settings/draft";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { sessionTitle } from "../store/selectors";
 import { LOCAL_HOST, restartDaemon } from "../store/settings";
-import {
-  closeDialog,
-  closeSession,
-  deferDaemonUpdate,
-  type RestartSession,
-  updateDaemonNow,
-  useStore,
-} from "../store/store";
+import { closeDialog, closeSession, type RestartSession, useStore } from "../store/store";
 import styles from "./Dialogs.module.css";
 import { Launcher } from "./Launcher";
 import { DialogActions, Modal } from "./Modal";
@@ -72,42 +65,11 @@ function Dialog() {
       );
     case "daemonInfo":
       return <DaemonInfoDialog info={dialog.info} />;
-    case "confirmUpdate":
-      return <ConfirmUpdateDialog busy={dialog.busy} />;
     case "confirmRestart":
       return <ConfirmRestartDialog sessions={dialog.sessions} />;
     default:
       return null;
   }
-}
-
-function ConfirmUpdateDialog({ busy }: { busy: number }) {
-  const sessions = busy === 1 ? "1 session" : `${busy} sessions`;
-  return (
-    <Modal label={`Update restarts ${sessions}`} onClose={deferDaemonUpdate}>
-      <div className={styles.body}>
-        <h3>Update restarts {sessions}</h3>
-        <p>
-          This version of cc comes with a newer session daemon. Switching to it restarts every
-          session, ending what runs in the busy ones; agents resume their conversations.
-        </p>
-        <DialogActions>
-          <button type="button" onClick={deferDaemonUpdate}>
-            Later
-          </button>
-          <button
-            type="button"
-            className="primary"
-            // biome-ignore lint/a11y/noAutofocus: Enter confirms, like a native sheet
-            autoFocus
-            onClick={() => void updateDaemonNow()}
-          >
-            Restart now
-          </button>
-        </DialogActions>
-      </div>
-    </Modal>
-  );
 }
 
 function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
@@ -175,9 +137,10 @@ function CreateLogDialog({ planeId }: { planeId: string }) {
 function DaemonInfoDialog({ info }: { info: DaemonInfo | null }) {
   const status = useStore((s) => s.daemon);
   const rows: [string, string | number | null | undefined][] = [
+    ["Gateway", info?.gateway],
     ["Process id", info?.pid],
     ["Executable", info?.executable],
-    ["Bundled", info?.bundled],
+    ["Bundled gateway", info?.bundled],
     ["Socket", info?.socket],
     ["Log", info?.log],
   ];
@@ -199,6 +162,8 @@ function DaemonInfoDialog({ info }: { info: DaemonInfo | null }) {
         <pre className={styles.log}>{JSON.stringify(status, null, 2)}</pre>
         <p>Last hello reply</p>
         <pre className={styles.log}>{info?.hello ?? "No hello reply yet."}</pre>
+        <p>Last gateway.hello reply</p>
+        <pre className={styles.log}>{info?.gatewayHello ?? "No gateway.hello reply yet."}</pre>
         <DialogActions>
           <button type="button" onClick={closeDialog}>
             Close
