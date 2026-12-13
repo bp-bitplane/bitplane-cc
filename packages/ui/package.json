@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./patterns": "./src/patterns/index.ts",
     "./accent": "./src/accent.ts",
     "./theme.css": "./src/theme.css"
   },
@@ -36,7 +37,11 @@
     "vitest": "4.1.11"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "lucide-react": "1.52.0",
+    "react-resizable-panels": "4.27.3",
     "tailwind-merge": "3.7.3"
   },
   "imports": {

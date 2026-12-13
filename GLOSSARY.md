@@ -98,3 +98,11 @@ _Avoid_: Panel, view, extension
 **Tool panel**:
 The resizable area next to the tool bar that shows the active tool for the plane of the active tab; collapsed when no tool is active.
 _Avoid_: Right sidebar, drawer
+
+**Theme**:
+Whether cc is dark or light; the Appearance setting picks one or follows the system.
+_Avoid_: Mode, skin, colour scheme
+
+**Accent**:
+The one colour the user picks for cc's highlights (the selected plane, primary buttons, the active tab underline); it is tuned separately for each theme.
+_Avoid_: Brand colour, primary (that is the token name)

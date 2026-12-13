@@ -9,6 +9,7 @@
 
   --background: #000;
   --sidebar: #080808;
+  --panel: var(--sidebar);
   --card: #121212;
   --popover: #121212;
   --accent: #161616;
@@ -70,6 +71,7 @@
 
   --background: #fff;
   --sidebar: #f6f6f6;
+  --panel: var(--sidebar);
   --card: #fff;
   --popover: #fff;
   --accent: #ececec;
@@ -144,6 +146,13 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
+  --animate-agent-pulse: agent-pulse 1.2s ease-in-out infinite;
+
+  --shadow-*: initial;
+  --shadow-sm: 0 4px 12px var(--shadow);
+  --shadow-md: 0 8px 24px var(--shadow);
+  --shadow-lg: 0 20px 60px var(--shadow);
+
   --spacing-bar: 40px;
   --spacing-traffic-light: 80px;
 
@@ -152,6 +161,7 @@
   --color-current: currentColor;
   --color-background: var(--background);
   --color-sidebar: var(--sidebar);
+  --color-panel: var(--panel);
   --color-card: var(--card);
   --color-popover: var(--popover);
   --color-accent: var(--accent);
@@ -198,5 +208,11 @@
   :focus-visible {
     outline: 1px solid var(--ring);
     outline-offset: 1px;
+  }
+}
+
+@keyframes agent-pulse {
+  50% {
+    opacity: 0.35;
   }
 }
