@@ -42,3 +42,36 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.body .sessions {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 10px 0;
+}
+
+.sessions > li {
+  display: flex;
+  gap: 10px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sessions > li:last-child {
+  border-bottom: 0;
+}
+
+.sessions > li[data-busy="true"] {
+  background: #1d1606;
+}
+
+.busy {
+  margin-left: auto;
+  color: var(--warn);
+  font-size: 11px;
+}
+
+.body .warn {
+  color: var(--warn);
+}

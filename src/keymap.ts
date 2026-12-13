@@ -27,6 +27,7 @@ export type Action =
   | "zoomIn"
   | "zoomOut"
   | "zoomReset"
+  | "settings"
   | "blockReload";
 
 export interface Shortcut {
@@ -60,6 +61,7 @@ export const KEYMAP: Record<Platform, Shortcut[]> = {
     { action: "zoomIn", combos: ["Meta+Equal", "Shift+Meta+Equal"], label: "⌘=" },
     { action: "zoomOut", combos: ["Meta+Minus"], label: "⌘-" },
     { action: "zoomReset", combos: ["Meta+Digit0"], label: "⌘0" },
+    { action: "settings", combos: ["Meta+Comma"], label: "⌘," },
     { action: "blockReload", combos: ["Meta+KeyR"], label: "⌘R" },
   ],
   linux: [
@@ -80,6 +82,7 @@ export const KEYMAP: Record<Platform, Shortcut[]> = {
     { action: "zoomIn", combos: ["Ctrl+Shift+Equal"], label: "Ctrl+Shift+=" },
     { action: "zoomOut", combos: ["Ctrl+Shift+Minus"], label: "Ctrl+Shift+-" },
     { action: "zoomReset", combos: ["Ctrl+Shift+Digit0"], label: "Ctrl+Shift+0" },
+    { action: "settings", combos: ["Ctrl+Shift+Comma"], label: "Ctrl+Shift+," },
     { action: "blockReload", combos: ["F5"], label: "F5" },
   ],
 };

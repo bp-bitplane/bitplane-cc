@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { type Match, matchShortcut } from "./keymap";
+import { toggleSettings } from "./store/settings";
 import {
   closeActiveTab,
   cyclePlane,
@@ -86,6 +87,9 @@ export function run({ action, digit = 1 }: Match): void {
       break;
     case "zoomReset":
       zoom(0);
+      break;
+    case "settings":
+      toggleSettings();
       break;
     case "blockReload":
       break;

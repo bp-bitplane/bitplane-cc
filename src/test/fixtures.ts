@@ -2,13 +2,17 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
 import type {
   AgentInfo,
+  CcSettings,
   CreateArgs,
   CreateInfo,
+  DaemonStatus,
   PlaneKind,
   PlaneRow,
   PlanesModel,
   Repo,
+  Resolved,
   SessionInfo,
+  Settings,
   Status,
 } from "../ipc";
 import { initialState, type State, useStore } from "../store/store";
@@ -108,6 +112,59 @@ export function createInfo(id: string, overrides: Partial<CreateInfo> = {}): Cre
     log: "",
     startedBy: "bitplane-cc 0.1.0",
     startedAt: 1,
+    ...overrides,
+  };
+}
+
+export function connectedDaemon(
+  overrides: Partial<Extract<DaemonStatus, { kind: "connected" }>> = {},
+): DaemonStatus {
+  return {
+    kind: "connected",
+    version: "0.1.0",
+    instance: "i1",
+    restarted: false,
+    modules: [],
+    update: null,
+    settings: { error: null, captureError: null, warnings: 0 },
+    ...overrides,
+  };
+}
+
+export const SETTINGS_PATH = "/home/me/.config/bitplane/sessiond/settings.toml";
+
+export function resolved(overrides: Partial<Resolved> = {}): Resolved {
+  return {
+    env: {},
+    agentClaudeEnv: {},
+    claudeCommand: { path: "/usr/local/bin/claude", source: "path" },
+    shell: { path: "/bin/zsh", source: "fallback" },
+    capture: { enabled: true, timeoutSecs: 10, status: "ok" },
+    ...overrides,
+  };
+}
+
+/** A loaded, unchanged host settings file holding `document`. */
+export function hostSettings(document: unknown, overrides: Partial<Settings> = {}): Settings {
+  return {
+    path: SETTINGS_PATH,
+    revision: "r1",
+    file: { status: "ok", document },
+    loaded: { revision: "r1", status: "ok", warnings: [] },
+    pendingRestart: false,
+    effective: resolved(),
+    next: { ...resolved(), warnings: [] },
+    ...overrides,
+  };
+}
+
+export function ccSettings(overrides: Partial<CcSettings> = {}): CcSettings {
+  return {
+    path: "/home/me/.config/bitplane/cc/settings.toml",
+    file: { status: "ok", document: { version: 1, accent: "#4cb8b4" } },
+    accent: "#4cb8b4",
+    defaultAccent: "#4cb8b4",
+    warnings: [],
     ...overrides,
   };
 }

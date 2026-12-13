@@ -2,9 +2,9 @@ import type { GhosttyCore } from "@wterm/ghostty";
 import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { commands, ptyWrite, type SessionInfo } from "../ipc";
+import { commands, type SessionInfo } from "../ipc";
 import { findPlane } from "../store/selectors";
-import { closeSession, restartSession, useStore } from "../store/store";
+import { closeSession, restartSession, sendInput, useStore } from "../store/store";
 import { AgentOverlay, agentOverlaid } from "./AgentOverlay";
 import { openClickedLink } from "./links";
 import { attachTerminal, disposeTerminal, terminalCore } from "./registry";
@@ -17,11 +17,13 @@ import styles from "./TerminalStack.module.css";
 export function TerminalStack({ visibleId }: { visibleId: number | null }) {
   const sessions = useStore(useShallow((s) => Object.values(s.sessions)));
   const fontSize = useStore((s) => s.fontSize);
+  const restarting = useStore((s) => s.daemon.kind === "restarting");
   useDisposeClosed(sessions);
 
   return (
     <div
-      className={styles.stack}
+      className={`${styles.stack} ${restarting ? styles.dimmed : ""}`}
+      data-dimmed={restarting || undefined}
       style={{ "--cc-font-size": `${fontSize}px` } as React.CSSProperties}
     >
       {sessions.map((session) => (
@@ -55,7 +57,7 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
           autoResize
           renderingPaused={!visible}
           className={styles.terminal}
-          onData={(data) => void ptyWrite(id, data).catch(() => undefined)}
+          onData={(data) => sendInput(id, data)}
           onResize={(cols, rows) => void commands.ptyResize(id, cols, rows).catch(() => undefined)}
           onReady={(term) => {
             if (ref.current) attachTerminal(id, ref.current, term.cols, term.rows);

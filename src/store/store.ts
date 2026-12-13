@@ -10,6 +10,7 @@ import {
   type AgentInfo,
   type AgentKindInfo,
   type AgentOpen,
+  type CcSettings,
   type CreateArgs,
   type CreateEvent,
   type CreateInfo,
@@ -25,13 +26,17 @@ import {
   type OpenError,
   type PlaneRow,
   type PlanesModel,
+  ptyWrite,
   type Repo,
   type SessionEvent,
   type SessionInfo,
+  type Settings,
   type Snapshot,
   type SourceControlEvent,
 } from "../ipc";
 import { detectPlatform, type Platform } from "../keymap";
+import { applyAccent } from "../settings/accent";
+import type { Edits } from "../settings/draft";
 import { type FileTab, type FileTabKey, type FileTabMode, fileTabKey } from "../tabs/fileTabs";
 import { toolPanelView } from "../tool-bar/toolPanelView";
 import type { Tool } from "../tool-bar/tools";
@@ -69,7 +74,28 @@ export type Dialog =
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
   | { kind: "daemonInfo"; info: DaemonInfo | null }
-  | { kind: "confirmUpdate"; busy: number };
+  | { kind: "confirmUpdate"; busy: number }
+  | { kind: "confirmRestart"; sessions: RestartSession[] };
+
+/** A running session a daemon restart ends, as the confirmation lists it. */
+export interface RestartSession {
+  id: number;
+  /** What runs in it when it's busy. */
+  busy: string | null;
+}
+
+/** One host's page in Settings. */
+export interface HostPage {
+  /** `null` until the first `settings.get` answers. */
+  settings: Settings | null;
+  loadError: string | null;
+  edits: Edits;
+  /** The file changed on disk under the draft; the draft was rebased. */
+  conflict: boolean;
+  saveError: string | null;
+  saving: boolean;
+  info: DaemonInfo | null;
+}
 
 /** A Session tab by session id, or a File tab by its key within the plane. */
 export type TabId = number | FileTabKey;
@@ -123,6 +149,14 @@ export interface State {
   repoCollapsed: Record<string, boolean>;
   /** Plane id → folders expanded in Files, as tree paths; never saved. */
   filesExpanded: Record<string, string[]>;
+  /** The Settings dialog's page, `"cc"` or a host id; `null` while closed. */
+  settingsPage: string | null;
+  /** cc's own settings file, as cc started with it plus the UI's changes. */
+  cc: CcSettings | null;
+  ccError: string | null;
+  hosts: Record<string, HostPage>;
+  /** The last daemon restart this window asked for was refused by `instance`, which a new instance clears. */
+  restartError: { message: string; instance: string } | null;
 }
 
 /** The last Source control read, for one plane. */
@@ -167,6 +201,11 @@ export const initialState = (): State => ({
   sourceControl: null,
   repoCollapsed: {},
   filesExpanded: {},
+  settingsPage: null,
+  cc: null,
+  ccError: null,
+  hosts: {},
+  restartError: null,
 });
 
 export const useStore = create<State>()(initialState);
@@ -211,7 +250,10 @@ export async function connect(): Promise<() => void> {
     events.fileTabsChanged(here).listen((e) => applyFileTabsChanged(e.payload)),
     events.createLog.listen((e) => applyCreateLog(e.payload)),
     events.daemonChanged.listen((e) => applyDaemon(e.payload)),
+    events.ccSettingsChanged.listen((e) => applyCcSettings(e.payload)),
   ]);
+  const cc = await commands.ccSettings().catch(() => null);
+  if (cc) applyCcSettings(cc);
   loadSnapshot(await commands.snapshot());
   const daemon = await commands.daemonStatus().catch(() => null);
   if (daemon) applyDaemon(daemon);
@@ -597,6 +639,17 @@ export function dismissNotice(): void {
 export async function openDaemonInfo(): Promise<void> {
   const info = await commands.daemonInfo().catch(() => null);
   set({ dialog: { kind: "daemonInfo", info } });
+}
+
+export function applyCcSettings(cc: CcSettings): void {
+  set({ cc });
+  applyAccent(cc.accent, cc.defaultAccent);
+}
+
+/** Terminal input; dropped while the daemon restarts, as its sessions are going away. */
+export function sendInput(sessionId: number, data: string): void {
+  if (get().daemon.kind === "restarting") return;
+  void ptyWrite(sessionId, data).catch(() => undefined);
 }
 
 /** A daemon update waiting on busy sessions asks once, unless deferred. */

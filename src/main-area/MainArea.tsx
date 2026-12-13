@@ -6,6 +6,7 @@ import { FileTabView } from "../file-tab/FileTabView";
 import type { AppStatus } from "../ipc";
 import { labelFor } from "../keymap";
 import { activeFileTab, activeSession, agentOf, findPlane, tabsOf } from "../store/selectors";
+import { requestDaemonRestart } from "../store/settings";
 import {
   dismissCreate,
   dismissNotice,
@@ -201,11 +202,19 @@ function Banners(): ReactNode[] {
     return session ? agentOf(s, session) : undefined;
   });
   const banners: ReactNode[] = [];
+  if (daemon.kind === "restarting") {
+    banners.push(
+      <div key="daemon" className={styles.warning} role="alert">
+        <span>Restarting the session daemon…</span>
+      </div>,
+    );
+  }
   if (daemon.kind === "failed") {
     banners.push(
       <div key="daemon" className={styles.danger} role="alert">
         <span>
-          Couldn't start the session daemon: {daemon.message}
+          {daemon.daemonRestart ? "Restart failed: " : "Couldn't start the session daemon: "}
+          {daemon.message}
           {daemon.log && <> Log: {daemon.log}</>}
         </span>
         <button type="button" className={styles.link} onClick={() => void retryDaemon()}>
@@ -231,6 +240,9 @@ function Banners(): ReactNode[] {
           <span>
             <strong>{module.module}</strong> unavailable: {module.reason ?? "no reason given"}
           </span>
+          <button type="button" className={styles.link} onClick={() => void requestDaemonRestart()}>
+            Restart daemon
+          </button>
         </div>,
       );
     }

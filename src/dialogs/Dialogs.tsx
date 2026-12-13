@@ -1,10 +1,15 @@
 import { CreatePlaneDialog } from "../create-plane/CreatePlaneDialog";
 import { Log } from "../create-plane/CreateProgress";
 import type { DaemonInfo } from "../ipc";
+import { toOps } from "../settings/draft";
+import { SettingsDialog } from "../settings/SettingsDialog";
+import { sessionTitle } from "../store/selectors";
+import { LOCAL_HOST, restartDaemon } from "../store/settings";
 import {
   closeDialog,
   closeSession,
   deferDaemonUpdate,
+  type RestartSession,
   updateDaemonNow,
   useStore,
 } from "../store/store";
@@ -13,8 +18,17 @@ import { Launcher } from "./Launcher";
 import { DialogActions, Modal } from "./Modal";
 import { Palette } from "./Palette";
 
-/** Whichever dialog the store has open. */
+/** Settings when open, and whichever dialog the store has open, above it. */
 export function Dialogs() {
+  return (
+    <>
+      <SettingsDialog />
+      <Dialog />
+    </>
+  );
+}
+
+function Dialog() {
   const dialog = useStore((s) => s.dialog);
   switch (dialog?.kind) {
     case "palette":
@@ -60,6 +74,8 @@ export function Dialogs() {
       return <DaemonInfoDialog info={dialog.info} />;
     case "confirmUpdate":
       return <ConfirmUpdateDialog busy={dialog.busy} />;
+    case "confirmRestart":
+      return <ConfirmRestartDialog sessions={dialog.sessions} />;
     default:
       return null;
   }
@@ -87,6 +103,49 @@ function ConfirmUpdateDialog({ busy }: { busy: number }) {
             onClick={() => void updateDaemonNow()}
           >
             Restart now
+          </button>
+        </DialogActions>
+      </div>
+    </Modal>
+  );
+}
+
+function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
+  const all = useStore((s) => s.sessions);
+  const unsaved = useStore((s) => toOps(s.hosts[LOCAL_HOST]?.edits ?? {}).length);
+  const count = sessions.length === 1 ? "1 session" : `${sessions.length} sessions`;
+  return (
+    <Modal label="Restart the session daemon?" onClose={closeDialog}>
+      <div className={styles.body}>
+        <h3>Restart the session daemon?</h3>
+        <p>
+          Every session's processes end. Sessions come back as fresh shells in their planes, and
+          agents resume their conversations.
+        </p>
+        <ul className={styles.sessions} aria-label="Running sessions">
+          {sessions.map(({ id, busy }) => {
+            const session = all[id];
+            return (
+              <li key={id} data-busy={busy !== null}>
+                <span>{session ? sessionTitle(session) : `Session ${id}`}</span>
+                <span className="muted">{session?.planeId}</span>
+                {busy !== null && <span className={styles.busy}>{busy}</span>}
+              </li>
+            );
+          })}
+        </ul>
+        {unsaved > 0 && (
+          <p className={styles.warn}>
+            {unsaved === 1 ? "1 unsaved change won't" : `${unsaved} unsaved changes won't`} be
+            applied: save them first, or they stay in the draft.
+          </p>
+        )}
+        <DialogActions>
+          <button type="button" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button type="button" className="primary" onClick={() => void restartDaemon()}>
+            Restart {count}
           </button>
         </DialogActions>
       </div>

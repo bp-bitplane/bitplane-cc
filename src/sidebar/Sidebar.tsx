@@ -1,11 +1,11 @@
 import { Menu, MenuItem } from "@tauri-apps/api/menu";
 import {
-  Bug,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   Plus,
   RefreshCw,
+  Settings,
   X,
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
@@ -21,11 +21,11 @@ import {
   tabLabel,
   tabTooltip,
 } from "../store/selectors";
+import { openSettings } from "../store/settings";
 import {
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   openCreateDialog,
-  openDaemonInfo,
   openDuplicateDialog,
   refresh,
   requestCloseSession,
@@ -190,6 +190,7 @@ async function createPlaneMenu(): Promise<Menu> {
 }
 
 function Footer() {
+  const platform = useStore((s) => s.platform);
   const planesDir = useStore((s) => s.planes.planesDir);
   const refreshedAt = useStore((s) => s.planes.refreshedAt);
   const envWarning = useStore((s) => s.planes.envWarning);
@@ -201,8 +202,11 @@ function Footer() {
           {planesDir ?? "…"}
           {refreshedAt !== null && <> · refreshed {new Date(refreshedAt).toLocaleTimeString()}</>}
         </div>
-        <IconButton title="Session daemon info" onClick={() => void openDaemonInfo()}>
-          <Bug size={13} />
+        <IconButton
+          title={`Settings (${labelFor(platform, "settings")})`}
+          onClick={() => openSettings()}
+        >
+          <Settings size={13} />
         </IconButton>
       </div>
     </footer>

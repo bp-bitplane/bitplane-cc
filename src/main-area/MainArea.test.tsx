@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { openFileTab, selectSession, useStore } from "../store/store";
 import {
   agent,
+  connectedDaemon,
   createInfo,
   mockBackend,
   plane,
@@ -115,6 +116,50 @@ describe("session daemon banners", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(backend.called("daemon_retry")).toHaveLength(1);
+  });
+
+  it("says the daemon is restarting", () => {
+    mockBackend();
+    seed({ planes: planesModel([plane("a")]), daemon: { kind: "restarting" } });
+    render(<MainArea />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Restarting the session daemon…");
+  });
+
+  it("shows a failed restart with its log and retries", async () => {
+    const backend = mockBackend();
+    seed({
+      planes: planesModel([plane("a")]),
+      daemon: {
+        kind: "failed",
+        message: "did not answer within 5s",
+        log: "/s/d.log",
+        daemonRestart: true,
+      },
+    });
+    render(<MainArea />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Restart failed: did not answer within 5s Log: /s/d.log",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(backend.called("daemon_retry")).toHaveLength(1);
+  });
+
+  it("offers a daemon restart on an unavailable module, confirmed while sessions run", async () => {
+    const backend = mockBackend({ session_busy: () => ({ busy: false, processName: null }) });
+    seed({
+      planes: planesModel([plane("a")]),
+      sessions: sessionsById(session(1, "a")),
+      daemon: connectedDaemon({
+        modules: [{ module: "plane", available: false, reason: "install bitplane-cli" }],
+      }),
+    });
+    render(<MainArea />);
+    await userEvent.click(screen.getByRole("button", { name: "Restart daemon" }));
+    expect(useStore.getState().dialog).toEqual({
+      kind: "confirmRestart",
+      sessions: [{ id: 1, busy: null }],
+    });
+    expect(backend.called("daemon_restart")).toHaveLength(0);
   });
 
   it("offers the waiting daemon update after Later", async () => {

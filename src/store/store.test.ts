@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import {
   agent,
+  ccSettings,
   createArgs,
   createInfo,
   flush,
@@ -38,6 +39,7 @@ import {
   resumeAgent,
   selectPlane,
   selectSession,
+  sendInput,
   startNewSession,
   useStore,
   watchSourceControl,
@@ -693,6 +695,43 @@ describe("the session daemon", () => {
     await emit("daemon-changed", connected);
     await flush();
     expect(state().daemon).toEqual(connected);
+    stop();
+  });
+});
+
+describe("terminal input", () => {
+  it("is dropped while the daemon restarts", async () => {
+    const backend = mockBackend();
+    seed({ daemon: { kind: "restarting" } });
+    sendInput(1, "ls\r");
+    seed({});
+    sendInput(1, "pwd\r");
+    await flush();
+    expect(backend.called("pty_write")).toHaveLength(1);
+  });
+});
+
+describe("cc's settings", () => {
+  afterEach(() => document.documentElement.removeAttribute("style"));
+
+  it("applies the accent cc starts with and one saved in another window", async () => {
+    mockBackend({
+      snapshot: () => ({
+        planes: planesModel([]),
+        sessions: [],
+        agents: [],
+        agentKinds: [],
+        creates: [],
+      }),
+      cc_settings: () => ccSettings({ accent: "#7c8cff" }),
+    });
+    const stop = await connect();
+    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#7c8cff");
+
+    await emit("cc-settings-changed", ccSettings({ accent: "#e05cc0" }));
+    await flush();
+    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#e05cc0");
+    expect(state().cc?.accent).toBe("#e05cc0");
     stop();
   });
 });

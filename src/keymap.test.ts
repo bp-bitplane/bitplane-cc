@@ -78,6 +78,17 @@ describe("matchShortcut", () => {
   });
 });
 
+describe("the Settings shortcut", () => {
+  const key = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, code: "Comma" };
+  it("is ⌘, on macOS and Ctrl+Shift+, elsewhere", () => {
+    expect(matchShortcut("mac", { ...key, metaKey: true })).toEqual({ action: "settings" });
+    expect(matchShortcut("linux", { ...key, ctrlKey: true, shiftKey: true })).toEqual({
+      action: "settings",
+    });
+    expect(matchShortcut("linux", { ...key, ctrlKey: true })).toBeNull();
+  });
+});
+
 describe("comboFromEvent", () => {
   it("orders modifiers consistently", () => {
     expect(
