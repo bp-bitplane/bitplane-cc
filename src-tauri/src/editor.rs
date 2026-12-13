@@ -53,7 +53,7 @@ async fn run_code(args: &[&std::ffi::OsStr], dir: &Path, env: &EnvMap) -> Result
 }
 
 /// Find `name` on a `PATH` value.
-fn find_on_path(name: &str, path_var: Option<&str>) -> Option<std::path::PathBuf> {
+pub(crate) fn find_on_path(name: &str, path_var: Option<&str>) -> Option<std::path::PathBuf> {
     std::env::split_paths(path_var?)
         .map(|dir| dir.join(name))
         .find(|candidate| is_executable(candidate))
