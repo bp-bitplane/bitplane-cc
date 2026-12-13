@@ -12,6 +12,7 @@ const outdated: DaemonStatus = {
   restarted: false,
   modules: [],
   update: { busy: 2 },
+  settings: { error: null, captureError: null, warnings: 0 },
 };
 
 describe("daemon update dialog", () => {
@@ -49,6 +50,7 @@ describe("daemon info dialog", () => {
         restarted: false,
         modules: [],
         update: null,
+        settings: { error: null, captureError: null, warnings: 0 },
       },
       dialog: {
         kind: "daemonInfo",
@@ -57,6 +59,8 @@ describe("daemon info dialog", () => {
           pid: 42,
           executable: "/usr/local/bin/bitplane-sessiond",
           bundled: "/cc/bitplane-sessiond",
+          startedAt: null,
+          host: "mac",
           socket: "/run/sessiond.sock",
           log: "/state/sessiond.log",
         },

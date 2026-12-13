@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod app;
+pub mod cc_settings;
 pub mod contract;
 pub mod daemon;
 pub mod diff;
@@ -15,6 +16,7 @@ pub mod jobs;
 pub mod persist;
 pub mod planes;
 pub mod sessions;
+pub mod settings;
 pub mod workspace;
 
 use std::sync::Arc;
@@ -144,6 +146,9 @@ pub fn run() {
             let app = App::new(env::original(), &daemon, data_dir, emitters);
             tauri_app.manage::<ipc::AppState>(Arc::clone(&app));
             tauri_app.manage::<ipc::DaemonState>(Arc::clone(&daemon));
+            tauri_app.manage::<ipc::CcSettingsState>(Arc::new(cc_settings::CcSettingsStore::load(
+                cc_settings::locate(&env::original()),
+            )));
             tauri::async_runtime::spawn(async move {
                 daemon.start();
                 app.capture_env().await;

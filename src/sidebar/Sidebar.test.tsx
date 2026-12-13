@@ -140,6 +140,8 @@ describe("Sidebar", () => {
       pid: 42,
       executable: "/cc/bitplane-sessiond",
       bundled: "/cc/bitplane-sessiond",
+      startedAt: null,
+      host: "mac",
       socket: "/run/sessiond.sock",
       log: "/state/sessiond.log",
     };

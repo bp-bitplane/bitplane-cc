@@ -668,13 +668,19 @@ describe("the session daemon", () => {
         agentKinds: [],
         creates: [],
       }),
-      daemon_status: () => ({ kind: "failed", message: "timed out", log: "/s/sessiond.log" }),
+      daemon_status: () => ({
+        kind: "failed",
+        message: "timed out",
+        log: "/s/sessiond.log",
+        daemonRestart: false,
+      }),
     });
     const stop = await connect();
     expect(state().daemon).toEqual({
       kind: "failed",
       message: "timed out",
       log: "/s/sessiond.log",
+      daemonRestart: false,
     });
 
     const connected = {

@@ -338,6 +338,7 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "tokio",
+ "toml_edit 0.25.15+spec-1.1.0",
 ]
 
 [[package]]
@@ -347,6 +348,8 @@ source = "git+https://github.com/bp-bitplane/bitplane-protocol?rev=f106f6ff2c2a5
 dependencies = [
  "serde",
  "serde_json",
+ "specta",
+ "specta-typescript",
 ]
 
 [[package]]
@@ -3682,6 +3685,7 @@ checksum = "38f9a30cbcbb7011f1da7d73483983bf838af123883e45f2b36ed76328df9c50"
 dependencies = [
  "paste",
  "rustc_version",
+ "serde_json",
  "specta-macros",
 ]
 

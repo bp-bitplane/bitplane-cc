@@ -212,6 +212,103 @@ async fn an_older_protocol_versions_daemon_is_stopped_before_connecting() {
     );
 }
 
+#[tokio::test]
+async fn a_restart_ends_on_a_new_instance() {
+    let host = Host::new();
+    let first = InProcess::serve(&host.dirs, vec![]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.start();
+    let before = instance(wait_for(&mut statuses, is_connected).await);
+
+    let restart = tokio::spawn({
+        let link = Arc::clone(&link);
+        async move { link.restart().await }
+    });
+    assert_eq!(
+        wait_for(&mut statuses, |_| true).await,
+        DaemonStatus::Restarting
+    );
+    first.exited().await;
+    restart.await.unwrap().unwrap();
+    let _second = InProcess::serve(&host.dirs, vec![]).await;
+
+    let status = wait_for(&mut statuses, |_| true).await;
+    assert_ne!(instance(status), before);
+}
+
+#[tokio::test]
+async fn a_restart_whose_daemon_never_starts_fails_with_its_log() {
+    let host = Host::new();
+    let first = InProcess::serve(&host.dirs, vec![]).await;
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.start();
+    wait_for(&mut statuses, is_connected).await;
+
+    link.restart().await.unwrap();
+    first.exited().await;
+
+    let status = wait_for(&mut statuses, |s| !matches!(s, DaemonStatus::Restarting)).await;
+    let DaemonStatus::Failed {
+        log,
+        daemon_restart,
+        ..
+    } = status
+    else {
+        panic!("not failed: {status:?}")
+    };
+    assert!(daemon_restart);
+    assert_eq!(log, Some(host.dirs.log().display().to_string()));
+}
+
+#[tokio::test]
+async fn a_refused_restart_stays_connected() {
+    let host = Host::new();
+    let _daemon = Fake::serve(&host.dirs, Shutdown::Refuse);
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.start();
+    let connected = wait_for(&mut statuses, is_connected).await;
+
+    let error = link.restart().await.unwrap_err();
+
+    assert_eq!(error, "busy saving");
+    assert_eq!(link.status(), connected);
+    assert!(link.handle().is_some());
+}
+
+#[tokio::test]
+async fn a_restart_the_daemon_never_answers_stays_connected() {
+    let host = Host::new();
+    let _daemon = Fake::serve(&host.dirs, Shutdown::Ignore);
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.start();
+    let connected = wait_for(&mut statuses, is_connected).await;
+
+    let error = link.restart().await.unwrap_err();
+
+    assert_eq!(error, "no reply");
+    assert_eq!(link.status(), connected);
+    assert!(link.handle().is_some());
+}
+
+#[tokio::test]
+async fn a_restart_answered_by_the_same_instance_fails() {
+    let host = Host::new();
+    let _daemon = Fake::serve(&host.dirs, Shutdown::HangUp);
+    let (link, mut statuses) = link(&host, no_daemon_exe());
+    link.start();
+    wait_for(&mut statuses, is_connected).await;
+
+    link.restart().await.unwrap();
+
+    let status = wait_for(&mut statuses, |s| !matches!(s, DaemonStatus::Restarting)).await;
+    let DaemonStatus::Failed { daemon_restart, .. } = status else {
+        panic!("not failed: {status:?}")
+    };
+    assert!(daemon_restart);
+    link.retry();
+    wait_for(&mut statuses, is_connected).await;
+}
+
 fn link(host: &Host, exe: &Path) -> (Arc<DaemonLink>, mpsc::UnboundedReceiver<DaemonStatus>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let link = DaemonLink::new(
@@ -343,6 +440,89 @@ impl InProcess {
             .expect("the daemon never exited")
             .unwrap()
             .unwrap();
+    }
+}
+
+/// How a [`Fake`] daemon answers `daemon.shutdown`.
+#[derive(Clone, Copy)]
+enum Shutdown {
+    /// An error reply; it keeps running.
+    Refuse,
+    /// Hangs up that connection without exiting.
+    HangUp,
+    /// Never answers, keeping the connection open.
+    Ignore,
+}
+
+/// A daemon that only speaks `hello` and `daemon.shutdown`, always as the
+/// same instance.
+struct Fake {
+    task: JoinHandle<()>,
+}
+
+impl Fake {
+    fn serve(dirs: &Dirs, shutdown: Shutdown) -> Self {
+        std::fs::create_dir_all(&dirs.runtime).unwrap();
+        let listener = tokio::net::UnixListener::bind(dirs.socket()).unwrap();
+        let task = tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(fake_connection(stream, shutdown));
+            }
+        });
+        Self { task }
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn fake_connection(mut stream: tokio::net::UnixStream, shutdown: Shutdown) {
+    use bitplane_protocol::{Frame, Message, Response, decode_envelope};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut buf = Vec::new();
+    loop {
+        while let Ok(Some((frame, used))) = decode_envelope(&buf) {
+            buf.drain(..used);
+            let Frame::Json(bytes) = frame else { continue };
+            let Ok(Message::Request(request)) = serde_json::from_slice(&bytes) else {
+                continue;
+            };
+            let reply = match (request.method.as_str(), shutdown) {
+                ("hello", _) => Response::ok(
+                    request.id,
+                    serde_json::json!({
+                        "protocolVersion": 1,
+                        "daemon": { "name": "fake", "version": "0.0.0", "instance": "same" },
+                        "capabilities": [],
+                    }),
+                ),
+                ("daemon.shutdown", Shutdown::Refuse) => Response::err(
+                    Some(request.id),
+                    RpcError::new(RpcError::INTERNAL_ERROR, "busy saving"),
+                ),
+                ("daemon.shutdown", Shutdown::HangUp) => return,
+                ("daemon.shutdown", Shutdown::Ignore) => continue,
+                (method, _) => Response::err(
+                    Some(request.id),
+                    RpcError::new(RpcError::METHOD_NOT_FOUND, method),
+                ),
+            };
+            let bytes = serde_json::to_vec(&Message::Response(reply)).unwrap();
+            if stream
+                .write_all(&Frame::Json(bytes).encode_envelope())
+                .await
+                .is_err()
+            {
+                return;
+            }
+        }
+        match stream.read_buf(&mut buf).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
     }
 }
 

@@ -106,6 +106,7 @@ describe("session daemon banners", () => {
         kind: "failed",
         message: "the daemon did not answer within 5s",
         log: "/s/sessiond.log",
+        daemonRestart: false,
       },
     });
     render(<MainArea />);
@@ -127,6 +128,7 @@ describe("session daemon banners", () => {
         restarted: false,
         modules: [],
         update: { busy: 1 },
+        settings: { error: null, captureError: null, warnings: 0 },
       },
       updateDeferred: true,
     });
@@ -154,6 +156,7 @@ describe("session daemon banners", () => {
           { module: "git", available: true, reason: null },
         ],
         update: null,
+        settings: { error: null, captureError: null, warnings: 0 },
       },
     });
     render(<MainArea />);
