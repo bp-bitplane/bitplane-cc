@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import styles from "./App.module.css";
 import { Dialogs } from "./dialogs/Dialogs";
 import { MainArea } from "./main-area/MainArea";
 import { Sidebar } from "./sidebar/Sidebar";
@@ -20,8 +19,8 @@ export function App() {
   }, []);
 
   return (
-    <div className={styles.app} data-titlebar={overlay ? "overlay" : undefined}>
-      <Sidebar />
+    <div className="flex h-full">
+      <Sidebar titlebarInset={overlay} />
       <MainArea />
       <ToolPanel />
       <ToolBar />

@@ -94,7 +94,7 @@ describe("the plane list across hosts", () => {
     mockBackend();
     seedHosts();
     const { container } = render(<Sidebar />);
-    const marks = [...container.querySelectorAll("nav [class*=hostMark]")] as HTMLElement[];
+    const marks = [...container.querySelectorAll("nav [data-host-mark]")] as HTMLElement[];
     expect(marks.map((mark) => mark.style.background)).toEqual([
       "rgb(76, 184, 180)",
       "rgb(233, 166, 255)",

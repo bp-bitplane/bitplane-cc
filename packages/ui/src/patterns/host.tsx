@@ -33,6 +33,7 @@ export function HostMark({ colour, className }: { colour: string; className?: st
   return (
     <span
       aria-hidden
+      data-host-mark
       className={cn("h-3 w-0.5 shrink-0 rounded-full opacity-50", className)}
       style={{ background: colour }}
     />
@@ -120,7 +121,8 @@ export function HostFilter({
         onValueChange={(id) => onSelect?.(id)}
       >
         <SelectTrigger aria-label="Host filter" className="bg-card">
-          <SelectValue>
+          {/* Base UI marks a null value as the placeholder; here it is "All hosts", a real choice. */}
+          <SelectValue className="data-placeholder:text-foreground">
             {() =>
               chosen ? (
                 <>
