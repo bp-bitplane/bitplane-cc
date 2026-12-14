@@ -85,11 +85,11 @@ function Segmented<T extends string>({
           aria-pressed={value === option}
           onClick={() => onChange?.(option)}
           className={cn(
-            "cursor-pointer px-2 py-0.5 text-xs text-muted-foreground capitalize",
+            "cursor-pointer px-2 py-0.5 text-xs text-muted-foreground",
             value === option && "bg-primary-soft text-foreground",
           )}
         >
-          {option}
+          {option.charAt(0).toUpperCase() + option.slice(1)}
         </button>
       ))}
     </fieldset>

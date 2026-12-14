@@ -1,5 +1,5 @@
-import { EmptyState } from "@bitplane/ui/patterns";
-import { ExternalLink } from "lucide-react";
+import { Button } from "@bitplane/ui";
+import { EmptyState, FileTabHeader } from "@bitplane/ui/patterns";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { commands, type FileContents, type FileDiff, type FileText } from "../ipc";
 import { planeName } from "../store/hosts";
@@ -13,7 +13,6 @@ import {
   useStore,
 } from "../store/store";
 import { type FileTab, fileTabKey, fileTabTitle } from "../tabs/fileTabs";
-import styles from "./FileTabView.module.css";
 import { changedLines, firstChangedLine, MAX_CHANGED_LINES, renameOf } from "./patch";
 
 const DiffView = lazy(() => import("./DiffView"));
@@ -97,58 +96,24 @@ export function FileTabView({ tab }: { tab: FileTab }) {
   const setPreview = (on: boolean) => setFileTabPreview(planeId, fileTabKey(tab), on);
   const open = () => void openFile(planeId, path, line);
   const openButton = (
-    <button
-      type="button"
-      onClick={open}
-      disabled={!local}
-      title={local ? undefined : NOT_ON_THIS_MACHINE}
-    >
+    <Button onClick={open} disabled={!local} title={local ? undefined : NOT_ON_THIS_MACHINE}>
       Open in VS Code
-    </button>
+    </Button>
   );
 
   return (
-    <div className={styles.view}>
-      <header className={styles.header}>
-        <span className={styles.path} title={path}>
-          {rename ? `${rename.from} → ${rename.to}` : path}
-        </span>
-        {previewable && (
-          <fieldset className={styles.toggle} aria-label="Markdown view">
-            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-              Source
-            </button>
-            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-              Preview
-            </button>
-          </fieldset>
-        )}
-        {patch && (
-          <fieldset className={styles.toggle} aria-label="Diff layout">
-            {(["unified", "split"] as const).map((style) => (
-              <button
-                key={style}
-                type="button"
-                aria-pressed={diffStyle === style}
-                onClick={() => setDiffStyle(style)}
-              >
-                {style === "unified" ? "Unified" : "Split"}
-              </button>
-            ))}
-          </fieldset>
-        )}
-        <button
-          type="button"
-          className={styles.icon}
-          title={local ? "Open in VS Code" : NOT_ON_THIS_MACHINE}
-          aria-label="Open in VS Code"
-          disabled={!local}
-          onClick={open}
-        >
-          <ExternalLink size={14} />
-        </button>
-      </header>
-      <div className={styles.body}>
+    <div className="absolute inset-0 flex flex-col bg-background">
+      <FileTabHeader
+        path={rename ? rename.to : path}
+        renamedFrom={rename?.from}
+        view={previewable ? (preview ? "preview" : "source") : undefined}
+        onViewChange={(view) => setPreview(view === "preview")}
+        diffLayout={patch ? diffStyle : undefined}
+        onDiffLayoutChange={setDiffStyle}
+        onOpenInVsCode={open}
+        vscodeDisabled={local ? undefined : NOT_ON_THIS_MACHINE}
+      />
+      <div className="relative flex min-h-0 flex-1">
         {preview ? (
           <Suspense fallback={null}>
             {markdown !== null ? (
@@ -187,7 +152,7 @@ function PreviewSides({ tab, sides }: { tab: FileTab; sides: Sides }) {
       );
     case "ready":
       return (
-        <div className={styles.split}>
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] [&>*+*]:border-l">
           <MarkdownView
             planeId={tab.planeId}
             path={tab.path}
@@ -319,13 +284,11 @@ function TooLarge({
       actions={
         <>
           {openButton}
-          <button type="button" onClick={onShowAnyway}>
-            Show anyway
-          </button>
+          <Button onClick={onShowAnyway}>Show anyway</Button>
         </>
       }
     >
-      <p>{children}</p>
+      {children}
     </EmptyState>
   );
 }

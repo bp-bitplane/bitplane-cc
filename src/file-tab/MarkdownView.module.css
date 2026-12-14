@@ -70,6 +70,14 @@
   padding-left: 2em;
 }
 
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
 .markdown li + li {
   margin-top: 0.25em;
 }
