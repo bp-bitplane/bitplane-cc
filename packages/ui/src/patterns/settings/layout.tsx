@@ -1,5 +1,6 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { IconButton } from "#components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
 import { cn } from "#lib/cn";
 import { type HostState, StatusDot } from "../host";
@@ -28,17 +29,19 @@ export function SettingsLayout({
   gateways,
   current,
   onSelect,
+  onClose,
   children,
   className,
 }: {
   gateways: SettingsGateway[];
   current: string;
   onSelect?: (page: string) => void;
+  onClose?: () => void;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn("flex h-[82vh] min-h-0 w-230 max-w-[92vw]", className)}>
+    <div className={cn("relative flex h-[82vh] min-h-0 w-230 max-w-[92vw]", className)}>
       <nav
         aria-label="Settings pages"
         className="flex w-52 flex-none flex-col gap-0.5 border-r px-1.5 py-3"
@@ -74,6 +77,9 @@ export function SettingsLayout({
       <div className="flex min-w-0 flex-1 flex-col overflow-auto px-6 pt-4 select-text">
         {children}
       </div>
+      <IconButton label="Close settings" onClick={onClose} className="absolute top-3 right-3">
+        <X />
+      </IconButton>
     </div>
   );
 }
