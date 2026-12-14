@@ -84,8 +84,7 @@ export type Dialog =
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
   | { kind: "daemonInfo"; host: string; info: DaemonInfo | null }
-  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean }
-  | { kind: "gateways" };
+  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean };
 
 /** A sidebar row: the plane with its host, greyed while the host isn't ready. */
 export interface ShownPlane extends PlaneRow {
@@ -683,10 +682,6 @@ export function openDuplicateDialog(plane: ShownPlane): void {
       host: plane.host,
     },
   });
-}
-
-export function openGatewaysDialog(): void {
-  set({ dialog: { kind: "gateways" } });
 }
 
 /** Adds a gateway by URL, or renames one; cc connects to it at once. */

@@ -12,7 +12,6 @@ export function Sidebar({
   children,
   hostFilter,
   resizeHandle,
-  footerActions,
   planesDir,
   refreshedAt,
   envWarning,
@@ -30,8 +29,6 @@ export function Sidebar({
   children?: ReactNode;
   hostFilter?: ReactNode;
   resizeHandle?: ReactNode;
-  /** Before Settings in the footer. */
-  footerActions?: ReactNode;
   planesDir?: string;
   refreshedAt?: string;
   envWarning?: ReactNode;
@@ -87,7 +84,6 @@ export function Sidebar({
             {planesDir ?? "…"}
             {refreshedAt && <> · refreshed {refreshedAt}</>}
           </div>
-          {footerActions}
           <IconButton
             size="icon-xs"
             label={withShortcut("Settings", shortcuts.settings)}

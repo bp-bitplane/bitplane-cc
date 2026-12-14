@@ -111,8 +111,8 @@ describe("Settings dialog", () => {
     expect(await screen.findByRole("dialog", { name: "Session daemon" })).toHaveTextContent(
       "/run/sessiond.sock",
     );
-    // Still open underneath; the modal on top hides it from assistive tech.
-    expect(screen.getByRole("dialog", { name: "Settings", hidden: true })).toBeInTheDocument();
+    // Still open underneath; Base UI hides a dialog with one nested over it from assistive tech.
+    expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeInTheDocument();
   });
 
   it("marks the host amber for saved changes not in effect", async () => {
@@ -672,9 +672,7 @@ describe("cc page", () => {
     render(<Dialogs />);
     expect(screen.getByRole("note")).toHaveTextContent("written by a newer cc (version 3)");
     expect(screen.getByRole("button", { name: "Accent #ff8a4c" })).toBeDisabled();
-    expect(screen.getByRole("region", { name: "Other keys" })).toHaveTextContent(
-      'font = "Iosevka"',
-    );
+    expect(screen.getByRole("group", { name: "Other keys" })).toHaveTextContent('font = "Iosevka"');
   });
 
   it("locks a cc file it can't read", () => {

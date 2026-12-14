@@ -17,13 +17,17 @@ import { daemonOf, planeName } from "../store/hosts";
 import { sessionTitle } from "../store/selectors";
 import { restartDaemon } from "../store/settings";
 import { closeDialog, closeSession, type RestartSession, useStore } from "../store/store";
-import { GatewaysDialog } from "./GatewaysDialog";
 import { Launcher } from "./Launcher";
 import { Palette } from "./Palette";
 
-/** Settings when open, and whichever dialog the store has open, above it. */
+/** Settings when open, and whichever dialog the store has open: nested in Settings when it is. */
 export function Dialogs() {
-  return (
+  const settings = useStore((s) => s.settingsPage !== null);
+  return settings ? (
+    <SettingsDialog>
+      <Dialog />
+    </SettingsDialog>
+  ) : (
     <>
       <SettingsDialog />
       <Dialog />
@@ -61,8 +65,6 @@ function Dialog() {
           update={dialog.update}
         />
       );
-    case "gateways":
-      return <GatewaysDialog />;
     default:
       return null;
   }

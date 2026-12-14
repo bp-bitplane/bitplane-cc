@@ -1,7 +1,5 @@
-import { IconButton } from "@bitplane/ui";
 import { Sidebar as Bar, PlaneRow } from "@bitplane/ui/patterns";
 import { Menu, MenuItem } from "@tauri-apps/api/menu";
-import { Network } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { labelFor } from "../keymap";
@@ -21,7 +19,6 @@ import {
   MIN_SIDEBAR_WIDTH,
   openCreateDialog,
   openDuplicateDialog,
-  openGatewaysDialog,
   refresh,
   requestCloseSession,
   type ShownPlane,
@@ -74,11 +71,6 @@ export function Sidebar({ titlebarInset = false }: { titlebarInset?: boolean }) 
       planesDir={planesDir ?? undefined}
       refreshedAt={refreshedAt !== null ? new Date(refreshedAt).toLocaleTimeString() : undefined}
       envWarning={envWarning}
-      footerActions={
-        <IconButton size="icon-xs" label="Gateways" onClick={openGatewaysDialog}>
-          <Network />
-        </IconButton>
-      }
     >
       {rows.map((plane) => (
         <PlaneGroup key={plane.id} plane={plane} />

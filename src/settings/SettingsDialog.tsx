@@ -1,209 +1,169 @@
-import { ACCENT_SWATCHES, isAccent } from "@bitplane/ui/accent";
-import { useEffect, useState } from "react";
+import { Dialog, DialogContent } from "@bitplane/ui";
+import {
+  AccentPicker,
+  ADD_GATEWAY_PAGE,
+  SettingsField,
+  SettingsLayout,
+  SettingsNotice,
+  SettingsPage,
+  SettingsSection,
+} from "@bitplane/ui/patterns";
+import { type ReactNode, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { allHosts, daemonOf, hostId, hostLabel, hostLongLabel } from "../store/hosts";
-import { closeSettings, loadHost, openSettings, pickAccent } from "../store/settings";
+import {
+  closeSettings,
+  gatewayOfPage,
+  gatewayPage,
+  loadHost,
+  openSettings,
+  pickAccent,
+} from "../store/settings";
 import { useStore } from "../store/store";
 import { unknownKeys } from "./draft";
 import { fileError, loadsNothing } from "./fileStatus";
+import { AddGatewayPage, GatewayPage } from "./GatewayPage";
 import { HostPage, hostTone } from "./HostPage";
-import styles from "./Settings.module.css";
 
-/** cc's own settings, then one page per host; opened from the sidebar's gear or ⌘,. */
-export function SettingsDialog() {
+/**
+ * cc's own settings, then each gateway with its hosts; opened from the sidebar's gear or ⌘,.
+ * `children`, the store's dialog, opens nested over it.
+ */
+export function SettingsDialog({ children }: { children?: ReactNode }) {
   const page = useStore((s) => s.settingsPage);
   const gateways = useStore((s) => s.gateways);
-  const hosts = allHosts(gateways).map(({ host }) => ({
-    id: hostId(host.key),
-    label: hostLabel(gateways, host.key),
-    long: hostLongLabel(gateways, host.key),
-  }));
+  const tones = useStore(
+    useShallow((s) =>
+      Object.fromEntries(
+        allHosts(s.gateways).map(({ host }) => {
+          const id = hostId(host.key);
+          return [id, hostTone(s.hosts[id], daemonOf(s, id))];
+        }),
+      ),
+    ),
+  );
   const instance = useStore((s) => {
     const daemon = daemonOf(s, page);
     return daemon.kind === "connected" ? daemon.instance : null;
   });
 
-  const shown = page !== null && page !== "cc" ? page : null;
+  const hosts = allHosts(gateways).map(({ host }) => ({
+    id: hostId(host.key),
+    long: hostLongLabel(gateways, host.key),
+  }));
+  const host = hosts.find((h) => h.id === page);
   // Read on open, and again from the new instance a daemon restart brings.
   useEffect(() => {
-    if (shown !== null && instance !== null) void loadHost(shown);
-  }, [shown, instance]);
+    if (host && instance !== null) void loadHost(host.id);
+  }, [host?.id, instance]);
 
-  if (page === null) return null;
-  const current = hosts.find((host) => host.id === page);
+  const gateway = page !== null ? gatewayOfPage(page) : null;
+  const shown =
+    host !== undefined
+      ? host.id
+      : page === ADD_GATEWAY_PAGE || (gateway !== null && gateways.some((g) => g.url === gateway))
+        ? (page as string)
+        : "cc";
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop dismisses
-    <div
-      className={styles.overlay}
-      onMouseDown={(e) => e.target === e.currentTarget && closeSettings()}
-    >
-      <div
-        className={styles.dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            closeSettings();
-          }
-        }}
-      >
-        <nav className={styles.nav} aria-label="Settings pages">
-          <div className={styles.navHead}>Settings</div>
-          <button
-            type="button"
-            aria-current={page === "cc" ? "page" : undefined}
-            onClick={() => openSettings("cc")}
-          >
-            cc
-          </button>
-          <div className={styles.navGroup}>Hosts</div>
-          {hosts.map((host) => (
-            <HostNavItem
-              key={host.id}
-              id={host.id}
-              label={host.label}
-              title={host.long}
-              current={page === host.id}
-            />
-          ))}
-        </nav>
-        <div className={styles.pane}>
-          {page === "cc" || !current ? (
-            <CcPage />
+    <Dialog open={page !== null} onOpenChange={(open) => !open && closeSettings()}>
+      <DialogContent aria-label="Settings" className="top-10 w-auto" initialFocus={currentPage}>
+        <SettingsLayout
+          gateways={gateways.map((g) => ({
+            id: gatewayPage(g.url),
+            name: g.name,
+            status: g.status.kind,
+            hosts: g.hosts.map((h) => {
+              const id = hostId(h.key);
+              const tone = tones[id];
+              return {
+                id,
+                label: hostLabel(gateways, h.key),
+                title: hostLongLabel(gateways, h.key),
+                tone: tone === "error" ? "destructive" : (tone ?? undefined),
+              };
+            }),
+          }))}
+          current={shown}
+          onSelect={openSettings}
+          onClose={closeSettings}
+        >
+          {host ? (
+            <HostPage id={host.id} label={host.long} />
+          ) : shown === ADD_GATEWAY_PAGE ? (
+            <AddGatewayPage />
+          ) : gateway !== null && shown !== "cc" ? (
+            <GatewayPage url={gateway} />
           ) : (
-            <HostPage id={current.id} label={current.long} />
+            <CcPage />
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function HostNavItem({
-  id,
-  label,
-  title,
-  current,
-}: {
-  id: string;
-  label: string;
-  title: string;
-  current: boolean;
-}) {
-  const page = useStore((s) => s.hosts[id]);
-  const daemon = useStore((s) => daemonOf(s, id));
-  const tone = hostTone(page, daemon);
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-current={current ? "page" : undefined}
-      onClick={() => openSettings(id)}
-    >
-      {label}
-      {tone && (
-        <span
-          className={styles.dot}
-          data-tone={tone}
-          role="img"
-          aria-label={tone === "error" ? "settings problem" : "saved settings not in effect"}
-        />
-      )}
-    </button>
+        </SettingsLayout>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function CcPage() {
   const cc = useStore((s) => s.cc);
   const error = useStore((s) => s.ccError);
-  if (!cc) return <h2>cc</h2>;
+  if (!cc) {
+    return (
+      <SettingsPage title="cc">
+        <p className="m-0 text-muted-foreground">Reading cc's settings…</p>
+      </SettingsPage>
+    );
+  }
   const status = cc.file.status;
   const problem = fileError(status, cc.path, "cc");
-  const locked = problem !== null;
   const others = unknownKeys(cc.file.document).filter(({ key }) => key !== "accent");
   return (
-    <>
-      <h2>
-        cc <span className={styles.pathHint}>{cc.path}</span>
-      </h2>
-      {problem && (
-        <div className={styles.notice} data-tone="error" role="note">
-          <b>{problem}</b>. cc is using its defaults
-          {loadsNothing(status) && status.invalid && "; fix the file by hand"}. Editing is locked.
-        </div>
-      )}
-      <div className={styles.field}>
-        <div className={styles.fieldHead}>
-          Accent colour <span className={styles.pathHint}>accent</span>
-        </div>
-        <AccentPicker accent={cc.accent} defaultAccent={cc.defaultAccent} disabled={locked} />
-        {cc.warnings.map((warning) => (
-          <div key={warning.message} className={styles.warnText}>
-            ⚠ {warning.message}
-          </div>
-        ))}
-        {error && <div className={styles.errText}>{error}</div>}
-        <p className={styles.fieldHelp}>
-          Applied and saved at once. Edits made to the file by hand apply the next time cc starts.
-        </p>
-      </div>
+    <SettingsPage
+      title="cc"
+      path={cc.path}
+      locked={problem !== null}
+      notices={
+        problem && (
+          <SettingsNotice tone="destructive">
+            <b>{problem}</b>. cc is using its defaults
+            {loadsNothing(status) && status.invalid && "; fix the file by hand"}. Editing is locked.
+          </SettingsNotice>
+        )
+      }
+    >
+      <SettingsField
+        label="Accent colour"
+        settingKey="accent"
+        width="full"
+        warnings={cc.warnings.map((warning) => warning.message)}
+        error={error ?? undefined}
+        description="Applied and saved at once. Edits made to the file by hand apply the next time cc starts."
+      >
+        <AccentPicker
+          value={cc.accent}
+          defaultAccent={cc.defaultAccent}
+          disabled={problem !== null}
+          onChange={(hex) => void pickAccent(hex)}
+        />
+      </SettingsField>
       {others.length > 0 && (
-        <section className={styles.section} aria-label="Other keys">
-          <h3 className={styles.sectionHead}>Other keys</h3>
-          <p className={styles.help}>
-            Set in the file, not editable here: this cc doesn't know them.
-          </p>
-          {others.map(({ key, value }) => (
-            <div key={key} className={styles.other}>
-              {key} = {value}
-            </div>
-          ))}
-        </section>
+        <SettingsSection
+          title="Other keys"
+          description="Set in the file, not editable here: this cc doesn't know them."
+        >
+          <div className="flex flex-col font-mono text-sm text-muted-foreground">
+            {others.map(({ key, value }) => (
+              <div key={key}>
+                {key} = {value}
+              </div>
+            ))}
+          </div>
+        </SettingsSection>
       )}
-    </>
+    </SettingsPage>
   );
 }
 
-function AccentPicker({
-  accent,
-  defaultAccent,
-  disabled,
-}: {
-  accent: string;
-  defaultAccent: string;
-  disabled: boolean;
-}) {
-  const [text, setText] = useState(accent);
-  useEffect(() => setText(accent), [accent]);
-  const commit = () => {
-    if (isAccent(text) && text.toLowerCase() !== accent) void pickAccent(text.toLowerCase());
-    else setText(accent);
-  };
-  return (
-    <div className={styles.accentRow}>
-      {[defaultAccent, ...ACCENT_SWATCHES].map((swatch) => (
-        <button
-          type="button"
-          key={swatch}
-          aria-label={`Accent ${swatch}`}
-          aria-pressed={swatch === accent}
-          disabled={disabled}
-          className={styles.swatch}
-          style={{ background: swatch }}
-          onClick={() => void pickAccent(swatch)}
-        />
-      ))}
-      <input
-        className={styles.mono}
-        aria-label="Accent hex"
-        style={{ width: 90 }}
-        disabled={disabled}
-        value={text}
-        onChange={(e) => setText(e.target.value.trim())}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
-      />
-    </div>
-  );
+/** Focus lands on the open page's nav item, not the first button in the nav. */
+function currentPage(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[aria-label="Settings pages"] [aria-current="page"]');
 }

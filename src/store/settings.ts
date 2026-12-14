@@ -19,6 +19,17 @@ export function openSettings(page?: string): void {
   set({ settingsPage: page ?? get().settingsPage ?? shownHostId(get()) ?? "cc" });
 }
 
+const GATEWAY_PAGE = "gateway:";
+
+/** A gateway's Settings page; host ids never start with it. */
+export function gatewayPage(url: string): string {
+  return GATEWAY_PAGE + url;
+}
+
+export function gatewayOfPage(page: string): string | null {
+  return page.startsWith(GATEWAY_PAGE) ? page.slice(GATEWAY_PAGE.length) : null;
+}
+
 export function closeSettings(): void {
   set({ settingsPage: null });
 }
