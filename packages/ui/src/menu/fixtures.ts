@@ -12,6 +12,11 @@ export const FILE_MENU: MenuEntry[] = [
   { label: "Copy relative path", run: noop },
 ];
 
+/** A file on a plane on another machine: VS Code only opens local planes. */
+export const REMOTE_FILE_MENU: MenuEntry[] = FILE_MENU.filter(
+  (entry) => entry === "separator" || entry.label !== "Open in VS Code",
+);
+
 export const FOLDER_MENU: MenuEntry[] = [
   { label: "Copy path", run: noop },
   { label: "Copy relative path", run: noop },

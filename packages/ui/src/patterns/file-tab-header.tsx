@@ -14,6 +14,7 @@ export function FileTabHeader({
   diffLayout,
   onDiffLayoutChange,
   onOpenInVsCode,
+  vscodeDisabled,
 }: {
   path: string;
   renamedFrom?: string;
@@ -24,6 +25,8 @@ export function FileTabHeader({
   diffLayout?: DiffLayout;
   onDiffLayoutChange?: (layout: DiffLayout) => void;
   onOpenInVsCode?: () => void;
+  /** Why VS Code can't open it, e.g. the plane isn't on this machine. */
+  vscodeDisabled?: string;
 }) {
   const shown = renamedFrom ? `${renamedFrom} → ${path}` : path;
   return (
@@ -47,7 +50,12 @@ export function FileTabHeader({
           onChange={onDiffLayoutChange}
         />
       )}
-      <IconButton label="Open in VS Code" onClick={onOpenInVsCode}>
+      <IconButton
+        label="Open in VS Code"
+        title={vscodeDisabled ?? "Open in VS Code"}
+        disabled={vscodeDisabled !== undefined}
+        onClick={onOpenInVsCode}
+      >
         <ExternalLink />
       </IconButton>
     </header>

@@ -15,7 +15,7 @@ import {
   SettingsPageTitle,
   SettingsSection,
 } from "../../src/patterns";
-import { DAEMON_FACTS } from "../../src/patterns/fixtures";
+import { DAEMON_FACTS, HOSTS } from "../../src/patterns/fixtures";
 import { AppShell } from "../shell";
 import { FakeTerminal } from "../stand-ins/FakeTerminal";
 import type { Screen } from "./screen";
@@ -48,7 +48,7 @@ export const screens: Screen[] = [
     group: GROUP,
     title: "Host page",
     render: () => (
-      <Settings current="local">
+      <Settings current="mac">
         <HostPage />
       </Settings>
     ),
@@ -58,8 +58,28 @@ export const screens: Screen[] = [
     group: GROUP,
     title: "Host page, daemon failed",
     render: () => (
-      <Settings current="local">
+      <Settings current="mac">
         <HostPage daemon="failed" />
+      </Settings>
+    ),
+  },
+  {
+    id: "settings/host-update",
+    group: GROUP,
+    title: "Remote host, update available",
+    render: () => (
+      <Settings current="build">
+        <HostPage host="build" daemon="update" />
+      </Settings>
+    ),
+  },
+  {
+    id: "settings/host-user-run",
+    group: GROUP,
+    title: "Remote host, daemon run on the host",
+    render: () => (
+      <Settings current="gpu-1">
+        <HostPage host="gpu-1" daemon="user-run" />
       </Settings>
     ),
   },
@@ -68,7 +88,7 @@ export const screens: Screen[] = [
     group: GROUP,
     title: "Host page, restart pending",
     render: () => (
-      <Settings current="local" hostTone="pending">
+      <Settings current="mac" hostTone="pending">
         <HostPage daemon="pending" />
       </Settings>
     ),
@@ -90,7 +110,12 @@ function Settings({
         <Dialog open>
           <DialogContent aria-label="Settings" className="top-10 w-auto">
             <SettingsLayout
-              hosts={[{ id: "local", label: "This computer", tone: hostTone }]}
+              hosts={HOSTS.map((h) => ({
+                id: h.id,
+                label: h.label,
+                title: h.title,
+                tone: h.id === "mac" ? hostTone : undefined,
+              }))}
               current={current}
               className="h-160"
             >
@@ -129,7 +154,14 @@ function CcPage({ locked = false }: { locked?: boolean }) {
   );
 }
 
-function HostPage({ daemon = "ok" }: { daemon?: "ok" | "failed" | "pending" }) {
+function HostPage({
+  host = "mac",
+  daemon = "ok",
+}: {
+  host?: string;
+  daemon?: "ok" | "failed" | "pending" | "update" | "user-run";
+}) {
+  const title = HOSTS.find((h) => h.id === host)?.title ?? host;
   const pending = daemon === "pending";
   const failed = daemon === "failed";
   const facts: DaemonFact[] = pending
@@ -137,7 +169,7 @@ function HostPage({ daemon = "ok" }: { daemon?: "ok" | "failed" | "pending" }) {
     : DAEMON_FACTS.filter((fact) => fact.label !== "Settings");
   return (
     <>
-      <SettingsPageTitle title="This computer" path={HOST_FILE} />
+      <SettingsPageTitle title={title} path={HOST_FILE} />
       {failed ? (
         <DaemonCard
           status="failed"
@@ -148,8 +180,12 @@ function HostPage({ daemon = "ok" }: { daemon?: "ok" | "failed" | "pending" }) {
       ) : (
         <DaemonCard
           status="connected"
-          summary="v0.9.2 · up 3h 12m · local"
+          summary={`v0.9.2 · up 3h 12m · ${SUMMARY_WHERE[daemon] ?? "local"}`}
           facts={facts}
+          update={daemon === "update" ? "0.10.0" : undefined}
+          userRun={
+            daemon === "user-run" ? "This daemon is run on the host; restart it there" : undefined
+          }
           restartAttention={pending}
           restartTitle={pending ? "Restart the daemon to apply saved settings" : undefined}
         />
@@ -305,6 +341,11 @@ function Code({ children }: { children: ReactNode }) {
 const VAR_REF = "$" + "{VAR}";
 
 function noop() {}
+
+const SUMMARY_WHERE: Partial<Record<string, string>> = {
+  update: "remote",
+  "user-run": "run on the host",
+};
 
 const CC_FILE = "~/.config/bitplane/cc.toml";
 const HOST_FILE = "~/.config/bitplane/sessiond.toml";

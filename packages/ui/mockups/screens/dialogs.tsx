@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogTitle,
   Input,
+  NativeSelect,
   RadioGroup,
   RadioGroupItem,
   Tabs,
@@ -21,13 +22,21 @@ import {
   type CommandGroup,
   CommandPalette,
   FailureEnvelope,
+  type FilterGateway,
   KindIcon,
   LogView,
   PlaneBadges,
   ProjectChip,
   ProjectChips,
+  StatusDot,
 } from "../../src/patterns";
-import { CREATE_LOG, PLANES, POST_CREATE_LOG } from "../../src/patterns/fixtures";
+import {
+  CREATE_LOG,
+  GATEWAYS,
+  PLANES,
+  POST_CREATE_LOG,
+  UNREACHABLE_GATEWAY,
+} from "../../src/patterns/fixtures";
 import { AppShell } from "../shell";
 import { CLAUDE, FakeTerminal } from "../stand-ins/FakeTerminal";
 import type { Screen } from "./screen";
@@ -74,6 +83,20 @@ export const screens: Screen[] = [
     render: () => (
       <WithDialog>
         <Modal title="Create plane" wide>
+          <HostPicker />
+          <CreateTabs current="empty" />
+        </Modal>
+      </WithDialog>
+    ),
+  },
+  {
+    id: "dialogs/create-no-host",
+    group: GROUP,
+    title: "Create plane: no host picked",
+    render: () => (
+      <WithDialog>
+        <Modal title="Create plane" wide>
+          <HostPicker picked={false} />
           <CreateTabs current="empty" />
         </Modal>
       </WithDialog>
@@ -86,6 +109,7 @@ export const screens: Screen[] = [
     render: () => (
       <WithDialog>
         <Modal title="Create plane" wide>
+          <HostPicker />
           <CreateTabs current="projects" />
         </Modal>
       </WithDialog>
@@ -98,6 +122,7 @@ export const screens: Screen[] = [
     render: () => (
       <WithDialog>
         <Modal title="Create plane" wide>
+          <HostPicker />
           <CreateTabs current="projects" failed />
         </Modal>
       </WithDialog>
@@ -110,6 +135,7 @@ export const screens: Screen[] = [
     render: () => (
       <WithDialog>
         <Modal title="Duplicate bitplane-git-graph" wide>
+          <HostPicker />
           <ProjectsForm
             branch="alfonz/bitplane-git-graph-2"
             members={[{ spec: "@bp/bitplane-cc" }, { spec: "@bp/bitplane-cli", branch: "main" }]}
@@ -175,6 +201,8 @@ export const screens: Screen[] = [
           <LogView text={DAEMON_STATUS} className="max-h-30 flex-none" />
           <p className="m-0 text-muted-foreground">Last hello reply</p>
           <LogView text={DAEMON_HELLO} className="max-h-30 flex-none" />
+          <p className="m-0 text-muted-foreground">Last gateway.hello reply</p>
+          <LogView text={GATEWAY_HELLO} className="max-h-30 flex-none" />
           <DialogFooter>
             <Button>Close</Button>
           </DialogFooter>
@@ -188,16 +216,7 @@ export const screens: Screen[] = [
     title: "Update restarts N sessions",
     render: () => (
       <WithDialog>
-        <Modal title="Update restarts 3 sessions">
-          <DialogDescription>
-            This version of cc comes with a newer session daemon. Switching to it restarts every
-            session, ending what runs in the busy ones; agents resume their conversations.
-          </DialogDescription>
-          <DialogFooter>
-            <Button>Later</Button>
-            <Button variant="primary">Restart now</Button>
-          </DialogFooter>
-        </Modal>
+        <RestartDialog update />
       </WithDialog>
     ),
   },
@@ -207,36 +226,31 @@ export const screens: Screen[] = [
     title: "Restart the session daemon?",
     render: () => (
       <WithDialog>
-        <Modal title="Restart the session daemon?">
-          <DialogDescription>
-            Every session's processes end. Sessions come back as fresh shells in their planes, and
-            agents resume their conversations.
-          </DialogDescription>
-          <ul
-            aria-label="Running sessions"
-            className="m-0 flex max-h-40 list-none flex-col overflow-auto rounded-md border p-0 text-sm"
-          >
-            {RUNNING.map(({ title, plane, busy }) => (
-              <li
-                key={`${plane}-${title}`}
-                className="flex items-center gap-2 border-b px-3 py-1 last:border-b-0"
-              >
-                <span className="truncate">{title}</span>
-                <span className="truncate text-muted-foreground">{plane}</span>
-                {busy && (
-                  <span className="ml-auto shrink-0 font-mono text-xs text-warning">{busy}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="m-0 text-sm text-warning">
-            1 unsaved change won't be applied: save them first, or they stay in the draft.
-          </p>
-          <DialogFooter>
-            <Button>Cancel</Button>
-            <Button variant="primary">Restart 5 sessions</Button>
-          </DialogFooter>
-        </Modal>
+        <RestartDialog />
+      </WithDialog>
+    ),
+  },
+  {
+    id: "dialogs/gateways",
+    group: GROUP,
+    title: "Gateways",
+    render: () => (
+      <WithDialog>
+        <GatewaysDialog gateways={GATEWAYS} />
+      </WithDialog>
+    ),
+  },
+  {
+    id: "dialogs/gateways-failed",
+    group: GROUP,
+    title: "Gateways: unreachable, add failed",
+    render: () => (
+      <WithDialog>
+        <GatewaysDialog
+          gateways={[...GATEWAYS, UNREACHABLE_GATEWAY]}
+          url="build.lan"
+          addError="relative URL without a base"
+        />
       </WithDialog>
     ),
   },
@@ -425,6 +439,153 @@ function ProjectsForm({
   );
 }
 
+/** The required host a plane is created on; hosts in error can't be picked. */
+function HostPicker({ picked = true }: { picked?: boolean }) {
+  const hosts = [...GATEWAYS.flatMap((g) => g.hosts)].map((h) =>
+    h.id === "gpu-1" ? { ...h, state: "error" as const } : h,
+  );
+  return (
+    <Field label="Host">
+      <NativeSelect aria-label="Host" defaultValue={picked ? "mac" : ""} aria-invalid={!picked}>
+        {!picked && <option value="">Pick a host…</option>}
+        {hosts.map((h) => (
+          <option key={h.id} value={h.id} disabled={h.state === "error"}>
+            {h.title}
+            {h.state !== "ready" && ` (${h.state})`}
+          </option>
+        ))}
+      </NativeSelect>
+      {!picked && <span className="text-sm text-destructive">Pick a host</span>}
+    </Field>
+  );
+}
+
+/** Restarting a host's daemon, or updating it to the gateway's newer one. */
+function RestartDialog({ update = false }: { update?: boolean }) {
+  const count = `${RUNNING.length} sessions`;
+  const title = update ? `Update restarts ${count}` : "Restart the session daemon?";
+  return (
+    <Modal title={title}>
+      <DialogDescription>
+        Every session's processes end. Sessions come back as fresh shells in their planes, and
+        agents resume their conversations.
+      </DialogDescription>
+      <ul
+        aria-label="Running sessions"
+        className="m-0 flex max-h-40 list-none flex-col overflow-auto rounded-md border p-0 text-sm"
+      >
+        {RUNNING.map(({ title, plane, busy }) => (
+          <li
+            key={`${plane}-${title}`}
+            className="flex items-center gap-2 border-b px-3 py-1 last:border-b-0"
+          >
+            <span className="truncate">{title}</span>
+            <span className="truncate text-muted-foreground">{plane}</span>
+            {busy && (
+              <span className="ml-auto shrink-0 font-mono text-xs text-warning">{busy}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!update && (
+        <p className="m-0 text-sm text-warning">
+          1 unsaved change won't be applied: save them first, or they stay in the draft.
+        </p>
+      )}
+      <DialogFooter>
+        <Button>Cancel</Button>
+        <Button variant="primary">{update ? "Update" : `Restart ${count}`}</Button>
+      </DialogFooter>
+    </Modal>
+  );
+}
+
+/** The gateways cc connects to: its own, always listed, and the ones the user added. */
+function GatewaysDialog({
+  gateways,
+  url = "",
+  addError,
+}: {
+  gateways: FilterGateway[];
+  url?: string;
+  addError?: string;
+}) {
+  return (
+    <Modal title="Gateways" wide>
+      <ul aria-label="Gateways" className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {gateways.map((gateway, i) => (
+          <li key={gateway.url} aria-label={gateway.name} className="rounded-lg border px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <StatusDot
+                state={
+                  gateway.status === "connected"
+                    ? "ready"
+                    : gateway.status === "failed"
+                      ? "unreachable"
+                      : "connecting"
+                }
+              />
+              <Input
+                aria-label={`Name of ${gateway.url}`}
+                defaultValue={gateway.name}
+                className="w-35 font-semibold"
+              />
+              <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">
+                {gateway.url}
+              </span>
+              {i === 0 ? (
+                <span
+                  className="text-sm text-faint-foreground"
+                  title="cc starts this gateway itself"
+                >
+                  this computer
+                </span>
+              ) : (
+                <Button size="sm">Remove</Button>
+              )}
+            </div>
+            <div className="mt-1 ml-4 text-sm text-muted-foreground">
+              {gateway.status === "connected" &&
+                `bpg-server 0.10.0 · ${gateway.hosts.length} ${gateway.hosts.length === 1 ? "host" : "hosts"}`}
+              {gateway.status === "connecting" && "Connecting…"}
+              {gateway.status === "failed" && (
+                <span className="text-destructive">
+                  error sending request for url ({gateway.url}/hello){" "}
+                  <Button variant="link" className="text-current underline">
+                    Retry
+                  </Button>
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form aria-label="Add a gateway" className="flex gap-1.5">
+        <Input
+          aria-label="Gateway URL"
+          placeholder="http://server:7420"
+          defaultValue={url}
+          className="flex-1 font-mono"
+        />
+        <Input aria-label="Gateway name" placeholder="Name" className="w-35" />
+        <Button disabled={url === ""}>Add</Button>
+      </form>
+      {addError && <p className="m-0 text-sm text-destructive">{addError}</p>}
+      <p className="m-0 text-sm text-faint-foreground">
+        Hosts come from each gateway's <code className="font-mono">config.toml</code>, read when the
+        gateway starts. This computer's is{" "}
+        <code className="font-mono">~/.config/bitplane/gateway/config.toml</code>{" "}
+        <Button variant="link" className="text-current underline">
+          Reveal
+        </Button>
+      </p>
+      <DialogFooter>
+        <Button>Close</Button>
+      </DialogFooter>
+    </Modal>
+  );
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -508,9 +669,10 @@ const INTENTS = [
 ];
 
 const DAEMON_INFO = [
+  { label: "Gateway", value: "http://127.0.0.1:7420" },
   { label: "Process id", value: "48213" },
   { label: "Executable", value: "/Applications/cc.app/Contents/MacOS/bitplane-sessiond" },
-  { label: "Bundled", value: "0.9.2 (e56380b)" },
+  { label: "Bundled gateway", value: "0.10.0 (3706125)" },
   { label: "Socket", value: "~/Library/Caches/bitplane/sessiond.sock" },
   { label: "Log", value: "~/Library/Logs/bitplane/sessiond.log" },
 ];
@@ -522,6 +684,8 @@ const DAEMON_STATUS = `{
 }`;
 
 const DAEMON_HELLO = `{"protocol":3,"daemon":"0.9.2","sessions":6,"modules":["plane","git"]}`;
+
+const GATEWAY_HELLO = `{"server":"bpg-server","version":"0.10.0","daemonVersion":"0.10.0","hosts":["local"]}`;
 
 const RUNNING = [
   { title: "zsh", plane: "bitplane-cc-refactor", busy: "pnpm dev" },

@@ -1,4 +1,5 @@
 import type { DaemonFact } from "./daemon-card";
+import { type FilterGateway, hostColour } from "./host";
 import type { PlaneKind } from "./plane-badges";
 import type { PlaneTab } from "./plane-row";
 import type { ChangeGroup } from "./source-control";
@@ -10,17 +11,82 @@ export const PLANE_TABS: PlaneTab[] = [
   { id: "s4", label: "codex", kind: "codex", agentState: "exited" },
 ];
 
-export const PLANES: { id: string; kind: PlaneKind; findings?: string[]; tabs: PlaneTab[] }[] = [
-  { id: "bitplane-cc-refactor", kind: "ready", tabs: PLANE_TABS },
+export interface FixturePlane {
+  id: string;
+  kind: PlaneKind;
+  /** An id in HOSTS. */
+  host: string;
+  stale?: boolean;
+  findings?: string[];
+  tabs: PlaneTab[];
+}
+
+/** cc's own gateway with this Mac's daemon, and a build server's gateway with two hosts. */
+export const GATEWAYS: FilterGateway[] = [
+  {
+    name: "This Mac",
+    url: "http://127.0.0.1:7420",
+    status: "connected",
+    hosts: [
+      {
+        id: "mac",
+        label: "This Mac",
+        title: "This Mac · via This Mac",
+        colour: hostColour(0),
+        state: "ready",
+        planes: 5,
+      },
+    ],
+  },
+  {
+    name: "build",
+    url: "http://build.lan:7420",
+    status: "connected",
+    hosts: [
+      {
+        id: "build",
+        label: "build",
+        title: "build · via build",
+        colour: hostColour(1),
+        state: "ready",
+        planes: 1,
+        behind: "0.10.0",
+      },
+      {
+        id: "gpu-1",
+        label: "gpu-1",
+        title: "gpu-1 · via build",
+        colour: hostColour(2),
+        state: "ready",
+        planes: 1,
+      },
+    ],
+  },
+];
+
+export const UNREACHABLE_GATEWAY: FilterGateway = {
+  name: "lab",
+  url: "http://lab.example.com:7420",
+  status: "failed",
+  hosts: [],
+};
+
+export const HOSTS = GATEWAYS.flatMap((g) => g.hosts);
+
+export const PLANES: FixturePlane[] = [
+  { id: "bitplane-cc-refactor", kind: "ready", host: "mac", tabs: PLANE_TABS },
   {
     id: "bitplane-git-graph",
     kind: "ready",
+    host: "mac",
     findings: ["dirty worktree"],
     tabs: PLANE_TABS.slice(0, 2),
   },
-  { id: "fix-login", kind: "draft", tabs: [] },
-  { id: "old-spike", kind: "gone", tabs: PLANE_TABS.slice(0, 1) },
-  { id: "new-plane", kind: "creating", tabs: [] },
+  { id: "fix-login", kind: "draft", host: "mac", tabs: [] },
+  { id: "old-spike", kind: "gone", host: "mac", tabs: PLANE_TABS.slice(0, 1) },
+  { id: "new-plane", kind: "creating", host: "mac", tabs: [] },
+  { id: "train-embeddings", kind: "ready", host: "build", tabs: PLANE_TABS.slice(0, 1) },
+  { id: "cuda-bench", kind: "ready", host: "gpu-1", tabs: [] },
 ];
 
 export const DAEMON_FACTS: DaemonFact[] = [

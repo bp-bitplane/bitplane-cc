@@ -6,6 +6,8 @@ export interface ToolBarItem {
   label: string;
   icon: ReactNode;
   shortcut?: string;
+  /** Overrides the label as the tooltip, e.g. why it is disabled. */
+  title?: string;
   disabled?: boolean;
 }
 
@@ -26,7 +28,7 @@ export function ToolBar({
       key={item.id}
       size="icon-lg"
       label={item.label}
-      title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
+      title={item.title ?? (item.shortcut ? `${item.label} (${item.shortcut})` : item.label)}
       aria-pressed={pressable ? item.id === active : undefined}
       disabled={item.disabled}
       onClick={() => onSelect?.(item.id)}

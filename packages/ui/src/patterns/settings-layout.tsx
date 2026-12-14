@@ -6,6 +6,8 @@ import type { Tone } from "./tone";
 export interface SettingsHost {
   id: string;
   label: string;
+  /** `<host> · via <gateway>`. */
+  title?: string;
   tone?: Extract<Tone, "pending" | "destructive">;
 }
 
@@ -37,7 +39,12 @@ export function SettingsLayout({
           Hosts
         </div>
         {hosts.map((host) => (
-          <NavItem key={host.id} current={current === host.id} onClick={() => onSelect?.(host.id)}>
+          <NavItem
+            key={host.id}
+            title={host.title}
+            current={current === host.id}
+            onClick={() => onSelect?.(host.id)}
+          >
             {host.label}
             {host.tone && (
               <span
@@ -204,10 +211,12 @@ export function AccentPicker({
 }
 
 function NavItem({
+  title,
   current,
   onClick,
   children,
 }: {
+  title?: string;
   current: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -215,6 +224,7 @@ function NavItem({
   return (
     <button
       type="button"
+      title={title}
       aria-current={current ? "page" : undefined}
       onClick={onClick}
       className={cn(

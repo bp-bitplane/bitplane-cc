@@ -33,6 +33,7 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ["warning", "warning-bg", TEXT],
   ["success", "success-bg", TEXT],
   ["info", "info-bg", TEXT],
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string, number] => [`host-${n}`, "sidebar", NON_TEXT]),
   ["terminal-foreground", "terminal-background", TEXT],
   // ANSI 0, 7, 8 and 15 are the neutral greys terminals deliberately keep near one background.
   ...[1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14].map((n): [string, string, number] => [

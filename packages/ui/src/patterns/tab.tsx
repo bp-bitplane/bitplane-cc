@@ -66,14 +66,19 @@ export function Tab({
   );
 }
 
-/** The strip of the selected plane's Tabs, ending in the new-session button. */
+/** The selected plane's Tabs and the new-session button; `trailing` (a HostCrumb) ends the strip. */
 export function TabBar({
   children,
   onNewSession,
   newSessionLabel = "New session",
+  trailing,
   className,
   ...props
-}: ComponentProps<"div"> & { onNewSession?: () => void; newSessionLabel?: string }) {
+}: ComponentProps<"div"> & {
+  onNewSession?: () => void;
+  newSessionLabel?: string;
+  trailing?: ReactNode;
+}) {
   return (
     <div
       className={cn(
@@ -89,6 +94,7 @@ export function TabBar({
           <Plus />
         </IconButton>
       )}
+      {trailing}
     </div>
   );
 }

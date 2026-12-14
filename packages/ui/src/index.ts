@@ -7,6 +7,7 @@ export * from "./components/context-menu";
 export * from "./components/dialog";
 export * from "./components/input";
 export * from "./components/kbd";
+export * from "./components/native-select";
 export * from "./components/popover";
 export * from "./components/radio-group";
 export * from "./components/resizable";

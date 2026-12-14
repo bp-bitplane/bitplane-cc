@@ -4,6 +4,7 @@ export * from "./daemon-card";
 export * from "./empty-state";
 export * from "./env-table";
 export * from "./file-tab-header";
+export * from "./host";
 export * from "./kind-icon";
 export * from "./log-view";
 export * from "./main-area";

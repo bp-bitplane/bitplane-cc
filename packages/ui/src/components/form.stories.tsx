@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Checkbox } from "./checkbox";
 import { Input } from "./input";
+import { NativeSelect } from "./native-select";
 import { RadioGroup, RadioGroupItem } from "./radio-group";
 
 const meta: Meta = { title: "Primitives/Form controls" };
@@ -48,5 +49,22 @@ export const Radios: StoryObj = {
         <RadioGroupItem value="any" disabled /> Any
       </label>
     </RadioGroup>
+  ),
+};
+
+export const NativeSelects: StoryObj = {
+  render: () => (
+    <div className="flex w-72 flex-col gap-2">
+      <NativeSelect aria-label="Host" defaultValue="mac">
+        <option value="mac">This Mac · via This Mac</option>
+        <option value="build">build · via build</option>
+        <option value="gpu-1" disabled>
+          gpu-1 · via build (error)
+        </option>
+      </NativeSelect>
+      <NativeSelect aria-label="Unpicked host" defaultValue="" aria-invalid>
+        <option value="">Pick a host…</option>
+      </NativeSelect>
+    </div>
   ),
 };

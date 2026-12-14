@@ -1,7 +1,9 @@
 import { ChevronRight, X } from "lucide-react";
 import type { MouseEvent } from "react";
+import { Badge } from "#components/badge";
 import { IconButton } from "#components/button";
 import { cn } from "#lib/cn";
+import { HostMark } from "./host";
 import type { SessionKind } from "./kind-icon";
 import { PlaneBadges, type PlaneKind } from "./plane-badges";
 import { type AgentState, SessionSlot } from "./session-slot";
@@ -14,10 +16,16 @@ export interface PlaneTab {
   agentState?: AgentState;
 }
 
-/** A plane in the Sidebar, with its Tabs listed under it while expanded. */
+/**
+ * A plane in the Sidebar, marked with its host colour, with its Tabs listed under it while
+ * expanded. A `stale` plane is the last one known on a host that isn't connected.
+ */
 export function PlaneRow({
   id,
   kind = "ready",
+  hostColour,
+  hostTitle,
+  stale = false,
   findings,
   tabs = [],
   selected = false,
@@ -32,6 +40,10 @@ export function PlaneRow({
 }: {
   id: string;
   kind?: PlaneKind;
+  hostColour?: string;
+  /** `<host> · via <gateway>`. */
+  hostTitle?: string;
+  stale?: boolean;
   findings?: string[];
   tabs?: PlaneTab[];
   selected?: boolean;
@@ -67,17 +79,21 @@ export function PlaneRow({
           type="button"
           onClick={onSelect}
           aria-current={selected || undefined}
+          title={hostTitle}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pr-2 pl-0.5 text-left"
         >
+          {hostColour && <HostMark colour={hostColour} />}
           <span
             className={cn(
               "flex-1 truncate",
               kind === "gone" && "text-faint-foreground line-through",
               kind === "draft" && "text-muted-foreground",
+              stale && "text-faint-foreground",
             )}
           >
             {id}
           </span>
+          {stale && <Badge>stale</Badge>}
           <PlaneBadges kind={kind} findings={findings} sessionCount={expanded ? 0 : tabs.length} />
         </button>
       </div>

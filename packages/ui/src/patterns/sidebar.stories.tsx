@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChevronsDownUp, ChevronsUpDown, Plus, RefreshCw } from "lucide-react";
 import { IconButton } from "#components/button";
-import { PLANES } from "./fixtures";
+import { HOSTS, PLANES } from "./fixtures";
 import { PanelHeader } from "./panel-header";
 import { PlaneRow } from "./plane-row";
 
@@ -35,6 +35,7 @@ export const PlaneRows: StoryObj = {
             key={plane.id}
             id={plane.id}
             kind={plane.kind}
+            hostColour={HOSTS.find((h) => h.id === plane.host)?.colour}
             findings={plane.findings}
             tabs={plane.tabs}
             selected={i === 0}

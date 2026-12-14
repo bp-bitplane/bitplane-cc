@@ -43,6 +43,12 @@
   --overlay: rgba(0, 0, 0, 0.7);
   --shadow: rgba(0, 0, 0, 0.8);
   --brand-claude: #d97757;
+  --host-1: #4cb8b4;
+  --host-2: #e9a6ff;
+  --host-3: #ffcf6b;
+  --host-4: #8fd3ff;
+  --host-5: #ff9f8a;
+  --host-6: #b6e388;
 
   --terminal-background: #000;
   --terminal-foreground: #f5f5f5;
@@ -104,6 +110,12 @@
   --overlay: rgba(0, 0, 0, 0.35);
   --shadow: rgba(0, 0, 0, 0.18);
   --brand-claude: #d97757;
+  --host-1: #2f948f;
+  --host-2: #b45ccf;
+  --host-3: #a87508;
+  --host-4: #2f86bf;
+  --host-5: #d0604a;
+  --host-6: #5e9a2c;
 
   --terminal-background: #fff;
   --terminal-foreground: #171717;
@@ -191,6 +203,12 @@
   --color-overlay: var(--overlay);
   --color-shadow: var(--shadow);
   --color-brand-claude: var(--brand-claude);
+  --color-host-1: var(--host-1);
+  --color-host-2: var(--host-2);
+  --color-host-3: var(--host-3);
+  --color-host-4: var(--host-4);
+  --color-host-5: var(--host-5);
+  --color-host-6: var(--host-6);
   --color-terminal-background: var(--terminal-background);
   --color-terminal-foreground: var(--terminal-foreground);
 }

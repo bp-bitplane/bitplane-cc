@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { type MenuEntry, MenuPanel } from "../../src";
-import { FILE_MENU, FOLDER_MENU, PLANE_MENU } from "../../src/menu/fixtures";
+import { FILE_MENU, FOLDER_MENU, PLANE_MENU, REMOTE_FILE_MENU } from "../../src/menu/fixtures";
 import { EmptyState, SourceControlSection } from "../../src/patterns";
 import { BITPLANE_CC_REPO, PLANES } from "../../src/patterns/fixtures";
 import { ToolActions } from "../parts";
@@ -173,7 +173,7 @@ export const screens: Screen[] = [
     title: "Plane menu",
     render: () => (
       <AppShell
-        overlay={<Menu entries={PLANE_MENU} label="Plane" style={{ left: 150, top: 182 }} />}
+        overlay={<Menu entries={PLANE_MENU} label="Plane" style={{ left: 150, top: 226 }} />}
       >
         <FakeTerminal />
       </AppShell>
@@ -187,6 +187,20 @@ export const screens: Screen[] = [
       <ToolShell
         tool="files"
         overlay={<Menu entries={FILE_MENU} label="File" style={{ right: 150, top: 262 }} />}
+      >
+        <FakeTree />
+      </ToolShell>
+    ),
+  },
+  {
+    id: "menus/file-remote",
+    group: MENUS,
+    title: "File menu, plane on another machine",
+    render: () => (
+      <ToolShell
+        tool="files"
+        plane="train-embeddings"
+        overlay={<Menu entries={REMOTE_FILE_MENU} label="File" style={{ right: 150, top: 262 }} />}
       >
         <FakeTree />
       </ToolShell>
@@ -209,16 +223,18 @@ export const screens: Screen[] = [
 
 function ToolShell({
   tool,
+  plane = PLANES[0]?.id,
   overlay,
   children,
 }: {
   tool: ToolId;
+  plane?: string;
   overlay?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <AppShell
-      plane={PLANES[0]?.id}
+      plane={plane}
       tool={tool}
       toolActions={<ToolActions tool={tool} />}
       toolPanel={<div className="h-full overflow-hidden">{children}</div>}

@@ -171,11 +171,31 @@ function bannerScreens(): Screen[] {
     },
     {
       id: "daemon-failed",
-      title: "Daemon couldn't start",
+      title: "Local gateway unreachable",
       banners: (
         <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
-          Couldn't start the session daemon: connection refused (os error 61) Log:
-          ~/Library/Logs/bitplane/sessiond.log
+          Couldn't reach the local gateway: connection refused (os error 61) Log:
+          ~/Library/Logs/bitplane/bpg-server.log
+        </Banner>
+      ),
+    },
+    {
+      id: "gateway-unreachable",
+      title: "Remote gateway unreachable",
+      plane: "train-embeddings",
+      banners: (
+        <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
+          Couldn't reach the gateway build: error sending request for url
+          (http://build.lan:7420/hello)
+        </Banner>
+      ),
+    },
+    {
+      id: "daemon-unreachable",
+      title: "Session daemon unreachable",
+      banners: (
+        <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
+          Couldn't reach the session daemon: the daemon closed the connection (4004)
         </Banner>
       ),
     },
@@ -189,20 +209,21 @@ function bannerScreens(): Screen[] {
       ),
     },
     {
-      id: "daemon-update",
-      title: "Newer daemon waiting",
-      banners: (
-        <Banner key="b" tone="warning" actions={[{ label: "Restart now", onClick: noop }]}>
-          A newer session daemon is waiting; switching restarts every session.
-        </Banner>
-      ),
-    },
-    {
       id: "module-unavailable",
       title: "Module unavailable",
       banners: (
         <Banner key="b" tone="warning" actions={[{ label: "Restart daemon", onClick: noop }]}>
           <strong>plane</strong> unavailable: bp not found on PATH
+        </Banner>
+      ),
+    },
+    {
+      id: "module-unavailable-user-run",
+      title: "Module unavailable, user-run daemon",
+      plane: "train-embeddings",
+      banners: (
+        <Banner key="b" tone="warning" hint="This daemon is run on the host; restart it there">
+          <strong>git</strong> unavailable: git 2.30 is older than 2.38
         </Banner>
       ),
     },
@@ -265,8 +286,8 @@ function bannerScreens(): Screen[] {
       title: "Three banners stacked",
       banners: (
         <>
-          <Banner tone="warning" actions={[{ label: "Restart now", onClick: noop }]}>
-            A newer session daemon is waiting; switching restarts every session.
+          <Banner tone="warning" actions={[{ label: "Restart daemon", onClick: noop }]}>
+            <strong>plane</strong> unavailable: bp not found on PATH
           </Banner>
           <Banner tone="warning" actions={[{ label: "View log", onClick: noop }]} onDismiss={noop}>
             Post-create script failed.

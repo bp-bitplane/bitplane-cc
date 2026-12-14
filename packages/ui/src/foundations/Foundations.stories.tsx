@@ -13,6 +13,7 @@ const TEXT = ["foreground", "muted-foreground", "faint-foreground"];
 const PRIMARY = ["primary", "primary-hover", "primary-soft", "primary-foreground", "primary-text"];
 const STATUS = ["destructive", "warning", "success", "info"];
 const MISC = ["overlay", "shadow", "brand-claude", "ring"];
+const HOSTS = ["host-1", "host-2", "host-3", "host-4", "host-5", "host-6"];
 
 export const Colors: StoryObj = {
   render: () => (
@@ -23,6 +24,7 @@ export const Colors: StoryObj = {
           <Group title="Text" names={TEXT} />
           <Group title="Primary (follows the accent setting)" names={PRIMARY} />
           <Group title="Other" names={MISC} />
+          <Group title="Hosts" names={HOSTS} />
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold text-muted-foreground">Status</h3>
             {STATUS.map((status) => (

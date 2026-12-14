@@ -24,6 +24,12 @@ export const DaemonCards: StoryObj = {
         restartDisabled
       />
       <DaemonCard status="stopped" summary="Not running" restartDisabled />
+      <DaemonCard status="connected" summary="v0.9.2 · up 2d 4h · remote" update="0.10.0" />
+      <DaemonCard
+        status="connected"
+        summary="v0.9.2 · up 6h · run on the host"
+        userRun="This daemon is run on the host; restart it there"
+      />
     </div>
   ),
 };

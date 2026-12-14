@@ -1,6 +1,7 @@
 import { Bug, RotateCw, X } from "lucide-react";
-import { IconButton } from "#components/button";
+import { Button, IconButton } from "#components/button";
 import { cn } from "#lib/cn";
+import { BehindMark } from "./host";
 import type { Tone } from "./tone";
 
 export type DaemonStatus = "connected" | "connecting" | "restarting" | "failed" | "stopped";
@@ -12,12 +13,17 @@ export interface DaemonFact {
   mono?: boolean;
 }
 
-/** The session daemon's status at the top of a Host page in Settings. */
+/**
+ * The session daemon's status at the top of a Host page in Settings. `update` swaps Restart for
+ * Update; a `userRun` daemon is restarted on its host, so the card offers neither.
+ */
 export function DaemonCard({
   status,
   summary,
   facts = [],
   error,
+  update,
+  userRun,
   restartAttention = false,
   restartDisabled = false,
   restartTitle = "Restart the daemon",
@@ -29,6 +35,10 @@ export function DaemonCard({
   summary: string;
   facts?: DaemonFact[];
   error?: string;
+  /** The gateway's newer daemon version. */
+  update?: string;
+  /** Why cc can't restart it. */
+  userRun?: string;
   restartAttention?: boolean;
   restartDisabled?: boolean;
   restartTitle?: string;
@@ -45,6 +55,7 @@ export function DaemonCard({
         <span className={cn("size-2 rounded-full", DOT[status])} data-state={status} />
         <b>Session daemon</b>
         <span className="text-muted-foreground">{summary}</span>
+        {update && <BehindMark version={update} />}
         <span className="flex-1" />
         <IconButton
           label="Session daemon info"
@@ -53,20 +64,36 @@ export function DaemonCard({
         >
           <Bug />
         </IconButton>
-        <IconButton
-          label="Restart daemon"
-          title={restartTitle}
-          disabled={restartDisabled}
-          onClick={onRestart}
-          className={cn(
-            "size-7 hover:not-disabled:bg-panel",
-            restartAttention &&
-              "not-disabled:bg-primary-soft not-disabled:text-primary-text not-disabled:shadow-[inset_0_0_0_1px_var(--primary)]",
-          )}
-        >
-          <RotateCw />
-        </IconButton>
+        {!userRun && update && (
+          <Button
+            size="sm"
+            disabled={restartDisabled}
+            title={`Restart on ${update}`}
+            onClick={onRestart}
+          >
+            Update
+          </Button>
+        )}
+        {!userRun && !update && (
+          <IconButton
+            label="Restart daemon"
+            title={restartTitle}
+            disabled={restartDisabled}
+            onClick={onRestart}
+            className={cn(
+              "size-7 hover:not-disabled:bg-panel",
+              restartAttention &&
+                "not-disabled:bg-primary-soft not-disabled:text-primary-text not-disabled:shadow-[inset_0_0_0_1px_var(--primary)]",
+            )}
+          >
+            <RotateCw />
+          </IconButton>
+        )}
       </div>
+      {userRun && <p className="m-0 mt-2 text-sm text-muted-foreground">{userRun}</p>}
+      {update && (
+        <p className="m-0 mt-2 text-sm text-muted-foreground">Update available: {update}</p>
+      )}
       {facts.length > 0 && (
         <dl className="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {facts.map((fact) => (

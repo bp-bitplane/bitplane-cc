@@ -1,12 +1,13 @@
-import { ChevronsDownUp, ChevronsUpDown, Plus, RefreshCw, Settings } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Network, Plus, RefreshCw, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "#components/button";
 import { cn } from "#lib/cn";
 import { PanelHeader } from "./panel-header";
 
-/** The resizable plane list on the left edge: header actions, PlaneRows and the footer. */
+/** The resizable plane list on the left edge: header actions, the HostFilter, PlaneRows and the footer. */
 export function Sidebar({
   children,
+  hostFilter,
   planesDir,
   refreshedAt,
   envWarning,
@@ -16,10 +17,12 @@ export function Sidebar({
   onCollapseAll,
   onRefresh,
   onCreatePlane,
+  onGateways,
   onSettings,
   className,
 }: {
   children?: ReactNode;
+  hostFilter?: ReactNode;
   planesDir?: string;
   refreshedAt?: string;
   envWarning?: ReactNode;
@@ -29,6 +32,7 @@ export function Sidebar({
   onCollapseAll?: () => void;
   onRefresh?: () => void;
   onCreatePlane?: () => void;
+  onGateways?: () => void;
   onSettings?: () => void;
   className?: string;
 }) {
@@ -57,6 +61,7 @@ export function Sidebar({
           </>
         }
       />
+      {hostFilter}
       <nav aria-label="Planes" className="min-h-0 flex-1 overflow-auto py-1.5">
         {children}
       </nav>
@@ -67,6 +72,9 @@ export function Sidebar({
             {planesDir ?? "…"}
             {refreshedAt && <> · refreshed {refreshedAt}</>}
           </div>
+          <IconButton size="icon-xs" label="Gateways" onClick={onGateways}>
+            <Network />
+          </IconButton>
           <IconButton
             size="icon-xs"
             label={withShortcut("Settings", shortcuts.settings)}

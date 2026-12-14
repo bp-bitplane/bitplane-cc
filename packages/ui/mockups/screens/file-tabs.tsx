@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../src";
 import { EmptyState, FileTabHeader, SourceControlSection } from "../../src/patterns";
 import { BITPLANE_CC_REPO } from "../../src/patterns/fixtures";
-import { AppShell, type FileTab, type ToolId } from "../shell";
+import { AppShell, type FileTab, NOT_ON_THIS_MACHINE, type ToolId } from "../shell";
 import { FakeDiff } from "../stand-ins/FakeDiff";
 import { FakeMarkdown } from "../stand-ins/FakeMarkdown";
 import type { Screen } from "./screen";
@@ -33,6 +33,17 @@ export const screens: Screen[] = [
       <FileShell tab={{ id: "f-vite", label: "vite.config.ts" }}>
         <FileTabHeader path="vite.config.ts" />
         <PlainFile lines={VITE_CONFIG} />
+      </FileShell>
+    ),
+  },
+  {
+    id: "file-tabs/remote",
+    group: GROUP,
+    title: "File on another machine",
+    render: () => (
+      <FileShell plane="train-embeddings" tab={{ id: "f-train", label: "train.py" }}>
+        <FileTabHeader path="train.py" vscodeDisabled={NOT_ON_THIS_MACHINE} />
+        <PlainFile lines={TRAIN_PY} />
       </FileShell>
     ),
   },
@@ -125,18 +136,26 @@ export const screens: Screen[] = [
 ];
 
 function FileShell({
+  plane,
   tab,
   tool,
   toolPanel,
   children,
 }: {
+  plane?: string;
   tab: FileTab;
   tool?: ToolId;
   toolPanel?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <AppShell fileTabs={[tab]} activeTab={tab.id} tool={tool ?? null} toolPanel={toolPanel}>
+    <AppShell
+      plane={plane}
+      fileTabs={[tab]}
+      activeTab={tab.id}
+      tool={tool ?? null}
+      toolPanel={toolPanel}
+    >
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </AppShell>
   );
@@ -159,6 +178,16 @@ function PlainFile({ lines }: { lines: string[] }) {
     </div>
   );
 }
+
+const TRAIN_PY = [
+  "import torch",
+  "from data import load_corpus",
+  "",
+  "def main() -> None:",
+  '    corpus = load_corpus("s3://datasets/embeddings")',
+  "    model = torch.compile(Encoder(dim=768))",
+  "    train(model, corpus, epochs=4)",
+];
 
 const VITE_CONFIG = [
   'import react from "@vitejs/plugin-react";',

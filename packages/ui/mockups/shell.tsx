@@ -1,6 +1,9 @@
 import { Code, FolderTree, GitBranch } from "lucide-react";
 import type { ReactNode } from "react";
 import {
+  type FilterGateway,
+  HostCrumb,
+  HostFilter,
   MainArea,
   PanelHeader,
   PlaneRow,
@@ -11,7 +14,7 @@ import {
   TabBar,
   ToolBar,
 } from "../src/patterns";
-import { PLANES } from "../src/patterns/fixtures";
+import { GATEWAYS, PLANES } from "../src/patterns/fixtures";
 
 export type Plane = (typeof PLANES)[number];
 export type ToolId = "source-control" | "files";
@@ -23,11 +26,15 @@ export interface FileTab {
 }
 
 /**
- * The cc window as screens compose it: Sidebar | MainArea | tool panel | ToolBar.
+ * The cc window as screens compose it: Sidebar (with the HostFilter) | MainArea | tool panel | ToolBar.
  * Every slot has a default so a screen only states what differs.
  */
 export function AppShell({
   planes = PLANES,
+  gateways = GATEWAYS,
+  hostFilter = null,
+  hostFilterOpen = false,
+  hostErrors,
   plane = planes[0]?.id ?? null,
   activeTab,
   fileTabs = [],
@@ -44,6 +51,11 @@ export function AppShell({
   children,
 }: {
   planes?: Plane[];
+  gateways?: FilterGateway[];
+  /** The host the sidebar is filtered to. */
+  hostFilter?: string | null;
+  hostFilterOpen?: boolean;
+  hostErrors?: ReactNode;
   plane?: string | null;
   activeTab?: string;
   fileTabs?: FileTab[];
@@ -61,11 +73,30 @@ export function AppShell({
   overlay?: ReactNode;
   children?: ReactNode;
 }) {
+  const hosts = gateways.flatMap((g) => g.hosts);
+  const hostOf = (p: Plane) => hosts.find((h) => h.id === p.host);
+  const shown = hostFilter === null ? planes : planes.filter((p) => p.host === hostFilter);
   const selected = planes.find((p) => p.id === plane);
+  const selectedHost = selected && hostOf(selected);
+  const local = selected === undefined || selected.host === LOCAL_HOST;
   const current = activeTab ?? selected?.tabs[0]?.id;
   const tabs =
     tabBar === undefined && selected && (selected.tabs.length > 0 || fileTabs.length > 0) ? (
-      <PlaneTabBar tabs={selected.tabs} fileTabs={fileTabs} current={current} numbered={numbered} />
+      <PlaneTabBar
+        tabs={selected.tabs}
+        fileTabs={fileTabs}
+        current={current}
+        numbered={numbered}
+        crumb={
+          selectedHost && (
+            <HostCrumb
+              plane={selected.id}
+              host={selectedHost.title ?? selectedHost.label}
+              colour={selectedHost.colour}
+            />
+          )
+        }
+      />
     ) : (
       (tabBar ?? undefined)
     );
@@ -78,12 +109,23 @@ export function AppShell({
         refreshedAt="14:02:11"
         envWarning={envWarning}
         shortcuts={{ refresh: "⌘R", createPlane: "⌘N", settings: "⌘," }}
+        hostFilter={
+          <HostFilter
+            gateways={gateways}
+            selected={hostFilter}
+            open={hostFilterOpen}
+            errors={hostErrors}
+          />
+        }
       >
-        {planes.map((p) => (
+        {shown.map((p) => (
           <PlaneRow
             key={p.id}
             id={p.id}
             kind={p.kind}
+            hostColour={hostOf(p)?.colour}
+            hostTitle={hostOf(p)?.title}
+            stale={p.stale}
             findings={p.findings}
             tabs={p.tabs}
             selected={p.id === plane}
@@ -115,7 +157,8 @@ export function AppShell({
             id: "vscode",
             label: "Open in VS Code",
             icon: <Code />,
-            disabled: vscodeDisabled ?? !tabs,
+            title: local ? undefined : NOT_ON_THIS_MACHINE,
+            disabled: vscodeDisabled ?? (!tabs || !local),
           },
         ]}
         active={tool ?? undefined}
@@ -130,14 +173,16 @@ function PlaneTabBar({
   fileTabs,
   current,
   numbered,
+  crumb,
 }: {
   tabs: PlaneTab[];
   fileTabs: FileTab[];
   current?: string;
   numbered: boolean;
+  crumb?: ReactNode;
 }) {
   return (
-    <TabBar onNewSession={noop} newSessionLabel="New session (⌘T)">
+    <TabBar onNewSession={noop} newSessionLabel="New session (⌘T)" trailing={crumb}>
       {tabs.map((tab, i) => (
         <Tab
           key={tab.id}
@@ -166,6 +211,10 @@ function PlaneTabBar({
     </TabBar>
   );
 }
+
+/** The host on this machine: only its planes open in VS Code. */
+export const LOCAL_HOST = "mac";
+export const NOT_ON_THIS_MACHINE = "Only planes on this machine open in VS Code";
 
 const TOOL_TITLES: Record<ToolId, string> = {
   "source-control": "Source control",

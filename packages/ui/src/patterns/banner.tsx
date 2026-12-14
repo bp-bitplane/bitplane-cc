@@ -14,11 +14,14 @@ export function Banner({
   tone,
   children,
   actions = [],
+  hint,
   onDismiss,
 }: {
   tone: Exclude<Tone, "pending">;
   children: ReactNode;
   actions?: BannerAction[];
+  /** Shown in place of an action cc can't offer, e.g. a restart on a user-run daemon. */
+  hint?: ReactNode;
   onDismiss?: () => void;
 }) {
   return (
@@ -38,6 +41,7 @@ export function Banner({
           {action.label}
         </Button>
       ))}
+      {hint && <span className="italic">{hint}</span>}
       {onDismiss && (
         <IconButton
           size="icon-xs"
