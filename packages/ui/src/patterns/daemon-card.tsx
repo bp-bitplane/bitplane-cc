@@ -78,6 +78,7 @@ export function DaemonCard({
           <IconButton
             label="Restart daemon"
             title={restartTitle}
+            data-attention={restartAttention}
             disabled={restartDisabled}
             onClick={onRestart}
             className={cn(

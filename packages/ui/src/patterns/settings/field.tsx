@@ -17,6 +17,7 @@ export function SettingsField({
   label,
   settingKey,
   description,
+  info,
   warnings = [],
   error,
   edited = false,
@@ -27,6 +28,8 @@ export function SettingsField({
   label: string;
   settingKey?: SettingKeys;
   description?: ReactNode;
+  /** An EffectInfo after the key: what's in effect now and after a restart. */
+  info?: ReactNode;
   warnings?: string[];
   error?: string;
   edited?: boolean;
@@ -48,6 +51,7 @@ export function SettingsField({
             {label}
           </Field.Label>
           {path && <SettingKey>{path}</SettingKey>}
+          {info}
         </div>
         {description && (
           <Field.Description className="m-0 text-sm text-faint-foreground">

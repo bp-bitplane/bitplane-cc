@@ -1,5 +1,4 @@
 import { type ReactNode, useRef, useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "#components/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#components/table";
 import { cn } from "#lib/cn";
 import type { Tone } from "./tone";
@@ -97,26 +96,9 @@ export function EnvTableRow({
       </TableCell>
       <TableCell className="w-27.5 text-right whitespace-nowrap">
         {effect && (
-          <Popover>
-            <PopoverTrigger
-              aria-label={`${name}: what's in effect`}
-              className={cn(
-                "cursor-pointer rounded-md px-1 py-0.5 text-sm text-faint-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100",
-                tone && "opacity-100",
-                tone === "warning" && "text-warning",
-                tone === "pending" && "text-primary-text",
-              )}
-            >
-              {tone === "warning" ? "⚠" : "ⓘ"}
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              aria-label={`${name} in effect`}
-              className="flex min-w-60 flex-col gap-0.5 text-left"
-            >
-              {effect}
-            </PopoverContent>
-          </Popover>
+          <EffectInfo label={`${name}: what's in effect`} tone={tone} className={HOVER_REVEAL}>
+            {effect}
+          </EffectInfo>
         )}
         {!locked && (
           <>
@@ -144,7 +126,62 @@ export function EnvTableRow({
   );
 }
 
-/** What a variable resolves to now and after a restart, for an EnvTableRow's popover. */
+/**
+ * ⓘ (⚠ for a warning) that previews what's in effect on hover and pins it open on click: for an
+ * EnvTableRow, and a SettingsField's `info`.
+ */
+export function EffectInfo({
+  label,
+  tone,
+  className,
+  children,
+}: {
+  label: string;
+  tone?: Exclude<Tone, "destructive">;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover only previews what a click on the button pins
+    <span
+      className="relative inline-flex"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={pinned}
+        data-tone={tone}
+        onClick={() => setPinned(!pinned)}
+        className={cn(
+          "cursor-pointer rounded-md px-1 py-0.5 text-sm font-normal text-faint-foreground aria-pressed:opacity-100",
+          tone && "opacity-100",
+          tone === "warning" && "text-warning",
+          tone === "pending" && "text-primary-text",
+          className,
+        )}
+      >
+        {tone === "warning" ? "⚠" : "ⓘ"}
+      </button>
+      {(hover || pinned) && (
+        <span
+          role="tooltip"
+          className="absolute top-full right-0 z-10 mt-1 flex w-max max-w-90 min-w-60 flex-col gap-0.5 rounded-md border border-input bg-popover px-3 py-2 text-left text-sm whitespace-normal text-foreground shadow-md"
+        >
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Shown on the row's hover or keyboard focus, or always when it has something to say. */
+const HOVER_REVEAL = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100";
+
+/** What a variable resolves to now and after a restart, for an EffectInfo. */
 export function EffectLines({
   now,
   next,
@@ -226,6 +263,8 @@ function InlineCell({
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
+          // Cancels the edit only, not the dialog it sits in.
+          e.stopPropagation();
           cancelled.current = true;
           e.currentTarget.blur();
         }

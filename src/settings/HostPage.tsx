@@ -1,6 +1,19 @@
-import { BehindMark } from "@bitplane/ui/patterns";
-import { Bug, RotateCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Input } from "@bitplane/ui";
+import {
+  DaemonCard as Card,
+  EffectInfo,
+  EffectLines,
+  EnvTable,
+  EnvTableRow,
+  SettingsCheckbox,
+  SettingsField,
+  SettingsNotice,
+  SettingsPage,
+  SettingsSaveBar,
+  SettingsSection,
+  type Tone,
+} from "@bitplane/ui/patterns";
+import { type ReactNode, useEffect, useState } from "react";
 import { commands, type DaemonStatus, type Resolved, type Settings } from "../ipc";
 import { daemonOf, findHost, USER_RUN_HINT, updateAvailable } from "../store/hosts";
 import { hostIdOfPlane } from "../store/selectors";
@@ -13,7 +26,6 @@ import {
   setEdits,
 } from "../store/settings";
 import { openDaemonInfo, type HostPage as Page, useStore } from "../store/store";
-import { EffectLines, Info, type InfoTone, InlineCell } from "./controls";
 import {
   AGENT_ENV,
   CAPTURE_ENABLED,
@@ -35,7 +47,6 @@ import {
   withEdit,
 } from "./draft";
 import { fileError, loadsNothing } from "./fileStatus";
-import styles from "./Settings.module.css";
 
 export function captureFailure(resolved: Resolved): string | null {
   const status = resolved.capture.status;
@@ -65,20 +76,41 @@ export function hostTone(page: Page | undefined, daemon: DaemonStatus): "error" 
 export function HostPage({ id, label }: { id: string; label: string }) {
   const page = useStore((s) => s.hosts[id]);
   const settings = page?.settings;
+  const fileProblem = settings ? fileError(settings.file.status, settings.path, "daemon") : null;
+  const ops = page ? toOps(page.edits).length : 0;
   return (
-    <>
-      <h2>{label}</h2>
-      <DaemonCard id={id} page={page} />
-      {settings ? (
-        <HostForm id={id} page={page} settings={settings} />
-      ) : (
-        page?.loadError && (
-          <div className={styles.notice} data-tone="error">
-            Couldn't read the settings: {page.loadError}
-          </div>
+    <SettingsPage
+      title={label}
+      status={<DaemonCard id={id} page={page} />}
+      locked={fileProblem !== null}
+      notices={
+        settings ? (
+          <Notices page={page} settings={settings} fileProblem={fileProblem} />
+        ) : (
+          page?.loadError && (
+            <SettingsNotice tone="destructive">
+              Couldn't read the settings: {page.loadError}
+            </SettingsNotice>
+          )
         )
+      }
+      footer={
+        settings && (
+          <SettingsSaveBar
+            dirty={ops}
+            error={page?.saveError ?? undefined}
+            saving={page?.saving}
+            locked={fileProblem !== null}
+            onSave={() => void saveEdits(id)}
+            onDiscard={() => discardEdits(id)}
+          />
+        )
+      }
+    >
+      {page && settings && (
+        <HostForm id={id} page={page} settings={settings} locked={fileProblem !== null} />
       )}
-    </>
+    </SettingsPage>
   );
 }
 
@@ -106,234 +138,175 @@ function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
             ? "Restart failed"
             : "Not running";
   const state = settings ? settingsState(settings) : null;
+  const refused =
+    restartError && daemon.kind === "connected" && daemon.instance === restartError.instance
+      ? restartError
+      : null;
   return (
-    <section className={styles.card} aria-label="Session daemon">
-      <div className={styles.cardTop}>
-        <span className={styles.statusDot} data-state={daemon.kind} />
-        <b>Session daemon</b>
-        <span className="muted">{summary}</span>
-        {updateVersion && <BehindMark version={updateVersion} />}
-        <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.cardIcon}
-          title="Session daemon info"
-          aria-label="Session daemon info"
-          onClick={() => void openDaemonInfo(id)}
-        >
-          <Bug size={14} />
-        </button>
-        {!userRun && updateVersion && (
-          <button
-            type="button"
-            className={styles.cardButton}
-            disabled={daemon.kind !== "connected"}
-            title={`Restart on ${updateVersion}`}
-            onClick={() => void requestDaemonRestart(id, true)}
-          >
-            Update
-          </button>
-        )}
-        {!userRun && !updateVersion && (
-          <button
-            type="button"
-            className={styles.cardIcon}
-            data-attention={pending}
-            disabled={daemon.kind !== "connected"}
-            title={pending ? "Restart the daemon to apply saved settings" : "Restart the daemon"}
-            aria-label="Restart daemon"
-            onClick={() => void requestDaemonRestart(id)}
-          >
-            <RotateCw size={14} />
-          </button>
-        )}
-      </div>
-      {userRun && <p className={styles.cardHint}>{USER_RUN_HINT}</p>}
-      {updateVersion && <p className={styles.cardHint}>Update available: {updateVersion}</p>}
-      <dl className={styles.facts}>
-        <div>
-          <dt>Sessions</dt>
-          <dd>
-            {running} running{busy ? `, ${busy} busy` : ""}
-          </dd>
-        </div>
-        {state && (
-          <div>
-            <dt>Settings</dt>
-            <dd data-state={state.tone}>{state.text}</dd>
-          </div>
-        )}
-        {settings && (
-          <div>
-            <dt>File</dt>
-            <dd className={styles.mono}>{settings.path}</dd>
-          </div>
-        )}
-      </dl>
-      {daemon.kind === "failed" && daemon.daemonRestart && (
-        <p className={styles.cardError}>
-          Restart failed: {daemon.message}
-          {daemon.log && <> Log: {daemon.log}</>}
-        </p>
-      )}
-      {restartError && daemon.kind === "connected" && daemon.instance === restartError.instance && (
-        <p className={styles.cardError}>
-          Couldn't restart the session daemon: {restartError.message}
-          <button
-            type="button"
-            className={styles.cardIcon}
-            aria-label="Dismiss"
-            onClick={dismissRestartError}
-          >
-            <X size={13} />
-          </button>
-        </p>
-      )}
-    </section>
+    <Card
+      status={daemon.kind}
+      summary={summary}
+      update={updateVersion ?? undefined}
+      userRun={userRun ? USER_RUN_HINT : undefined}
+      restartAttention={pending}
+      restartDisabled={daemon.kind !== "connected"}
+      restartTitle={pending ? "Restart the daemon to apply saved settings" : "Restart the daemon"}
+      facts={[
+        { label: "Sessions", value: `${running} running${busy ? `, ${busy} busy` : ""}` },
+        ...(state ? [{ label: "Settings", value: state.text, tone: state.tone }] : []),
+        ...(settings ? [{ label: "File", value: settings.path, mono: true }] : []),
+      ]}
+      error={
+        daemon.kind === "failed" && daemon.daemonRestart
+          ? `Restart failed: ${daemon.message}${daemon.log ? ` Log: ${daemon.log}` : ""}`
+          : refused
+            ? `Couldn't restart the session daemon: ${refused.message}`
+            : undefined
+      }
+      onDismissError={refused ? dismissRestartError : undefined}
+      onInfo={() => void openDaemonInfo(id)}
+      onRestart={() => void requestDaemonRestart(id, updateVersion !== null)}
+    />
   );
 }
 
-function HostForm({ id, page, settings }: { id: string; page: Page; settings: Settings }) {
-  const doc = settings.file.document;
-  const { edits } = page;
-  const ops = toOps(edits);
-  const fileProblem = fileError(settings.file.status, settings.path, "daemon");
-  const locked = fileProblem !== null;
+function Notices({
+  page,
+  settings,
+  fileProblem,
+}: {
+  page: Page | undefined;
+  settings: Settings;
+  fileProblem: string | null;
+}) {
   const capture = captureFailure(settings.effective);
-  const update = (next: Edits) => setEdits(id, next);
-  const form: FormProps = { doc, edits, settings, locked, update };
-  const others = unknownKeys(doc);
   return (
     <>
       {fileProblem && (
-        <div className={styles.notice} data-tone="error" role="note">
+        <SettingsNotice tone="destructive">
           <b>{fileProblem}</b>.{" "}
           {loadsNothing(settings.file.status) &&
             settings.file.status.invalid &&
             "The daemon is running with no settings. Fix the file by hand."}{" "}
           Editing is locked.
-        </div>
+        </SettingsNotice>
       )}
       {capture && (
-        <div className={styles.notice} data-tone="warn" role="note">
-          Sessions are using the daemon's own environment: {capture}. See <code>[capture]</code>{" "}
+        <SettingsNotice tone="warning">
+          Sessions are using the daemon's own environment: {capture}. See <Code>[capture]</Code>{" "}
           below.
-        </div>
+        </SettingsNotice>
       )}
-      {page.conflict && (
-        <div className={styles.notice} data-tone="warn" role="note">
+      {page?.conflict && (
+        <SettingsNotice tone="warning">
           The file changed on disk since you opened it. Reloaded; your unsaved edits are kept where
           they don't clash — review and save again.
-        </div>
+        </SettingsNotice>
       )}
       {settings.pendingRestart && (
-        <div className={styles.notice} data-tone="pending" role="note">
+        <SettingsNotice tone="pending">
           Saved, not in effect yet — restart the daemon (↻ above) to apply.
-        </div>
+        </SettingsNotice>
       )}
-      <div className={locked ? styles.locked : undefined}>
-        <section className={styles.section} aria-label="Environment">
-          <h3 className={styles.sectionHead}>
-            Environment <code>[env]</code>
-          </h3>
-          <p className={styles.help}>
-            Added to every session's environment and to what the daemon runs itself (<code>bp</code>
-            , <code>git</code>), on top of the login-shell environment. <code>${"{VAR}"}</code>{" "}
-            reads the value from below, <code>VAR = false</code> removes the variable,{" "}
-            <code>$$</code> is a literal <code>$</code>. Regular terminals get it before your shell
-            profile runs.
-          </p>
-          <EnvTable
-            form={form}
-            table={ENV}
-            effective={settings.effective.env}
-            next={settings.next.env}
-          />
-        </section>
+    </>
+  );
+}
 
-        <section className={styles.section} aria-label="Terminal">
-          <h3 className={styles.sectionHead}>
-            Terminal <code>[terminal]</code>
-          </h3>
-          <p className={styles.help}>
-            Regular terminals start as login shells (<code>-l</code>); the login-shell capture uses
+function HostForm({
+  id,
+  page,
+  settings,
+  locked,
+}: {
+  id: string;
+  page: Page;
+  settings: Settings;
+  locked: boolean;
+}) {
+  const doc = settings.file.document;
+  const { edits } = page;
+  const update = (next: Edits) => setEdits(id, next);
+  const form: FormProps = { doc, edits, settings, locked, update };
+  const others = unknownKeys(doc);
+  return (
+    <>
+      <SettingsSection
+        title="Environment"
+        settingKey="env"
+        description={
+          <>
+            Added to every session's environment and to what the daemon runs itself (<Code>bp</Code>
+            , <Code>git</Code>), on top of the login-shell environment. <Code>{VAR_REF}</Code> reads
+            the value from below, <Code>VAR = false</Code> removes the variable, <Code>$$</Code> is
+            a literal <Code>$</Code>. Regular terminals get it before your shell profile runs.
+          </>
+        }
+      >
+        <Env form={form} table={ENV} effective={settings.effective.env} next={settings.next.env} />
+      </SettingsSection>
+      <SettingsSection
+        title="Terminal"
+        settingKey="terminal"
+        description={
+          <>
+            Regular terminals start as login shells (<Code>-l</Code>); the login-shell capture uses
             the same shell. Claude terminals don't use a shell.
-          </p>
-          <TextField
+          </>
+        }
+      >
+        <TextField
+          form={form}
+          path={SHELL}
+          title="Shell"
+          placeholder="Default: $SHELL, else your account's shell, else /bin/sh"
+          description="An absolute path; leave empty for the default."
+          describe={(r) =>
+            `${r.shell.path} (${r.shell.source === "setting" ? "set here" : "default"})`
+          }
+        />
+      </SettingsSection>
+      <SettingsSection
+        title="Login-shell environment"
+        settingKey="capture"
+        description={
+          <>
+            The daemon runs your shell once at startup and copies its environment (<Code>PATH</Code>{" "}
+            from your profile, nvm, …). Off, or when it fails or times out, sessions start from the
+            daemon's own environment. <Code>[env]</Code> applies on top either way.
+          </>
+        }
+      >
+        <CaptureField form={form} />
+      </SettingsSection>
+      <SettingsSection title="Claude terminals" settingKey="agent.claude">
+        <CommandField form={form} />
+        <SettingsSection
+          nested
+          title="Environment for Claude terminals, on top of [env]"
+          settingKey="env"
+        >
+          <Env
             form={form}
-            path={SHELL}
-            title="Shell"
-            placeholder="Default: $SHELL, else your account's shell, else /bin/sh"
-            describe={(r) =>
-              `${r.shell.path} (${r.shell.source === "setting" ? "set here" : "default"})`
-            }
-          >
-            <p className={styles.fieldHelp}>An absolute path; leave empty for the default.</p>
-          </TextField>
-        </section>
-
-        <section className={styles.section} aria-label="Login-shell environment">
-          <h3 className={styles.sectionHead}>
-            Login-shell environment <code>[capture]</code>
-          </h3>
-          <CaptureField form={form} />
-        </section>
-
-        <section className={styles.section} aria-label="Claude terminals">
-          <h3 className={styles.sectionHead}>
-            Claude terminals <code>[agent.claude]</code>
-          </h3>
-          <CommandField form={form} />
-          <section
-            className={styles.section}
-            data-sub="true"
-            aria-label="Claude terminal environment"
-          >
-            <h3 className={styles.sectionHead}>
-              Environment for Claude terminals, on top of [env] <code>[agent.claude.env]</code>
-            </h3>
-            <EnvTable
-              form={form}
-              table={AGENT_ENV}
-              effective={settings.effective.agentClaudeEnv}
-              next={settings.next.agentClaudeEnv}
-            />
-          </section>
-        </section>
-
-        {others.length > 0 && (
-          <section className={styles.section} aria-label="Other keys">
-            <h3 className={styles.sectionHead}>Other keys</h3>
-            <p className={styles.help}>
-              Set in the file, not editable here: this cc doesn't know them.
-            </p>
+            table={AGENT_ENV}
+            effective={settings.effective.agentClaudeEnv}
+            next={settings.next.agentClaudeEnv}
+          />
+        </SettingsSection>
+      </SettingsSection>
+      {others.length > 0 && (
+        <SettingsSection
+          title="Other keys"
+          description="Set in the file, not editable here: this cc doesn't know them."
+        >
+          <div className="flex flex-col font-mono text-sm text-muted-foreground">
             {others.map(({ key, value }) => (
-              <div key={key} className={styles.other}>
+              <div key={key}>
                 {key} = {value}
               </div>
             ))}
-          </section>
-        )}
-      </div>
-      <div className={styles.saveBar} data-dirty={ops.length > 0}>
-        {page.saveError && <span className={styles.errText}>{page.saveError}</span>}
-        <span className="muted">
-          {ops.length === 0
-            ? "No unsaved changes"
-            : `${ops.length} unsaved change${ops.length === 1 ? "" : "s"}`}
-        </span>
-        <button type="button" disabled={ops.length === 0} onClick={() => discardEdits(id)}>
-          Discard
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={ops.length === 0 || locked || page.saving}
-          onClick={() => void saveEdits(id)}
-        >
-          Save
-        </button>
-      </div>
+          </div>
+        </SettingsSection>
+      )}
     </>
   );
 }
@@ -346,7 +319,7 @@ interface FormProps {
   update: (edits: Edits) => void;
 }
 
-function EnvTable({
+function Env({
   form,
   table,
   effective,
@@ -358,107 +331,55 @@ function EnvTable({
   next: Record<string, string | null>;
 }) {
   const { doc, edits, settings, locked, update } = form;
-  const name = table.join(".");
   return (
-    <table className={styles.table} aria-label={`[${name}]`}>
-      <thead>
-        <tr>
-          <th style={{ width: "32%" }}>Variable</th>
-          <th>Value</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {envRows(doc, edits, table).map((row) => {
-          const path = [...table, row.name];
-          const warnings = row.edited ? [] : warningsAt(settings, path);
-          const now = effective[row.name];
-          const after = next[row.name];
-          const pending = !row.edited && JSON.stringify(now) !== JSON.stringify(after);
-          const tone: InfoTone | undefined = warnings.length
-            ? "warn"
-            : pending
-              ? "pending"
-              : undefined;
-          return (
-            <tr key={row.name} data-edited={row.edited}>
-              <td>
-                <InlineCell
-                  text={row.name}
-                  label={`${row.name} name`}
-                  disabled={locked}
-                  transform={(x) => x.trim()}
-                  onCommit={(to) =>
-                    to && to !== row.name && update(renameEnv(doc, edits, table, row.name, to))
-                  }
-                />
-              </td>
-              <td>
-                {row.value === false ? (
-                  <span className={styles.unsetText}>unset</span>
-                ) : (
-                  <InlineCell
-                    text={typeof row.value === "string" ? row.value : tomlText(row.value)}
-                    label={`${row.name} value`}
-                    disabled={locked}
-                    empty='""'
-                    onCommit={(value) => update(withEdit(doc, edits, path, value))}
-                  />
-                )}
-              </td>
-              <td className={styles.rowActions}>
-                <Info label={`${row.name}: what's in effect`} tone={tone}>
-                  <EffectLines
-                    now={show(now)}
-                    next={show(after)}
-                    unsaved={row.edited}
-                    warnings={warnings}
-                  />
-                </Info>
-                {!locked && (
-                  <>
-                    <button
-                      type="button"
-                      title={row.value === false ? "Set a value instead" : "Unset (VAR = false)"}
-                      onClick={() =>
-                        update(withEdit(doc, edits, path, row.value === false ? "" : false))
-                      }
-                    >
-                      {row.value === false ? "set" : "unset"}
-                    </button>
-                    <button
-                      type="button"
-                      title="Remove from the file"
-                      aria-label={`Remove ${row.name}`}
-                      onClick={() => update(withEdit(doc, edits, path, undefined))}
-                    >
-                      ✕
-                    </button>
-                  </>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-        {!locked && (
-          <tr>
-            <td colSpan={3}>
-              <InlineCell
-                text=""
-                label={`Add a variable to [${name}]`}
-                empty="+ Add variable"
-                transform={(x) => x.trim()}
-                onCommit={(added) =>
-                  added &&
-                  draftValue(doc, edits, [...table, added]) === undefined &&
-                  update(withEdit(doc, edits, [...table, added], ""))
-                }
+    <EnvTable
+      label={`[${table.join(".")}]`}
+      onAdd={
+        locked
+          ? undefined
+          : (added) =>
+              draftValue(doc, edits, [...table, added]) === undefined &&
+              update(withEdit(doc, edits, [...table, added], ""))
+      }
+    >
+      {envRows(doc, edits, table).map((row) => {
+        const path = [...table, row.name];
+        const warnings = row.edited ? [] : warningsAt(settings, path);
+        const now = effective[row.name];
+        const after = next[row.name];
+        const pending = !row.edited && JSON.stringify(now) !== JSON.stringify(after);
+        return (
+          <EnvTableRow
+            key={row.name}
+            name={row.name}
+            value={
+              row.value === false
+                ? null
+                : typeof row.value === "string"
+                  ? row.value
+                  : tomlText(row.value)
+            }
+            tone={warnings.length ? "warning" : pending ? "pending" : undefined}
+            effect={
+              <EffectLines
+                now={show(now)}
+                next={show(after)}
+                unsaved={row.edited}
+                warnings={warnings}
               />
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
+            }
+            edited={row.edited}
+            locked={locked}
+            onRename={(to) => update(renameEnv(doc, edits, table, row.name, to))}
+            onChange={(value) => update(withEdit(doc, edits, path, value))}
+            onToggleUnset={() =>
+              update(withEdit(doc, edits, path, row.value === false ? "" : false))
+            }
+            onRemove={() => update(withEdit(doc, edits, path, undefined))}
+          />
+        );
+      })}
+    </EnvTable>
   );
 }
 
@@ -467,49 +388,53 @@ function TextField({
   path,
   title,
   placeholder,
+  description,
   describe,
   warning,
-  children,
 }: {
   form: FormProps;
   path: Path;
   title: string;
   placeholder: string;
+  description: ReactNode;
   describe: (resolved: Resolved) => string;
   warning?: (value: string) => string | null;
-  children?: React.ReactNode;
 }) {
-  const { doc, edits, settings, locked, update } = form;
+  const { doc, edits, settings, update } = form;
   const value = draftValue(doc, edits, path);
   const text = typeof value === "string" ? value : "";
   const edited = isEdited(edits, path);
   const warnings = edited ? [] : warningsAt(settings, path);
   const now = describe(settings.effective);
   const after = describe(settings.next);
-  const tone = warnings.length ? "warn" : !edited && now !== after ? "pending" : undefined;
   const key = path[path.length - 1];
   const fieldWarning = text && warning ? warning(text) : null;
   return (
-    <div className={styles.field} data-edited={edited}>
-      <div className={styles.fieldHead}>
-        {title} <span className={styles.pathHint}>{key}</span>
-        <Info label={`${key}: what's in effect`} tone={tone}>
+    <SettingsField
+      label={title}
+      settingKey={key}
+      description={description}
+      edited={edited}
+      warnings={fieldWarning ? [fieldWarning] : []}
+      info={
+        <EffectInfo
+          label={`${key}: what's in effect`}
+          tone={warnings.length ? "warning" : !edited && now !== after ? "pending" : undefined}
+        >
           <EffectLines now={now} next={after} unsaved={edited} warnings={warnings} />
-        </Info>
-      </div>
-      <input
-        className={styles.mono}
-        aria-label={title}
-        disabled={locked}
+        </EffectInfo>
+      }
+    >
+      <Input
+        className="font-mono"
         placeholder={placeholder}
+        spellCheck={false}
         value={text}
         onChange={(e) =>
           update(withEdit(doc, edits, path, e.target.value === "" ? undefined : e.target.value))
         }
       />
-      {fieldWarning && <div className={styles.warnText}>{fieldWarning}</div>}
-      {children}
-    </div>
+    </SettingsField>
   );
 }
 
@@ -528,49 +453,46 @@ function CaptureField({ form }: { form: FormProps }) {
     !r.capture.enabled ? "off" : `on, giving up after ${r.capture.timeoutSecs}s`;
   const now = failed ? "failed — using the daemon's own environment" : describe(settings.effective);
   const after = describe(settings.next);
-  const tone =
-    warnings.length || failed ? "warn" : !edited && now !== after ? "pending" : undefined;
   return (
-    <div className={styles.field} data-edited={edited}>
-      <div className={styles.fieldHead}>
-        Capture <span className={styles.pathHint}>enabled · timeout_secs</span>
-        <Info label="capture: what's in effect" tone={tone}>
+    <SettingsCheckbox
+      label="Start sessions from my login shell's environment"
+      settingKey={["enabled", "timeout_secs"]}
+      edited={edited}
+      checked={on}
+      onCheckedChange={(checked) =>
+        update(
+          withEdit(
+            doc,
+            edits,
+            CAPTURE_ENABLED,
+            checked && valueAt(doc, CAPTURE_ENABLED) === undefined ? undefined : checked,
+          ),
+        )
+      }
+      info={
+        <EffectInfo
+          label="capture: what's in effect"
+          tone={
+            warnings.length || failed ? "warning" : !edited && now !== after ? "pending" : undefined
+          }
+        >
           <EffectLines
             now={now}
             next={after}
             unsaved={edited}
             warnings={failed ? [failed, ...warnings] : warnings}
           />
-        </Info>
-      </div>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          disabled={locked}
-          checked={on}
-          onChange={(e) =>
-            update(
-              withEdit(
-                doc,
-                edits,
-                CAPTURE_ENABLED,
-                e.target.checked && valueAt(doc, CAPTURE_ENABLED) === undefined
-                  ? undefined
-                  : e.target.checked,
-              ),
-            )
-          }
-        />
-        Start sessions from my login shell's environment
-      </label>
-      <label className={styles.check} style={{ paddingLeft: 22 }}>
+        </EffectInfo>
+      }
+    >
+      <div className="flex items-center gap-1.5">
         Give up after
-        <input
+        <Input
           type="number"
           aria-label="Capture timeout in seconds"
           min={1}
           max={120}
-          style={{ width: 64 }}
+          className="w-16"
           disabled={locked || !on}
           value={timeoutText}
           onChange={(e) => {
@@ -583,13 +505,8 @@ function CaptureField({ form }: { form: FormProps }) {
           onBlur={() => setTimeoutText(String(shownTimeout))}
         />
         seconds
-      </label>
-      <p className={styles.fieldHelp}>
-        The daemon runs your shell once at startup and copies its environment (<code>PATH</code>{" "}
-        from your profile, nvm, …). Off, or when it fails or times out, sessions start from the
-        daemon's own environment. <code>[env]</code> applies on top either way.
-      </p>
-    </div>
+      </div>
+    </SettingsCheckbox>
   );
 }
 
@@ -602,6 +519,13 @@ function CommandField({ form }: { form: FormProps }) {
       path={COMMAND}
       title="Claude binary"
       placeholder={onPath ?? "claude, found on the Claude-terminal PATH"}
+      description={
+        <>
+          Claude terminals run this binary directly, with no shell in between. Leave empty to find{" "}
+          <Code>claude</Code> on the <Code>PATH</Code> a Claude terminal gets, after{" "}
+          <Code>[env]</Code> and <Code>[agent.claude.env]</Code>.
+        </>
+      }
       describe={(r) =>
         `${r.claudeCommand.path ?? "not found"} (${r.claudeCommand.source === "setting" ? "set here" : "found on PATH"})`
       }
@@ -611,13 +535,7 @@ function CommandField({ form }: { form: FormProps }) {
           : // biome-ignore lint/suspicious/noTemplateCurlyInString: TOML's ${VAR}, not JS
             "Must be an absolute path, or claude is looked up on PATH instead. ${VAR} works, e.g. ${HOME}/.local/bin/claude."
       }
-    >
-      <p className={styles.fieldHelp}>
-        Claude terminals run this binary directly, with no shell in between. Leave empty to find{" "}
-        <code>claude</code> on the <code>PATH</code> a Claude terminal gets, after{" "}
-        <code>[env]</code> and <code>[agent.claude.env]</code>.
-      </p>
-    </TextField>
+    />
   );
 }
 
@@ -662,12 +580,12 @@ function useClaudeOnPath(doc: unknown, edits: Edits, settings: Settings): string
   return found;
 }
 
-function settingsState(settings: Settings): { text: string; tone?: string } {
+function settingsState(settings: Settings): { text: string; tone?: Tone } {
   if (loadsNothing(settings.loaded.status)) {
-    return { text: "file doesn't load — running with none", tone: "error" };
+    return { text: "file doesn't load — running with none", tone: "destructive" };
   }
   if (captureFailure(settings.effective))
-    return { text: "login-shell capture failed", tone: "warn" };
+    return { text: "login-shell capture failed", tone: "warning" };
   if (settings.pendingRestart) return { text: "saved changes not in effect", tone: "pending" };
   return { text: "in effect" };
 }
@@ -692,4 +610,11 @@ function show(value: unknown): string {
   if (value === null) return "unset";
   if (value === "") return '""';
   return typeof value === "string" ? value : tomlText(value);
+}
+
+// biome-ignore lint/suspicious/noTemplateCurlyInString: TOML's ${VAR}, not JS
+const VAR_REF = "${VAR}";
+
+function Code({ children }: { children: ReactNode }) {
+  return <code className="font-mono">{children}</code>;
 }

@@ -365,7 +365,7 @@ describe("Settings dialog", () => {
         agent: { codex: { command: "x" } },
       }),
     );
-    const other = screen.getByRole("region", { name: "Other keys" });
+    const other = screen.getByRole("group", { name: "Other keys" });
     expect(other).toHaveTextContent("scrollback.max_bytes = 10");
     expect(other).toHaveTextContent('agent.codex.command = "x"');
     expect(within(other).queryByRole("textbox")).toBeNull();

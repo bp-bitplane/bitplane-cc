@@ -15,6 +15,7 @@ export function SettingsCheckbox({
   label,
   settingKey,
   description,
+  info,
   warnings = [],
   edited = false,
   locked,
@@ -26,6 +27,8 @@ export function SettingsCheckbox({
   label: string;
   settingKey?: SettingKeys;
   description?: ReactNode;
+  /** An EffectInfo after the key: what's in effect now and after a restart. */
+  info?: ReactNode;
   warnings?: string[];
   edited?: boolean;
   locked?: boolean;
@@ -50,6 +53,7 @@ export function SettingsCheckbox({
             {label}
           </Field.Label>
           {path && <SettingKey>{path}</SettingKey>}
+          {info}
         </div>
         {description && (
           <Field.Description className="m-0 pl-5.5 text-sm text-faint-foreground">
