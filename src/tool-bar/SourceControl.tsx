@@ -1,3 +1,4 @@
+import { EmptyState } from "@bitplane/ui/patterns";
 import {
   ArrowDown,
   ArrowUp,
@@ -20,7 +21,6 @@ import {
   watchSourceControl,
 } from "../store/store";
 import type { FileTabMode } from "../tabs/fileTabs";
-import { Centered } from "../ui/Centered";
 import { headLabel, repoPrefix } from "./files/filesTree";
 import { PanelActions, PanelButton } from "./PanelButton";
 import styles from "./SourceControl.module.css";
@@ -34,17 +34,17 @@ export function SourceControl({ planeId }: { planeId: string }) {
   const current = sourceControl?.planeId === planeId ? sourceControl : null;
   if (current?.error) {
     return (
-      <Centered title="Couldn't read git status">
-        <p>{current.error}</p>
-      </Centered>
+      <EmptyState tone="error" title="Couldn't read git status">
+        {current.error}
+      </EmptyState>
     );
   }
-  if (!current?.repos) return <Centered title="Reading git status…" />;
+  if (!current?.repos) return <EmptyState tone="loading" title="Reading git status…" />;
   if (current.repos.length === 0) {
     return (
-      <Centered title="No repositories">
-        <p>This plane has no Members and no git repos at its root or in projects/.</p>
-      </Centered>
+      <EmptyState title="No repositories">
+        This plane has no Members and no git repos at its root or in projects/.
+      </EmptyState>
     );
   }
   return (

@@ -1,3 +1,4 @@
+import { BehindMark } from "@bitplane/ui/patterns";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -13,7 +14,6 @@ import {
   updateAvailable,
 } from "../store/hosts";
 import { retryDaemon, retryGateway, type State, setHostFilter, useStore } from "../store/store";
-import { BehindMark } from "../ui/Badges";
 import styles from "./HostFilter.module.css";
 
 /** One failing host or unreachable gateway, as an error box shows it. */

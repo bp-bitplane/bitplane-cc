@@ -1,3 +1,4 @@
+import { EmptyState } from "@bitplane/ui/patterns";
 import { ExternalLink } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { commands, type FileContents, type FileDiff, type FileText } from "../ipc";
@@ -12,7 +13,6 @@ import {
   useStore,
 } from "../store/store";
 import { type FileTab, fileTabKey, fileTabTitle } from "../tabs/fileTabs";
-import { Centered } from "../ui/Centered";
 import styles from "./FileTabView.module.css";
 import { changedLines, firstChangedLine, MAX_CHANGED_LINES, renameOf } from "./patch";
 
@@ -181,9 +181,9 @@ function PreviewSides({ tab, sides }: { tab: FileTab; sides: Sides }) {
       return null;
     case "error":
       return (
-        <Centered title={`Couldn't open ${fileTabTitle(tab)}`}>
-          <p>{sides.message}</p>
-        </Centered>
+        <EmptyState tone="error" title={`Couldn't open ${fileTabTitle(tab)}`}>
+          {sides.message}
+        </EmptyState>
       );
     case "ready":
       return (
@@ -232,9 +232,9 @@ function Body({
       return null;
     case "error":
       return (
-        <Centered title={`Couldn't open ${title}`}>
-          <p>{content.message}</p>
-        </Centered>
+        <EmptyState tone="error" title={`Couldn't open ${title}`}>
+          {content.message}
+        </EmptyState>
       );
     case "plain":
       switch (content.text.kind) {
@@ -246,15 +246,15 @@ function Body({
           );
         case "binary":
           return (
-            <Centered title="Binary file" actions={openButton}>
-              <p>{formatSize(content.text.size)}</p>
-            </Centered>
+            <EmptyState title="Binary file" actions={openButton}>
+              {formatSize(content.text.size)}
+            </EmptyState>
           );
         case "tooLarge":
           return (
-            <Centered title="Too large to show" actions={openButton}>
-              <p>{formatSize(content.text.size)}</p>
-            </Centered>
+            <EmptyState title="Too large to show" actions={openButton}>
+              {formatSize(content.text.size)}
+            </EmptyState>
           );
       }
       return null;
@@ -263,19 +263,15 @@ function Body({
       switch (diff.kind) {
         case "none":
           return (
-            <Centered title="No changes">
-              <p>
-                {tab.path} has no {tab.mode === "index" ? "staged" : "unstaged"} changes anymore.
-              </p>
-            </Centered>
+            <EmptyState title="No changes">
+              {tab.path} has no {tab.mode === "index" ? "staged" : "unstaged"} changes anymore.
+            </EmptyState>
           );
         case "binary":
           return (
-            <Centered title="Binary file" actions={openButton}>
-              <p>
-                {formatSize(diff.oldSize)} → {formatSize(diff.newSize)}
-              </p>
-            </Centered>
+            <EmptyState title="Binary file" actions={openButton}>
+              {formatSize(diff.oldSize)} → {formatSize(diff.newSize)}
+            </EmptyState>
           );
         case "tooLarge":
           return (
@@ -318,7 +314,7 @@ function TooLarge({
   onShowAnyway: () => void;
 }) {
   return (
-    <Centered
+    <EmptyState
       title="Too large to show"
       actions={
         <>
@@ -330,20 +326,20 @@ function TooLarge({
       }
     >
       <p>{children}</p>
-    </Centered>
+    </EmptyState>
   );
 }
 
 /** The Tool panel's notices, for a plane the File tab can't read. */
 function PlaneNotice({ planeId, creating }: { planeId: string; creating: boolean }) {
   return creating ? (
-    <Centered title={`${planeName(planeId)} is being created`}>
-      <p>Files are available once it's ready.</p>
-    </Centered>
+    <EmptyState title={`${planeName(planeId)} is being created`}>
+      Files are available once it's ready.
+    </EmptyState>
   ) : (
-    <Centered title={`${planeName(planeId)} is gone`}>
-      <p>Its plane root no longer exists.</p>
-    </Centered>
+    <EmptyState title={`${planeName(planeId)} is gone`}>
+      Its plane root no longer exists.
+    </EmptyState>
   );
 }
 

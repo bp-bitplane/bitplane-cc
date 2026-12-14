@@ -1,3 +1,4 @@
+import { EmptyState } from "@bitplane/ui/patterns";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -29,7 +30,6 @@ import {
 import { fileTabKey } from "../tabs/fileTabs";
 import { TabBar } from "../tabs/TabBar";
 import { TerminalStack } from "../terminal/TerminalStack";
-import { Centered } from "../ui/Centered";
 import styles from "./MainArea.module.css";
 
 /**
@@ -119,39 +119,33 @@ function Screen({ view }: { view: MainView }) {
       return <StatusScreen status={view.status} />;
     case "noPlanes":
       return view.dirExists ? (
-        <Centered title="No planes yet" actions={createButton}>
-          <p>
-            Nothing in {view.planesDir}. Create your first plane, or create one with bp in a
-            terminal; it appears here automatically.
-          </p>
-        </Centered>
+        <EmptyState title="No planes yet" actions={createButton}>
+          Nothing in {view.planesDir}. Create your first plane, or create one with bp in a terminal;
+          it appears here automatically.
+        </EmptyState>
       ) : (
-        <Centered title="Planes directory not found" actions={createButton}>
-          <p>
-            {view.planesDir} doesn't exist. Create a plane to create it, or set planes_dir in
-            bitplane config.
-          </p>
-        </Centered>
+        <EmptyState title="Planes directory not found" actions={createButton}>
+          {view.planesDir} doesn't exist. Create a plane to create it, or set planes_dir in bitplane
+          config.
+        </EmptyState>
       );
     case "hint":
       return (
-        <Centered title="Select a plane">
-          <p>
-            Pick a plane in the sidebar, or press {labelFor(platform, "palette")} to switch to one.
-          </p>
-        </Centered>
+        <EmptyState title="Select a plane">
+          Pick a plane in the sidebar, or press {labelFor(platform, "palette")} to switch to one.
+        </EmptyState>
       );
     case "gone":
       return (
-        <Centered title={`${planeName(planeId)} is gone`}>
-          <p>Its plane root no longer exists and it has no running sessions.</p>
-        </Centered>
+        <EmptyState title={`${planeName(planeId)} is gone`}>
+          Its plane root no longer exists and it has no running sessions.
+        </EmptyState>
       );
     case "creating":
       return <CreateProgress planeId={planeId} />;
     case "noSessions":
       return (
-        <Centered
+        <EmptyState
           title={`No sessions in ${planeName(planeId)}`}
           actions={
             <button type="button" className="primary" onClick={() => openLauncher(planeId)}>
@@ -159,8 +153,8 @@ function Screen({ view }: { view: MainView }) {
             </button>
           }
         >
-          <p>Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.</p>
-        </Centered>
+          Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.
+        </EmptyState>
       );
     default:
       return null;
@@ -175,23 +169,19 @@ function StatusScreen({ status }: { status: AppStatus }) {
   );
   switch (status.kind) {
     case "unavailable":
-      return (
-        <Centered title="bp isn't available">
-          <p>{status.reason}</p>
-        </Centered>
-      );
+      return <EmptyState title="bp isn't available">{status.reason}</EmptyState>;
     case "gitMissing":
       return (
-        <Centered title="git is missing or too old" actions={retry}>
-          <p>{status.message}</p>
-          <p>bp needs git 2.36 or newer.</p>
-        </Centered>
+        <EmptyState title="git is missing or too old" actions={retry}>
+          <p className="m-0">{status.message}</p>
+          <p className="m-0">bp needs git 2.36 or newer.</p>
+        </EmptyState>
       );
     case "listFailed":
       return (
-        <Centered title="Couldn't list planes" actions={retry}>
-          <p>{status.message}</p>
-        </Centered>
+        <EmptyState tone="error" title="Couldn't list planes" actions={retry}>
+          {status.message}
+        </EmptyState>
       );
     default:
       return null;

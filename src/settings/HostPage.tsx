@@ -1,3 +1,4 @@
+import { BehindMark } from "@bitplane/ui/patterns";
 import { Bug, RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { commands, type DaemonStatus, type Resolved, type Settings } from "../ipc";
@@ -12,7 +13,6 @@ import {
   setEdits,
 } from "../store/settings";
 import { openDaemonInfo, type HostPage as Page, useStore } from "../store/store";
-import { BehindMark } from "../ui/Badges";
 import { EffectLines, Info, type InfoTone, InlineCell } from "./controls";
 import {
   AGENT_ENV,

@@ -1,8 +1,8 @@
+import { EmptyState } from "@bitplane/ui/patterns";
 import { useEffect, useRef } from "react";
 import type { ErrorEnvelope, Phase } from "../ipc";
 import { planeName } from "../store/hosts";
 import { cancelCreate, dismissCreate, useStore } from "../store/store";
-import { Centered } from "../ui/Centered";
 import styles from "./CreateProgress.module.css";
 
 const PHASES: { phase: Phase; label: string }[] = [
@@ -17,7 +17,7 @@ const PHASES: { phase: Phase; label: string }[] = [
  */
 export function CreateProgress({ planeId }: { planeId: string }) {
   const create = useStore((s) => s.creates[planeId]);
-  if (!create) return <Centered title={`Creating ${planeName(planeId)}…`} />;
+  if (!create) return <EmptyState tone="loading" title={`Creating ${planeName(planeId)}…`} />;
   const startedBy = <p className={styles.startedBy}>Started by {create.startedBy}</p>;
   const dismiss = (
     <div className={styles.actions}>

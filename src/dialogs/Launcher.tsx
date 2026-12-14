@@ -1,9 +1,9 @@
+import { agentKindName, KindIcon } from "@bitplane/ui/patterns";
 import { useShallow } from "zustand/react/shallow";
 import type { AgentInfo } from "../ipc";
 import { planeName } from "../store/hosts";
 import { agentKindsOf, resumableAgents } from "../store/selectors";
 import { closeDialog, resumeAgent, type State, startNewSession, useStore } from "../store/store";
-import { agentKindName, KindIcon } from "../tabs/KindIcon";
 import { ListboxOption, useListbox } from "./Listbox";
 import { Modal } from "./Modal";
 import styles from "./Palette.module.css";

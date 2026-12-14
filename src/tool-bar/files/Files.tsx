@@ -1,3 +1,4 @@
+import { EmptyState } from "@bitplane/ui/patterns";
 import { ChevronsDownUp, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { labelFor } from "../../keymap";
@@ -12,7 +13,6 @@ import {
   watchFiles,
   watchSourceControl,
 } from "../../store/store";
-import { Centered } from "../../ui/Centered";
 import { PanelActions, PanelButton } from "../PanelButton";
 import { FileTree, type MenuAction, type MenuEntry } from "./FileTree";
 import { fileStatuses, initialExpanded, listingKey, repoBranches, treeData } from "./filesTree";
@@ -83,12 +83,12 @@ function PlaneFiles({ planeId }: { planeId: string }) {
 
   if (error && !listings.has("")) {
     return (
-      <Centered title="Couldn't list files">
-        <p>{error}</p>
-      </Centered>
+      <EmptyState tone="error" title="Couldn't list files">
+        {error}
+      </EmptyState>
     );
   }
-  if (!listings.has("")) return <Centered title="Listing files…" />;
+  if (!listings.has("")) return <EmptyState tone="loading" title="Listing files…" />;
   return (
     <FileTree
       paths={tree.paths}

@@ -1,9 +1,7 @@
-import { useEffect, useRef } from "react";
+import { agentKindName, AgentOverlay as Overlay } from "@bitplane/ui/patterns";
 import type { SessionInfo } from "../ipc";
 import { findPlane, hasAgentLink } from "../store/selectors";
 import { closeSession, restartSession, useStore } from "../store/store";
-import { agentKindName } from "../tabs/KindIcon";
-import styles from "./AgentOverlay.module.css";
 
 /**
  * Over an agent terminal's frozen screen once its agent exited or couldn't
@@ -13,52 +11,21 @@ import styles from "./AgentOverlay.module.css";
 export function AgentOverlay({ session, visible }: { session: SessionInfo; visible: boolean }) {
   const linked = useStore((s) => hasAgentLink(s, session));
   const planeGone = useStore((s) => findPlane(s, session.planeId)?.kind === "gone");
-  const ok = useRef<HTMLButtonElement>(null);
   const { status } = session;
-  useEffect(() => {
-    if (visible && status.kind !== "running") ok.current?.focus();
-  }, [visible, status.kind]);
-
   if (status.kind === "running") return null;
   const name = agentKindName(session.agent ?? "");
   const failed = status.kind === "spawnFailed";
-  const title = failed ? `${name} couldn't start` : `${name} exited`;
-  const code = status.kind === "exited" && status.code !== 0 ? ` (code ${status.code})` : "";
-  const gone = planeGone || session.rootGone;
-  const close = () => void closeSession(session.id);
   return (
-    <div
-      className={styles.overlay}
-      role="alertdialog"
-      aria-label={title}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          close();
-        }
-      }}
-    >
-      <div className={styles.card}>
-        <p className={styles.title}>
-          {title}
-          {code}
-        </p>
-        {failed && <p className={styles.error}>{status.error}</p>}
-        <div className={styles.actions}>
-          <button
-            type="button"
-            disabled={gone}
-            title={gone ? "The plane is gone" : undefined}
-            onClick={() => void restartSession(session.id)}
-          >
-            {failed ? "Retry" : linked ? "Resume" : "Start again"}
-          </button>
-          <button ref={ok} type="button" className="primary" onClick={close}>
-            OK
-          </button>
-        </div>
-      </div>
-    </div>
+    <Overlay
+      title={failed ? `${name} couldn't start` : `${name} exited`}
+      detail={status.kind === "exited" && status.code !== 0 ? ` (code ${status.code})` : undefined}
+      error={failed ? status.error : undefined}
+      actionLabel={failed ? "Retry" : linked ? "Resume" : "Start again"}
+      gone={planeGone || session.rootGone}
+      autoFocus={visible}
+      onAction={() => void restartSession(session.id)}
+      onOk={() => void closeSession(session.id)}
+    />
   );
 }
 
