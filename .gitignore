@@ -30,3 +30,7 @@ dist-ssr
 
 # Storybook build output
 storybook-static
+
+# Playwright output
+/test-results
+/playwright-report

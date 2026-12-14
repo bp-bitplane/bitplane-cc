@@ -17,8 +17,9 @@
     "lint": "pnpm sidecar && biome check . && scripts/build-env.sh cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "format": "biome format --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "format:check": "biome format . && cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "e2e": "playwright test",
     "test": "pnpm sidecar && vitest run && scripts/build-env.sh cargo test --manifest-path src-tauri/Cargo.toml",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm e2e",
     "tauri": "tauri",
     "bp-contract": "scripts/bp-contract.sh",
     "dmg": "pnpm sidecar && scripts/build-env.sh pnpm tauri build --bundles dmg"
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "2.12.1",
     "@testing-library/jest-dom": "7.0.1",
