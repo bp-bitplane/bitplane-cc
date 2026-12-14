@@ -1,5 +1,14 @@
-import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "#components/select";
 import { cn } from "#lib/cn";
 
 /** A host's state as its dot shows it: what its gateway reports, or `unreachable` with the gateway. */
@@ -70,7 +79,7 @@ export interface FilterGateway {
 export function HostFilter({
   gateways,
   selected = null,
-  open = false,
+  open,
   errors,
   onOpenChange,
   onSelect,
@@ -95,80 +104,73 @@ export function HostFilter({
         : "ready";
 
   return (
-    <div className="relative border-b px-2.5 py-2">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="Host filter"
-        onClick={() => onOpenChange?.(!open)}
-        className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2 text-left hover:bg-accent"
+    <div className="border-b px-2.5 py-2">
+      <Select<string | null>
+        value={selected}
+        open={open}
+        onOpenChange={(next) => onOpenChange?.(next)}
+        onValueChange={(id) => onSelect?.(id)}
       >
-        {chosen ? (
-          <>
-            <Swatch colour={chosen.colour} />
-            <StatusDot state={chosen.state} />
-            <span className="min-w-0 flex-1 truncate" title={chosen.title}>
-              {chosen.label}
-            </span>
-          </>
-        ) : (
-          <>
+        <SelectTrigger aria-label="Host filter" className="bg-card">
+          <SelectValue>
+            {() =>
+              chosen ? (
+                <>
+                  <Swatch colour={chosen.colour} />
+                  <StatusDot state={chosen.state} />
+                  <span className="min-w-0 flex-1 truncate" title={chosen.title}>
+                    {chosen.label}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <StatusDot state={overall} />
+                  <span className="min-w-0 flex-1 truncate">All hosts</span>
+                  {unreachable > 0 && (
+                    <span className="text-xs text-faint-foreground">{unreachable} unreachable</span>
+                  )}
+                </>
+              )
+            }
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent aria-label="Hosts">
+          <SelectItem value={null}>
             <StatusDot state={overall} />
-            <span className="min-w-0 flex-1 truncate">All hosts</span>
-            {unreachable > 0 && (
-              <span className="text-xs text-faint-foreground">{unreachable} unreachable</span>
-            )}
-          </>
-        )}
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-      </button>
-      {open && (
-        <div
-          role="listbox"
-          aria-label="Hosts"
-          className="absolute inset-x-2.5 top-10 z-10 max-h-[60vh] overflow-auto rounded-md border border-input bg-popover p-1 shadow-md"
-        >
-          <Option selected={selected === null} onClick={() => onSelect?.(null)}>
-            <StatusDot state={overall} />
-            <span className="min-w-0 flex-1 truncate">All hosts</span>
-          </Option>
+            <SelectItemText>All hosts</SelectItemText>
+          </SelectItem>
           {gateways.map((gateway) => (
-            // biome-ignore lint/a11y/useSemanticElements: a listbox groups its options with role="group", not a fieldset
-            <div key={gateway.url} role="group" aria-label={gateway.name}>
-              <div className="truncate px-2 pt-1.5 pb-0.5 text-xs font-bold tracking-wider text-faint-foreground uppercase">
+            <SelectGroup key={gateway.url}>
+              <SelectGroupLabel>
                 {gateway.name}{" "}
                 <span className="font-mono font-normal tracking-normal normal-case">
                   {gateway.url}
                 </span>
-              </div>
+              </SelectGroupLabel>
               {gateway.status !== "connected" ? (
-                <Option selected={false} disabled>
+                <SelectItem value={`gateway:${gateway.url}`} disabled>
                   <StatusDot state={gateway.status === "failed" ? "unreachable" : "connecting"} />
-                  {gateway.status === "failed" ? "gateway unreachable" : "connecting…"}
-                </Option>
+                  <SelectItemText>
+                    {gateway.status === "failed" ? "gateway unreachable" : "connecting…"}
+                  </SelectItemText>
+                </SelectItem>
               ) : (
                 gateway.hosts.map((host) => (
-                  <Option
-                    key={host.id}
-                    selected={selected === host.id}
-                    title={host.title}
-                    onClick={() => onSelect?.(host.id)}
-                  >
+                  <SelectItem key={host.id} value={host.id} title={host.title}>
                     <Swatch colour={host.colour} />
                     <StatusDot state={host.state} />
-                    <span className="min-w-0 flex-1 truncate">{host.label}</span>
+                    <SelectItemText>{host.label}</SelectItemText>
                     {host.behind && <BehindMark version={host.behind} />}
                     <span className="text-xs text-faint-foreground">
                       {host.state === "ready" ? (host.planes ?? 0) : host.state}
                     </span>
-                  </Option>
+                  </SelectItem>
                 ))
               )}
-            </div>
+            </SelectGroup>
           ))}
-        </div>
-      )}
+        </SelectContent>
+      </Select>
       {errors && <div className="flex flex-col gap-1.5 pt-2">{errors}</div>}
     </div>
   );
@@ -244,34 +246,6 @@ export function ReconnectingOverlay({ children }: { children: ReactNode }) {
 
 function Swatch({ colour }: { colour: string }) {
   return <span className="h-3.5 w-1 shrink-0 rounded-sm" style={{ background: colour }} />;
-}
-
-function Option({
-  selected,
-  disabled,
-  title,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  disabled?: boolean;
-  title?: string;
-  onClick?: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-      className="flex h-6.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left hover:not-disabled:bg-accent disabled:cursor-default disabled:text-faint-foreground aria-selected:bg-primary-soft aria-selected:text-primary-text"
-    >
-      {children}
-    </button>
-  );
 }
 
 const DOT: Record<HostState, string> = {

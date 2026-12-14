@@ -34,7 +34,7 @@ export function AppShell({
   planes = PLANES,
   gateways = GATEWAYS,
   hostFilter = null,
-  hostFilterOpen = false,
+  hostFilterOpen,
   hostErrors,
   plane = planes[0]?.id ?? null,
   activeTab,
@@ -224,14 +224,14 @@ const TOOL_TITLES: Record<ToolId, string> = {
 
 function noop() {}
 
-/** The cc window: 1280×800, resizable from its corner, macOS traffic lights inside the 80px inset. */
+/** The cc window, filling the Storybook viewport, with macOS traffic lights inside the 80px inset. */
 export function WindowFrame({ children }: { children: ReactNode }) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   return (
     // The transform makes the frame the containing block for fixed-position dialogs.
     <div
       ref={setFrame}
-      className="relative h-200 w-320 transform-gpu resize overflow-hidden rounded-lg border border-input bg-background shadow-lg"
+      className="relative h-screen w-screen transform-gpu overflow-hidden bg-background"
     >
       <div className="pointer-events-none absolute top-3.5 left-3.5 z-40 flex gap-2" aria-hidden>
         <span className="size-3 rounded-full bg-[#ff5f57]" />

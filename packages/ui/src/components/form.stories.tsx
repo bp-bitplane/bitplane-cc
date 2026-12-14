@@ -1,8 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Checkbox } from "./checkbox";
 import { Input } from "./input";
-import { NativeSelect } from "./native-select";
 import { RadioGroup, RadioGroupItem } from "./radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "./select";
 
 const meta: Meta = { title: "Primitives/Form controls" };
 export default meta;
@@ -52,19 +59,58 @@ export const Radios: StoryObj = {
   ),
 };
 
-export const NativeSelects: StoryObj = {
+export const Selects: StoryObj = {
   render: () => (
     <div className="flex w-72 flex-col gap-2">
-      <NativeSelect aria-label="Host" defaultValue="mac">
-        <option value="mac">This Mac · via This Mac</option>
-        <option value="build">build · via build</option>
-        <option value="gpu-1" disabled>
-          gpu-1 · via build (error)
-        </option>
-      </NativeSelect>
-      <NativeSelect aria-label="Unpicked host" defaultValue="" aria-invalid>
-        <option value="">Pick a host…</option>
-      </NativeSelect>
+      <Select<string> defaultValue="mac" items={HOST_ITEMS}>
+        <SelectTrigger aria-label="Host">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {HOST_ITEMS.map((h) => (
+            <SelectItem key={h.value} value={h.value} disabled={h.value === "gpu-1"}>
+              <SelectItemText>{h.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select<string> items={HOST_ITEMS}>
+        <SelectTrigger aria-label="Unpicked host" aria-invalid>
+          <SelectValue placeholder="Pick a host…" />
+        </SelectTrigger>
+        <SelectContent>
+          {HOST_ITEMS.map((h) => (
+            <SelectItem key={h.value} value={h.value}>
+              <SelectItemText>{h.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   ),
 };
+
+export const SelectOpen: StoryObj = {
+  render: () => (
+    <div className="h-40 w-72">
+      <Select<string> defaultValue="build" items={HOST_ITEMS} defaultOpen>
+        <SelectTrigger aria-label="Host">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {HOST_ITEMS.map((h) => (
+            <SelectItem key={h.value} value={h.value} disabled={h.value === "gpu-1"}>
+              <SelectItemText>{h.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  ),
+};
+
+const HOST_ITEMS = [
+  { value: "mac", label: "This Mac · via This Mac" },
+  { value: "build", label: "build · via build" },
+  { value: "gpu-1", label: "gpu-1 · via build (error)" },
+];

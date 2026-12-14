@@ -35,7 +35,7 @@ New shadcn components are added with `pnpm dlx shadcn add <name>` from this dire
 
 ## Screens
 
-The Screens stories show how the patterns compose into the cc window: a session, a file tab, hosts, the palette and Settings, in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. Each pattern's states live in its own stories. The terminal, diff and file tree views are static stand-ins in `src/screens/stand-ins/`.
+The Screens stories draw every cc screen and state (main area, hosts, sessions, file tabs, banners, tool panel and context menus, dialogs, Settings) in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. The terminal, diff, file tree and Markdown views are static stand-ins in `src/screens/stand-ins/`.
 
 ## Token rules
 
@@ -48,7 +48,7 @@ The Screens stories show how the patterns compose into the cc window: a session,
   - `host-1` to `host-6`, the colours that tie a plane to its host;
   - `terminal-*`.
 - Type is `text-xs` 11px, `text-sm` 12px, `text-base` 13px and `text-lg` 15px; Tailwind's other sizes are removed.
-- Radius is `rounded-sm` 4px, `rounded-md` 6px (the default), `rounded-lg` 10px and `rounded-full`.
+- Radius is `rounded-sm` 2px (inputs, selects and other text fields), `rounded-md` 4px (the default), `rounded-lg` 8px and `rounded-full`.
 - Padding, margin and gaps use Tailwind's 2px and 4px steps: 0.5, 1, 1.5, 2, 3 and 4, plus 6, 8 and 10 for layout. Controls are `h-6` or `h-7`, and list rows may be `h-8`.
 - Shadows are `shadow-sm`, `shadow-md` (popovers and menus) and `shadow-lg` (dialogs). The busy agent badge uses `animate-agent-pulse`.
 - `src/theme.test.ts` checks the text/background pairs components use for WCAG AA in both themes; `faint-foreground` (hints, disabled) is held to the dark theme's existing 2.8:1.

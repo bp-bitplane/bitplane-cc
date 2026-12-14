@@ -204,7 +204,7 @@ export function AccentPicker({
         defaultValue={value}
         key={value}
         onBlur={(e) => onChange?.(e.target.value.trim())}
-        className="h-7 w-22.5 rounded-md border border-input bg-background px-2 font-mono text-sm outline-none select-text focus:border-primary disabled:opacity-30"
+        className="h-7 w-22.5 rounded-sm border border-input bg-background px-2 font-mono text-sm outline-none select-text focus:border-primary disabled:opacity-30"
       />
     </div>
   );
