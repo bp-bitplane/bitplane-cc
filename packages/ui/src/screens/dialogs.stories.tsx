@@ -25,12 +25,10 @@ import {
   type CommandGroup,
   CommandPalette,
   FailureEnvelope,
-  type FilterGateway,
   KindIcon,
   LogView,
   PlaneBadges,
   ProjectPicker,
-  StatusDot,
   splitSpec,
 } from "../patterns";
 import {
@@ -41,7 +39,6 @@ import {
   PLANES,
   POST_CREATE_LOG,
   PROJECTS,
-  UNREACHABLE_GATEWAY,
 } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
 import { CLAUDE, FakeTerminal } from "./stand-ins/FakeTerminal";
@@ -231,28 +228,6 @@ export const ConfirmRestart: StoryObj = {
   render: () => (
     <WithDialog>
       <RestartDialog />
-    </WithDialog>
-  ),
-};
-
-export const Gateways: StoryObj = {
-  name: "Gateways",
-  render: () => (
-    <WithDialog>
-      <GatewaysDialog gateways={GATEWAYS} />
-    </WithDialog>
-  ),
-};
-
-export const GatewaysFailed: StoryObj = {
-  name: "Gateways: unreachable, add failed",
-  render: () => (
-    <WithDialog>
-      <GatewaysDialog
-        gateways={[...GATEWAYS, UNREACHABLE_GATEWAY]}
-        url="build.lan"
-        addError="relative URL without a base"
-      />
     </WithDialog>
   ),
 };
@@ -492,92 +467,6 @@ function RestartDialog({ update = false }: { update?: boolean }) {
       <DialogFooter>
         <Button>Cancel</Button>
         <Button variant="primary">{update ? "Update" : `Restart ${count}`}</Button>
-      </DialogFooter>
-    </Modal>
-  );
-}
-
-/** The gateways cc connects to: its own, always listed, and the ones the user added. */
-function GatewaysDialog({
-  gateways,
-  url = "",
-  addError,
-}: {
-  gateways: FilterGateway[];
-  url?: string;
-  addError?: string;
-}) {
-  return (
-    <Modal title="Gateways" wide>
-      <ul aria-label="Gateways" className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {gateways.map((gateway, i) => (
-          <li key={gateway.url} aria-label={gateway.name} className="rounded-lg border px-2.5 py-2">
-            <div className="flex items-center gap-2">
-              <StatusDot
-                state={
-                  gateway.status === "connected"
-                    ? "ready"
-                    : gateway.status === "failed"
-                      ? "unreachable"
-                      : "connecting"
-                }
-              />
-              <Input
-                aria-label={`Name of ${gateway.url}`}
-                defaultValue={gateway.name}
-                className="w-35 font-semibold"
-              />
-              <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">
-                {gateway.url}
-              </span>
-              {i === 0 ? (
-                <span
-                  className="text-sm text-faint-foreground"
-                  title="cc starts this gateway itself"
-                >
-                  this computer
-                </span>
-              ) : (
-                <Button size="sm">Remove</Button>
-              )}
-            </div>
-            <div className="mt-1 ml-4 text-sm text-muted-foreground">
-              {gateway.status === "connected" &&
-                `bpg-server 0.10.0 · ${gateway.hosts.length} ${gateway.hosts.length === 1 ? "host" : "hosts"}`}
-              {gateway.status === "connecting" && "Connecting…"}
-              {gateway.status === "failed" && (
-                <span className="text-destructive">
-                  error sending request for url ({gateway.url}/hello){" "}
-                  <Button variant="link" className="text-current underline">
-                    Retry
-                  </Button>
-                </span>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <form aria-label="Add a gateway" className="flex gap-1.5">
-        <Input
-          aria-label="Gateway URL"
-          placeholder="http://server:7420"
-          defaultValue={url}
-          className="flex-1 font-mono"
-        />
-        <Input aria-label="Gateway name" placeholder="Name" className="w-35" />
-        <Button disabled={url === ""}>Add</Button>
-      </form>
-      {addError && <p className="m-0 text-sm text-destructive">{addError}</p>}
-      <p className="m-0 text-sm text-faint-foreground">
-        Hosts come from each gateway's <code className="font-mono">config.toml</code>, read when the
-        gateway starts. This computer's is{" "}
-        <code className="font-mono">~/.config/bitplane/gateway/config.toml</code>{" "}
-        <Button variant="link" className="text-current underline">
-          Reveal
-        </Button>
-      </p>
-      <DialogFooter>
-        <Button>Close</Button>
       </DialogFooter>
     </Modal>
   );

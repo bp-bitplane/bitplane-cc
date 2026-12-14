@@ -6,6 +6,8 @@ import { DAEMON_FACTS } from "./fixtures";
 import {
   AccentPicker,
   SettingsField,
+  type SettingsGateway,
+  type SettingsHost,
   SettingsLayout,
   SettingsNotice,
   SettingsPageTitle,
@@ -15,7 +17,16 @@ import {
 const meta: Meta = { title: "Patterns/Settings page" };
 export default meta;
 
-const HOSTS = [{ id: "local", label: "This computer" }];
+function gateways(tone?: SettingsHost["tone"]): SettingsGateway[] {
+  return [
+    {
+      id: "gateway-local",
+      name: "This computer",
+      status: "connected",
+      hosts: [{ id: "local", label: "This computer", tone }],
+    },
+  ];
+}
 
 export const CcPage: StoryObj = {
   name: "cc page",
@@ -23,7 +34,7 @@ export const CcPage: StoryObj = {
     const [accent, setAccent] = useState("#4cb8b4");
     return (
       <div className="overflow-hidden rounded-lg border border-input bg-panel">
-        <SettingsLayout hosts={HOSTS} current="cc">
+        <SettingsLayout gateways={gateways()} current="cc">
           <SettingsPageTitle title="cc" path="~/.config/bitplane/cc.toml" />
           <SettingsField
             label="Accent colour"
@@ -48,10 +59,7 @@ export const CcPageLocked: StoryObj = {
   name: "cc page (invalid file)",
   render: () => (
     <div className="overflow-hidden rounded-lg border border-input bg-panel">
-      <SettingsLayout
-        hosts={[{ id: "local", label: "This computer", tone: "destructive" }]}
-        current="cc"
-      >
+      <SettingsLayout gateways={gateways("destructive")} current="cc">
         <SettingsPageTitle title="cc" path="~/.config/bitplane/cc.toml" />
         <SettingsNotice tone="destructive">
           <b>Line 3: expected a string</b>. cc is using its defaults; fix the file by hand. Editing
@@ -73,10 +81,7 @@ export const CcPageLocked: StoryObj = {
 export const HostPage: StoryObj = {
   render: () => (
     <div className="overflow-hidden rounded-lg border border-input bg-panel">
-      <SettingsLayout
-        hosts={[{ id: "local", label: "This computer", tone: "pending" }]}
-        current="local"
-      >
+      <SettingsLayout gateways={gateways("pending")} current="local">
         <SettingsPageTitle title="This computer" path="~/.config/bitplane/sessiond.toml" />
         <DaemonCard
           status="connected"

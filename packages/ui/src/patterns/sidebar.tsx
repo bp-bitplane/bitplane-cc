@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown, Network, Plus, RefreshCw, Settings } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Plus, RefreshCw, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "#components/button";
 import { cn } from "#lib/cn";
@@ -17,7 +17,6 @@ export function Sidebar({
   onCollapseAll,
   onRefresh,
   onCreatePlane,
-  onGateways,
   onSettings,
   className,
 }: {
@@ -32,7 +31,6 @@ export function Sidebar({
   onCollapseAll?: () => void;
   onRefresh?: () => void;
   onCreatePlane?: () => void;
-  onGateways?: () => void;
   onSettings?: () => void;
   className?: string;
 }) {
@@ -72,9 +70,6 @@ export function Sidebar({
             {planesDir ?? "…"}
             {refreshedAt && <> · refreshed {refreshedAt}</>}
           </div>
-          <IconButton size="icon-xs" label="Gateways" onClick={onGateways}>
-            <Network />
-          </IconButton>
           <IconButton
             size="icon-xs"
             label={withShortcut("Settings", shortcuts.settings)}

@@ -4,19 +4,30 @@ import { DEFAULT_ACCENT } from "../accent";
 import { Button, Checkbox, Dialog, DialogContent, Input } from "../index";
 import {
   AccentPicker,
+  ADD_GATEWAY_PAGE,
+  BehindMark,
   DaemonCard,
   type DaemonFact,
   EffectLines,
   EnvTable,
   EnvTableRow,
+  type FilterGateway,
+  GatewayCard,
   SettingsField,
   type SettingsHost,
   SettingsLayout,
   SettingsNotice,
   SettingsPageTitle,
   SettingsSection,
+  StatusDot,
 } from "../patterns";
-import { BRANCH_PREFIX, DAEMON_FACTS, HOSTS } from "../patterns/fixtures";
+import {
+  BRANCH_PREFIX,
+  DAEMON_FACTS,
+  GATEWAYS,
+  HOSTS,
+  UNREACHABLE_GATEWAY,
+} from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
 import { FakeTerminal } from "./stand-ins/FakeTerminal";
 
@@ -90,13 +101,71 @@ export const HostPendingRestart: StoryObj = {
   ),
 };
 
+export const Gateway: StoryObj = {
+  name: "Gateway page",
+  render: () => (
+    <Settings current={gatewayId(BUILD)}>
+      <GatewayPage gateway={BUILD} />
+    </Settings>
+  ),
+};
+
+export const LocalGateway: StoryObj = {
+  name: "Gateway page, this computer",
+  render: () => (
+    <Settings current={gatewayId(LOCAL)}>
+      <GatewayPage gateway={LOCAL} local />
+    </Settings>
+  ),
+};
+
+export const GatewayUnreachable: StoryObj = {
+  name: "Gateway page, unreachable",
+  render: () => (
+    <Settings current={gatewayId(UNREACHABLE_GATEWAY)} gateways={WITH_UNREACHABLE}>
+      <GatewayPage gateway={UNREACHABLE_GATEWAY} />
+    </Settings>
+  ),
+};
+
+export const GatewayCollapsed: StoryObj = {
+  name: "Gateway collapsed",
+  render: () => (
+    <Settings current="cc" collapsed={[gatewayId(BUILD)]}>
+      <CcPage />
+    </Settings>
+  ),
+};
+
+export const AddGateway: StoryObj = {
+  name: "Add gateway",
+  render: () => (
+    <Settings current={ADD_GATEWAY_PAGE}>
+      <AddGatewayPage />
+    </Settings>
+  ),
+};
+
+export const AddGatewayFailed: StoryObj = {
+  name: "Add gateway, failed",
+  render: () => (
+    <Settings current={ADD_GATEWAY_PAGE}>
+      <AddGatewayPage url="build.lan" error="relative URL without a base" />
+    </Settings>
+  ),
+};
+
 function Settings({
   current,
   hostTone,
+  gateways = GATEWAYS,
+  collapsed = [],
   children,
 }: {
   current: string;
   hostTone?: SettingsHost["tone"];
+  gateways?: FilterGateway[];
+  collapsed?: string[];
   children: ReactNode;
 }) {
   return (
@@ -105,11 +174,17 @@ function Settings({
         <Dialog open>
           <DialogContent aria-label="Settings" className="top-10 w-auto">
             <SettingsLayout
-              hosts={HOSTS.map((h) => ({
-                id: h.id,
-                label: h.label,
-                title: h.title,
-                tone: h.id === "mac" ? hostTone : undefined,
+              gateways={gateways.map((g) => ({
+                id: gatewayId(g),
+                name: g.name,
+                status: g.status,
+                defaultCollapsed: collapsed.includes(gatewayId(g)),
+                hosts: g.hosts.map((h) => ({
+                  id: h.id,
+                  label: h.label,
+                  title: h.title,
+                  tone: h.id === "mac" ? hostTone : undefined,
+                })),
               }))}
               current={current}
               className="h-160"
@@ -319,6 +394,134 @@ function HostPage({
   );
 }
 
+function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local?: boolean }) {
+  const failed = gateway.status === "failed";
+  const planes = gateway.hosts.reduce((sum, h) => sum + (h.planes ?? 0), 0);
+  return (
+    <>
+      <SettingsPageTitle title={gateway.name} />
+      <GatewayCard
+        status={gateway.status}
+        summary={
+          failed ? "Unreachable" : `bpg-server 0.10.0 · ${local ? "started by cc" : "remote"}`
+        }
+        facts={
+          failed
+            ? []
+            : [
+                { label: "Hosts", value: String(gateway.hosts.length) },
+                { label: "Planes", value: String(planes) },
+              ]
+        }
+        error={failed ? `error sending request for url (${gateway.url}/hello)` : undefined}
+      />
+      <SettingsField
+        label="Name"
+        help="Shown in the host filter and in host titles (gpu-1 · via build). Saved at once."
+      >
+        <Input aria-label="Gateway name" defaultValue={gateway.name} className="w-60" />
+      </SettingsField>
+      <SettingsField
+        label="URL"
+        help={
+          local
+            ? "cc starts this gateway itself, on this address."
+            : "Where the gateway listens. Saved at once; cc reconnects to the new address."
+        }
+      >
+        <Input
+          aria-label="Gateway URL"
+          defaultValue={gateway.url}
+          disabled={local}
+          spellCheck={false}
+          className="w-100 font-mono"
+        />
+      </SettingsField>
+      <SettingsSection
+        title="Hosts"
+        help={
+          <>
+            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
+            {local && (
+              <>
+                {" "}
+                This computer's is <Code>{LOCAL_GATEWAY_FILE}</Code>{" "}
+                <Button variant="link" className="text-current underline">
+                  Reveal
+                </Button>
+              </>
+            )}
+          </>
+        }
+      >
+        {failed ? (
+          <p className="m-0 text-muted-foreground">
+            None listed: cc can't reach the gateway to ask.
+          </p>
+        ) : (
+          <ul aria-label="Hosts" className="m-0 flex list-none flex-col p-0">
+            {gateway.hosts.map((host) => (
+              <li key={host.id} className="flex items-center gap-2 py-1">
+                <StatusDot state={host.state} />
+                <Button variant="link" title={host.title}>
+                  {host.label}
+                </Button>
+                {host.behind && <BehindMark version={host.behind} />}
+                <span className="text-sm text-faint-foreground">
+                  {host.planes ?? 0} {host.planes === 1 ? "plane" : "planes"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsSection>
+      <SettingsSection title="Remove gateway">
+        {local ? (
+          <p className="m-0 text-sm text-faint-foreground">
+            cc starts this gateway itself, so it can't be removed.
+          </p>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Button variant="danger">Remove gateway</Button>
+            <span className="text-sm text-faint-foreground">
+              Its hosts and their planes disappear from cc; nothing on the server changes.
+            </span>
+          </div>
+        )}
+      </SettingsSection>
+    </>
+  );
+}
+
+function AddGatewayPage({ url = "", error }: { url?: string; error?: string }) {
+  return (
+    <>
+      <SettingsPageTitle title="Add gateway" />
+      <SettingsField label="URL" error={error} help="Where the gateway listens.">
+        <Input
+          aria-label="Gateway URL"
+          placeholder="http://server:7420"
+          defaultValue={url}
+          aria-invalid={error ? true : undefined}
+          spellCheck={false}
+          className="w-100 font-mono"
+        />
+      </SettingsField>
+      <SettingsField label="Name" help="Shown in the host filter and in host titles.">
+        <Input aria-label="Gateway name" placeholder="e.g. build" className="w-60" />
+      </SettingsField>
+      <div className="py-2 pl-3.5">
+        <Button variant="primary" disabled={url === ""}>
+          Add gateway
+        </Button>
+      </div>
+      <p className="m-0 mt-2 pl-3.5 text-sm text-faint-foreground">
+        Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
+      </p>
+    </>
+  );
+}
+
 function SaveBar({ dirty }: { dirty: number }) {
   return (
     <div className="sticky bottom-0 -mx-6 mt-auto flex items-center justify-end gap-2 border-t bg-panel px-6 py-3">
@@ -357,5 +560,14 @@ const SUMMARY_WHERE: Partial<Record<string, string>> = {
   "user-run": "run on the host",
 };
 
+function gatewayId(gateway: FilterGateway): string {
+  return `gateway:${gateway.url}`;
+}
+
+const LOCAL = GATEWAYS[0] as FilterGateway;
+const BUILD = GATEWAYS[1] as FilterGateway;
+const WITH_UNREACHABLE = [...GATEWAYS, UNREACHABLE_GATEWAY];
+
+const LOCAL_GATEWAY_FILE = "~/.config/bitplane/gateway/config.toml";
 const CC_FILE = "~/.config/bitplane/cc.toml";
 const HOST_FILE = "~/.config/bitplane/sessiond.toml";
