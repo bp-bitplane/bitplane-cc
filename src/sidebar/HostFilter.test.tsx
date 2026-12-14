@@ -130,7 +130,7 @@ describe("the host filter", () => {
       box: { state: "error", phase: "bridge", message: "no compatible daemon running" },
     });
     render(<Sidebar />);
-    const button = screen.getByRole("button", { name: "Host filter" });
+    const button = screen.getByRole("combobox", { name: "Host filter" });
     expect(button).toHaveTextContent("All hosts2 unreachable");
     expect(within(button).getByRole("img", { name: "error" })).toBeInTheDocument();
   });
@@ -139,8 +139,8 @@ describe("the host filter", () => {
     mockBackend();
     seedHosts();
     render(<Sidebar />);
-    await userEvent.click(screen.getByRole("button", { name: "Host filter" }));
-    const menu = screen.getByRole("listbox", { name: "Hosts" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Host filter" }));
+    const menu = await screen.findByRole("listbox", { name: "Hosts" });
     expect(within(menu).getByRole("option", { name: /studio/ })).toHaveTextContent("studio2");
     expect(within(menu).getByRole("option", { name: /box/ })).toHaveTextContent("box1");
     expect(within(menu).getByText("gateway unreachable").parentElement).toHaveAttribute(
@@ -159,8 +159,8 @@ describe("the host filter", () => {
     if (server?.status.kind === "connected") server.status.daemonVersion = "0.2.0";
     useStore.setState({ gateways: [own, server, lab].filter((g) => g !== undefined) });
     render(<Sidebar />);
-    await userEvent.click(screen.getByRole("button", { name: "Host filter" }));
-    const menu = screen.getByRole("listbox", { name: "Hosts" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Host filter" }));
+    const menu = await screen.findByRole("listbox", { name: "Hosts" });
     const studio = within(menu).getByRole("option", { name: /studio/ });
     expect(within(studio).getByRole("img", { name: "behind" })).toHaveAttribute(
       "title",
@@ -174,10 +174,10 @@ describe("the host filter", () => {
     mockBackend();
     seedHosts();
     render(<Sidebar />);
-    await userEvent.click(screen.getByRole("button", { name: "Host filter" }));
-    await userEvent.click(screen.getByRole("option", { name: /box/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Host filter" }));
+    await userEvent.click(await screen.findByRole("option", { name: /box/ }));
     expect(planeRows().map((row) => row.textContent)).toEqual(["shared"]);
-    expect(screen.getByRole("button", { name: "Host filter" })).toHaveTextContent("box");
+    expect(screen.getByRole("combobox", { name: "Host filter" })).toHaveTextContent("box");
   });
 });
 

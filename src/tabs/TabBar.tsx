@@ -136,7 +136,6 @@ function SessionTab({
             aria-label={`Rename ${label}`}
             defaultValue={session.name ?? ""}
             placeholder={session.title ?? session.shellName}
-            // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked to type in it
             autoFocus
             onKeyDown={(e) => {
               if (e.key === "Enter") finish(e.currentTarget.value);

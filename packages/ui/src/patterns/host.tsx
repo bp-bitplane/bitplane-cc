@@ -12,7 +12,14 @@ import {
 import { cn } from "#lib/cn";
 
 /** A host's state as its dot shows it: what its gateway reports, or `unreachable` with the gateway. */
-export type HostState = "ready" | "connecting" | "restarting" | "error" | "unreachable" | "unknown";
+export type HostState =
+  | "idle"
+  | "ready"
+  | "connecting"
+  | "restarting"
+  | "error"
+  | "unreachable"
+  | "unknown";
 
 /** Host colours, by position in the host list across gateways. */
 export const HOST_COLOURS = [1, 2, 3, 4, 5, 6].map((n) => `var(--host-${n})`);
@@ -92,7 +99,8 @@ export function HostFilter({
   onSelect?: (id: string | null) => void;
 }) {
   const hosts = gateways.flatMap((g) => (g.status === "connected" ? g.hosts : []));
-  const chosen = hosts.find((h) => h.id === selected);
+  // The filter may name a host whose gateway has since dropped.
+  const chosen = gateways.flatMap((g) => g.hosts).find((h) => h.id === selected);
   const unreachable =
     gateways.filter((g) => g.status === "failed").length +
     hosts.filter((h) => h.state === "error").length;
@@ -250,6 +258,7 @@ function Swatch({ colour }: { colour: string }) {
 }
 
 const DOT: Record<HostState, string> = {
+  idle: "bg-faint-foreground",
   ready: "bg-success",
   connecting: "bg-warning",
   restarting: "bg-warning",

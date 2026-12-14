@@ -1,6 +1,6 @@
+import { StatusDot } from "@bitplane/ui/patterns";
 import { type FormEvent, useEffect, useState } from "react";
 import type { GatewayView } from "../ipc";
-import { StatusDot } from "../sidebar/HostFilter";
 import {
   closeDialog,
   removeGateway,

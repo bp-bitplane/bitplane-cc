@@ -43,6 +43,7 @@ function SelectContent({
   children,
   alignItemWithTrigger = false,
   sideOffset = 4,
+  "aria-label": label,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<SelectPrimitive.Positioner.Props, "alignItemWithTrigger" | "sideOffset">) {
@@ -61,7 +62,8 @@ function SelectContent({
           )}
           {...props}
         >
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
+          {/* The List is the listbox (the Popup turns presentational), so it takes the name. */}
+          <SelectPrimitive.List aria-label={label}>{children}</SelectPrimitive.List>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
