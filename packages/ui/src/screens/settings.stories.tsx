@@ -383,7 +383,13 @@ function HostPage({
         <SettingsField
           label="Claude binary"
           settingKey="command"
-          description="Must be an absolute path, or claude is looked up on PATH instead. ${VAR} works, e.g. ${HOME}/.local/bin/claude."
+          description={
+            <>
+              Claude terminals run this binary directly, with no shell in between. Leave empty to
+              find <Code>claude</Code> on the <Code>PATH</Code> a Claude terminal gets, after{" "}
+              <Code>[env]</Code> and <Code>[agent.claude.env]</Code>.
+            </>
+          }
         >
           <Input placeholder="claude (from PATH)" className="font-mono" />
         </SettingsField>

@@ -3,14 +3,6 @@
 @source ".";
 
 @layer base {
-  /* `@theme inline` keeps these out of the runtime; the CSS modules still read them. */
-  :root {
-    --mono: ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
-    --sans: -apple-system, "Inter", system-ui, sans-serif;
-    --bar-height: 40px;
-    --traffic-light-inset: 80px;
-  }
-
   html,
   body,
   #root {
@@ -23,70 +15,10 @@
     user-select: none;
   }
 
-  /* The CSS-module screens' element defaults, until each moves onto @bitplane/ui. */
-  :where(h2) {
-    margin: 0.83em 0;
-    font-size: 1.5em;
-    font-weight: 700;
-  }
-
-  :where(h3) {
-    margin: 1em 0;
-    font-size: 1.17em;
-    font-weight: 700;
-  }
-
-  :where(p) {
-    margin: 1em 0;
-  }
-
-  :where(button) {
-    border-radius: 6px;
-    cursor: pointer;
-    padding: 2px 6px;
-  }
-
-  :where(button:hover:not(:disabled)) {
-    background: var(--accent);
-  }
-
-  :where(button:disabled) {
-    opacity: 0.3;
-    cursor: default;
-  }
-
-  :where(input, select) {
-    background: var(--background);
-    border: 1px solid var(--input);
-    border-radius: 6px;
-    padding: 5px 8px;
-    outline: none;
-  }
-
-  :where(input:focus) {
-    border-color: var(--primary);
-  }
-
   input,
   textarea,
   [contenteditable] {
     -webkit-user-select: text;
     user-select: text;
   }
-}
-
-/* Unlayered like the CSS modules they sit beside; gone once those screens use Button. */
-.primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 600;
-  padding: 7px 14px;
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.muted {
-  color: var(--muted-foreground);
 }

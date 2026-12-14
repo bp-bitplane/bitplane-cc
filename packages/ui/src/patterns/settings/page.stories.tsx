@@ -112,6 +112,10 @@ export const HostPage: StoryObj = {
   ),
 };
 
+/**
+ * A catalogue of the primitives on one page, not a spec: several of its keys (`daemon.*`,
+ * `planes.*`, `terminal.scrollback_lines`, Restore defaults) exist in no daemon.
+ */
 export const FullHostPage: StoryObj = {
   name: "Host page, every kind of setting",
   render: () => (

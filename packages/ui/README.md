@@ -48,7 +48,7 @@ The Screens stories draw every cc screen and state (main area, hosts, sessions, 
   - `host-1` to `host-6`, the colours that tie a plane to its host;
   - `terminal-*`.
 - Type is `text-xs` 11px, `text-sm` 12px, `text-base` 13px and `text-lg` 15px; Tailwind's other sizes are removed.
-- Radius is `rounded-sm` 2px (inputs, selects and other text fields), `rounded-md` 4px (the default), `rounded-lg` 8px and `rounded-full`.
+- Radius is `rounded-sm` 3px (inputs, selects and other text fields), `rounded-md` 6px (the default), `rounded-lg` 10px and `rounded-full`.
 - Padding, margin and gaps use Tailwind's 2px and 4px steps: 0.5, 1, 1.5, 2, 3 and 4, plus 6, 8 and 10 for layout. Controls are `h-6` or `h-7`, and list rows may be `h-8`.
 - Shadows are `shadow-sm`, `shadow-md` (popovers and menus) and `shadow-lg` (dialogs). The busy agent badge uses `animate-agent-pulse`.
 - `src/theme.test.ts` checks the text/background pairs components use for WCAG AA in both themes; `faint-foreground` (hints, disabled) is held to the dark theme's existing 2.8:1.

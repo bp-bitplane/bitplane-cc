@@ -24,7 +24,7 @@
   margin: 0 auto;
   padding: 24px 32px 64px;
   color: var(--foreground);
-  font: 14px / 1.6 var(--sans);
+  font: 14px / 1.6 var(--font-sans);
 }
 
 .markdown > :first-child {
@@ -110,7 +110,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--panel);
-  font: 12px / 1.5 var(--mono);
+  font: 12px / 1.5 var(--font-mono);
 }
 
 .pre code {
@@ -121,7 +121,7 @@
   padding: 0.15em 0.4em;
   border-radius: 4px;
   background: var(--card);
-  font: 0.86em var(--mono);
+  font: 0.86em var(--font-mono);
 }
 
 .markdown table {
@@ -189,7 +189,7 @@
 .chipPath {
   overflow: hidden;
   color: var(--faint-foreground);
-  font: 0.95em var(--mono);
+  font: 0.95em var(--font-mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

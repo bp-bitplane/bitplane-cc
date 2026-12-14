@@ -1,6 +1,6 @@
 .pane :global(.wterm) {
   /* wterm sets these on .wterm itself, so they can't be inherited. */
-  --term-font-family: var(--mono);
+  --term-font-family: var(--font-mono);
   --term-font-size: var(--cc-font-size);
   --term-row-height: round(calc(var(--cc-font-size) * 1.2), 1px);
   --term-bg: #000;

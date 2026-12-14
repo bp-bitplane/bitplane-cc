@@ -13,7 +13,7 @@
   --trees-selected-fg-override: var(--foreground);
   --trees-selected-focused-border-color-override: var(--primary);
   --trees-focus-ring-color-override: var(--primary);
-  --trees-font-family-override: var(--sans);
+  --trees-font-family-override: var(--font-sans);
   --trees-font-size-override: 13px;
   --trees-git-added-color-override: var(--primary);
   --trees-git-untracked-color-override: var(--primary);
@@ -34,8 +34,8 @@
   color-scheme: dark;
   --diffs-dark-bg: var(--background);
   --diffs-dark: var(--foreground);
-  --diffs-font-family: var(--mono);
-  --diffs-header-font-family: var(--sans);
+  --diffs-font-family: var(--font-mono);
+  --diffs-header-font-family: var(--font-sans);
   --diffs-font-size: 12px;
   --diffs-addition-color-override: var(--primary);
   --diffs-deletion-color-override: var(--destructive);
