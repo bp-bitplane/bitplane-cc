@@ -222,6 +222,7 @@ export function HostCrumb({
 }) {
   return (
     <span
+      data-tauri-drag-region
       title={host}
       className="ml-auto flex shrink-0 items-center gap-1.5 pr-1 pl-3 text-sm whitespace-nowrap text-muted-foreground"
     >

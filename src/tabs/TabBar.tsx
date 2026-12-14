@@ -1,4 +1,5 @@
-import { File, Plus, X } from "lucide-react";
+import { TabBar as Bar, HostCrumb as Crumb, Tab, TabRenameInput } from "@bitplane/ui/patterns";
+import { File } from "lucide-react";
 import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SessionInfo } from "../ipc";
@@ -27,7 +28,6 @@ import {
 } from "../store/store";
 import { fileTabKey, fileTabTitle, folderOf, folderSuffixes } from "./fileTabs";
 import { SessionSlot, useNumbersShown } from "./SessionSlot";
-import styles from "./TabBar.module.css";
 
 /**
  * The selected plane's Session tabs, each with its kind's icon, then its File
@@ -46,11 +46,12 @@ export function TabBar({ planeId }: { planeId: string }) {
   const suffixes = folderSuffixes(fileTabs);
 
   return (
-    <div
-      className={styles.tabbar}
-      role="tablist"
+    <Bar
       aria-label={`Tabs in ${planeName(planeId)}`}
-      data-tauri-drag-region
+      onNewSession={() => openLauncher(planeId)}
+      newSessionTitle={`New session (${labelFor(platform, "newTab")})`}
+      newSessionDisabled={!canOpen}
+      trailing={<HostCrumb planeId={planeId} />}
     >
       {sessions.map((session, index) => (
         <SessionTab
@@ -63,54 +64,23 @@ export function TabBar({ planeId }: { planeId: string }) {
       ))}
       {fileTabs.map((tab) => {
         const key = fileTabKey(tab);
-        const title = fileTabTitle(tab);
-        const suffix = suffixes.get(key);
         const folder = folderOf(tab.path);
-        const active = key === current;
         return (
-          <div
+          <Tab
             key={key}
-            className={`${styles.tab} ${active ? styles.active : ""} ${tab.pinned ? "" : styles.preview}`}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={styles.label}
-              title={folder ? `${planeName(planeId)}/${folder}` : planeName(planeId)}
-              tabIndex={-1}
-              onClick={() => selectTab(planeId, key)}
-              onDoubleClick={() => pinFileTab(planeId, key)}
-            >
-              <File size={13} className={styles.icon} aria-hidden />
-              <span className={styles.name}>{title}</span>
-              {suffix && <span className={styles.suffix}>{suffix}</span>}
-            </button>
-            <button
-              type="button"
-              className={styles.close}
-              aria-label={`Close ${title}`}
-              tabIndex={-1}
-              onClick={() => closeFileTab(planeId, key)}
-            >
-              <X size={13} />
-            </button>
-          </div>
+            label={fileTabTitle(tab)}
+            suffix={suffixes.get(key)}
+            slot={<File className="size-3.25 shrink-0" aria-hidden />}
+            active={key === current}
+            preview={!tab.pinned}
+            title={folder ? `${planeName(planeId)}/${folder}` : planeName(planeId)}
+            onSelect={() => selectTab(planeId, key)}
+            onDoubleClick={() => pinFileTab(planeId, key)}
+            onClose={() => closeFileTab(planeId, key)}
+          />
         );
       })}
-      <button
-        type="button"
-        className={styles.new}
-        disabled={!canOpen}
-        title={`New session (${labelFor(platform, "newTab")})`}
-        aria-label="New session"
-        tabIndex={-1}
-        onClick={() => openLauncher(planeId)}
-      >
-        <Plus size={15} />
-      </button>
-      <HostCrumb planeId={planeId} />
-    </div>
+    </Bar>
   );
 }
 
@@ -120,13 +90,12 @@ function HostCrumb({ planeId }: { planeId: string }) {
   const host = useStore((s) => hostIdOfPlane(s, planeId));
   const found = host !== null ? findHost(gateways, host) : undefined;
   if (!found || host === null) return null;
-  const long = hostLongLabel(gateways, found.host.key);
   return (
-    <span className={styles.crumb} title={long} data-tauri-drag-region>
-      <span className={styles.mark} style={{ background: hostColour(gateways, host) }} />
-      <b>{planeName(planeId)}</b>
-      <span>{long}</span>
-    </span>
+    <Crumb
+      plane={planeName(planeId)}
+      host={hostLongLabel(gateways, found.host.key)}
+      colour={hostColour(gateways, host)}
+    />
   );
 }
 
@@ -146,7 +115,6 @@ function SessionTab({
   // An input removed while focused may still blur; only the first finish counts.
   const finished = useRef(false);
   const label = tabLabel(session, position);
-  const title = programTitle(session);
   const finish = (name: string | null) => {
     if (finished.current) return;
     finished.current = true;
@@ -155,55 +123,35 @@ function SessionTab({
   };
 
   return (
-    <div className={`${styles.tab} ${active ? styles.active : ""}`}>
-      <SessionSlot
-        session={session}
-        position={position}
-        numbered={numbered}
-        className={styles.slot}
-      />
-      {editing ? (
-        <input
-          className={styles.rename}
-          aria-label={`Rename ${label}`}
-          defaultValue={session.name ?? ""}
-          placeholder={session.title ?? session.shellName}
-          // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked to type in it
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === "Enter") finish(e.currentTarget.value);
-            else if (e.key === "Escape") finish(null);
-          }}
-          onBlur={(e) => finish(e.currentTarget.value)}
-        />
-      ) : (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={active}
-          aria-label={label}
-          className={styles.label}
-          title={tabTooltip(session, position)}
-          tabIndex={-1}
-          onClick={() => selectSession(session.planeId, session.id)}
-          onDoubleClick={() => {
-            finished.current = false;
-            setEditing(true);
-          }}
-        >
-          {sessionTitle(session)}
-          {title && <span className={styles.suffix}>{title}</span>}
-        </button>
-      )}
-      <button
-        type="button"
-        className={styles.close}
-        aria-label={`Close ${label}`}
-        tabIndex={-1}
-        onClick={() => void requestCloseSession(session.id)}
-      >
-        <X size={13} />
-      </button>
-    </div>
+    <Tab
+      label={sessionTitle(session)}
+      ariaLabel={label}
+      suffix={programTitle(session) ?? undefined}
+      slot={<SessionSlot session={session} position={position} numbered={numbered} />}
+      active={active}
+      title={tabTooltip(session, position)}
+      editor={
+        editing && (
+          <TabRenameInput
+            aria-label={`Rename ${label}`}
+            defaultValue={session.name ?? ""}
+            placeholder={session.title ?? session.shellName}
+            // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked to type in it
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") finish(e.currentTarget.value);
+              else if (e.key === "Escape") finish(null);
+            }}
+            onBlur={(e) => finish(e.currentTarget.value)}
+          />
+        )
+      }
+      onSelect={() => selectSession(session.planeId, session.id)}
+      onDoubleClick={() => {
+        finished.current = false;
+        setEditing(true);
+      }}
+      onClose={() => void requestCloseSession(session.id)}
+    />
   );
 }

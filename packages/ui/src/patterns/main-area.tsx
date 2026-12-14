@@ -20,7 +20,7 @@ export function MainArea({
 }) {
   return (
     <main className={cn("flex min-w-0 flex-1 flex-col bg-background", className)}>
-      {tabBar ?? (dragStrip && <div className="h-bar shrink-0 border-b" />)}
+      {tabBar ?? (dragStrip && <div className="h-bar shrink-0 border-b" data-tauri-drag-region />)}
       {banners && <div className="flex shrink-0 flex-col">{banners}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
     </main>

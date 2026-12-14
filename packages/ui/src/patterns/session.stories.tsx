@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FileText } from "lucide-react";
 import { KindIcon } from "./kind-icon";
 import { type AgentState, SessionSlot } from "./session-slot";
-import { Tab, TabBar } from "./tab";
+import { Tab, TabBar, TabRenameInput } from "./tab";
 
 const meta: Meta = { title: "Patterns/Sessions and tabs" };
 export default meta;
@@ -81,6 +81,23 @@ export const TabBarNumbered: StoryObj = {
           slot={<SessionSlot kind={i ? "claude" : null} number={i + 1} />}
         />
       ))}
+    </TabBar>
+  ),
+};
+
+export const TabBarRenaming: StoryObj = {
+  name: "Tab bar, renaming a tab",
+  parameters: { layout: "fullscreen" },
+  render: () => (
+    <TabBar onNewSession={() => {}} newSessionDisabled>
+      <Tab
+        label="zsh"
+        active
+        slot={<SessionSlot kind={null} />}
+        editor={<TabRenameInput aria-label="Rename 1 · zsh" placeholder="zsh" />}
+        onClose={() => {}}
+      />
+      <Tab label="Review MR" slot={<SessionSlot kind="claude" agentState="idle" />} />
     </TabBar>
   ),
 };
