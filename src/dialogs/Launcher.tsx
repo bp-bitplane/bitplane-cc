@@ -1,12 +1,9 @@
-import { agentKindName, KindIcon } from "@bitplane/ui/patterns";
+import { agentKindName, CommandPalette, KindIcon } from "@bitplane/ui/patterns";
 import { useShallow } from "zustand/react/shallow";
 import type { AgentInfo } from "../ipc";
 import { planeName } from "../store/hosts";
 import { agentKindsOf, resumableAgents } from "../store/selectors";
 import { closeDialog, resumeAgent, type State, startNewSession, useStore } from "../store/store";
-import { ListboxOption, useListbox } from "./Listbox";
-import { Modal } from "./Modal";
-import styles from "./Palette.module.css";
 
 export type LauncherItem =
   | { key: string; type: "terminal"; label: string; disabled: false }
@@ -61,43 +58,33 @@ export function Launcher({ planeId }: { planeId: string }) {
     useShallow(({ agentKinds, agents, planes }) => ({ agentKinds, agents, planes })),
   );
   const items = launcherItems(state, planeId);
-  const { matches, index, choose, input } = useListbox(
-    (needle) => items.filter((item) => item.label.toLowerCase().includes(needle)),
-    (item) => {
-      if (item.type === "resume") void resumeAgent(item.agent, planeId);
-      else void startNewSession(planeId, item.type === "agent" ? item.kind : null);
-    },
-  );
-
+  const label = `Start in ${planeName(planeId)}`;
   return (
-    <Modal label={`Start in ${planeName(planeId)}`} onClose={closeDialog}>
-      <input
-        // biome-ignore lint/a11y/noAutofocus: the launcher exists to be typed into
-        autoFocus
-        className={styles.input}
-        placeholder={`Start in ${planeName(planeId)}…`}
-        aria-label={`Start in ${planeName(planeId)}`}
-        {...input}
-      />
-      <div className={styles.list} role="listbox" aria-label="Start">
-        {matches.map((item, i) => (
-          <ListboxOption
-            key={item.key}
-            selected={i === index}
-            disabled={item.disabled}
-            title={item.type === "agent" && item.why ? item.why : undefined}
-            onPick={() => choose(item)}
-          >
-            <span className={styles.item}>
-              <KindIcon kind={iconKind(item)} />
-              <span>{item.label}</span>
-            </span>
-            {item.type === "agent" && item.why && <span className={styles.why}>{item.why}</span>}
-          </ListboxOption>
-        ))}
-        {matches.length === 0 && <div className={`${styles.row} muted`}>Nothing matches</div>}
-      </div>
-    </Modal>
+    <CommandPalette
+      open
+      onOpenChange={(open) => !open && closeDialog()}
+      label={label}
+      placeholder={`${label}…`}
+      emptyText="Nothing matches"
+      groups={[
+        {
+          id: "start",
+          items: items.map((item) => ({
+            id: item.key,
+            label: item.label,
+            icon: <KindIcon kind={iconKind(item)} />,
+            disabled: item.disabled,
+            reason: item.type === "agent" ? (item.why ?? undefined) : undefined,
+          })),
+        },
+      ]}
+      onPick={({ id }) => {
+        const item = items.find((i) => i.key === id);
+        if (!item) return;
+        if (item.type === "resume") void resumeAgent(item.agent, planeId);
+        else void startNewSession(planeId, item.type === "agent" ? item.kind : null);
+      }}
+    />
   );
 }
 

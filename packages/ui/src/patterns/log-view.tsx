@@ -1,10 +1,20 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { cn } from "#lib/cn";
 
-/** A command's output as it streams in: the create log and the post-create script log. */
+/**
+ * A command's output as it streams in: the create log and the post-create script log. It follows
+ * its tail as text arrives.
+ */
 export function LogView({ text, className }: { text: string; className?: string }) {
+  const ref = useRef<HTMLPreElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the text grows
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
   return (
     <pre
+      ref={ref}
       role="log"
       aria-label="Log"
       className={cn(

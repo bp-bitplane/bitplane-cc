@@ -111,7 +111,8 @@ describe("Settings dialog", () => {
     expect(await screen.findByRole("dialog", { name: "Session daemon" })).toHaveTextContent(
       "/run/sessiond.sock",
     );
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    // Still open underneath; the modal on top hides it from assistive tech.
+    expect(screen.getByRole("dialog", { name: "Settings", hidden: true })).toBeInTheDocument();
   });
 
   it("marks the host amber for saved changes not in effect", async () => {

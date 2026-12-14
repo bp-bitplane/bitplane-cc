@@ -29,6 +29,7 @@ export function CommandPalette({
   label,
   placeholder = label,
   groups,
+  emptyText = "No matches",
   onPick,
 }: {
   open: boolean;
@@ -36,6 +37,8 @@ export function CommandPalette({
   label: string;
   placeholder?: string;
   groups: CommandGroup[];
+  /** Shown once the query filters every item out. */
+  emptyText?: string;
   onPick: (item: CommandItem) => void;
 }) {
   return (
@@ -53,6 +56,8 @@ export function CommandPalette({
           }
         >
           <Autocomplete.Input
+            // The palette exists to be typed into, from the first key.
+            autoFocus
             aria-label={label}
             placeholder={placeholder}
             className="w-full border-0 border-b bg-transparent px-3 py-3 text-lg text-foreground outline-none select-text placeholder:text-faint-foreground"
@@ -72,6 +77,8 @@ export function CommandPalette({
                       value={item}
                       disabled={item.disabled}
                       title={item.reason}
+                      // Keeps focus in the input, so typing and arrows still work after a click.
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => !item.disabled && onPick(item)}
                       className={cn(
                         "flex cursor-pointer items-center justify-between px-3 py-2 data-highlighted:bg-card data-highlighted:shadow-[inset_2px_0_var(--primary)]",
@@ -98,7 +105,7 @@ export function CommandPalette({
             )}
           </Autocomplete.List>
           <Autocomplete.Empty className="px-3 py-2 text-muted-foreground empty:hidden">
-            No matches
+            {emptyText}
           </Autocomplete.Empty>
         </Autocomplete.Root>
       </DialogContent>
