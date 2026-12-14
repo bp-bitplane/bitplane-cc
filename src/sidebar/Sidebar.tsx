@@ -3,6 +3,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Network,
   Plus,
   RefreshCw,
   Settings,
@@ -10,8 +11,8 @@ import {
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { PlaneRow } from "../ipc";
 import { labelFor } from "../keymap";
+import { hostColour, hostId, hostLongLabel } from "../store/hosts";
 import {
   activeSession,
   isExpanded,
@@ -27,23 +28,27 @@ import {
   MIN_SIDEBAR_WIDTH,
   openCreateDialog,
   openDuplicateDialog,
+  openGatewaysDialog,
   refresh,
   requestCloseSession,
+  type ShownPlane,
   selectPlane,
   selectSession,
   setAllCollapsed,
   setSidebarWidth,
   toggleCollapsed,
   useStore,
+  visiblePlanes,
 } from "../store/store";
 import { SessionSlot, useNumbersShown } from "../tabs/SessionSlot";
 import { PlaneBadges } from "../ui/Badges";
 import { ResizeHandle } from "../ui/ResizeHandle";
+import { HostFilter } from "./HostFilter";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar() {
   const platform = useStore((s) => s.platform);
-  const rows = useStore((s) => s.planes.planes);
+  const rows = useStore(useShallow(visiblePlanes));
   const width = useStore((s) => s.sidebarWidth);
   return (
     <aside className={styles.sidebar} style={{ width }}>
@@ -78,6 +83,7 @@ export function Sidebar() {
           </IconButton>
         </span>
       </header>
+      <HostFilter />
       <nav className={styles.list} aria-label="Planes">
         {rows.map((plane) => (
           <PlaneGroup key={plane.id} plane={plane} />
@@ -88,18 +94,21 @@ export function Sidebar() {
   );
 }
 
-function PlaneGroup({ plane }: { plane: PlaneRow }) {
+function PlaneGroup({ plane }: { plane: ShownPlane }) {
   const selected = useStore((s) => s.selectedPlaneId === plane.id);
   const sessions = useStore(useShallow((s) => sessionsOf(s, plane.id)));
   const expanded = useStore((s) => isExpanded(s, plane.id));
   const current = useStore((s) => activeSession(s, plane.id));
   const platform = useStore((s) => s.platform);
   const numbered = useNumbersShown(platform) && selected;
+  const colour = useStore((s) => hostColour(s.gateways, hostId(plane.host)));
+  const hostName = useStore((s) => hostLongLabel(s.gateways, plane.host));
   const rowClass = [
     styles.plane,
     selected && styles.selected,
     plane.kind === "gone" && styles.gone,
     plane.kind === "draft" && styles.draft,
+    plane.stale && styles.stale,
   ]
     .filter(Boolean)
     .join(" ");
@@ -111,7 +120,7 @@ function PlaneGroup({ plane }: { plane: PlaneRow }) {
           type="button"
           className={`${styles.chevron} ${expanded ? styles.open : ""}`}
           style={{ visibility: sessions.length > 0 ? "visible" : "hidden" }}
-          aria-label={expanded ? `Collapse ${plane.id}` : `Expand ${plane.id}`}
+          aria-label={expanded ? `Collapse ${plane.name}` : `Expand ${plane.name}`}
           aria-expanded={expanded}
           tabIndex={-1}
           onClick={() => toggleCollapsed(plane.id, expanded)}
@@ -123,10 +132,13 @@ function PlaneGroup({ plane }: { plane: PlaneRow }) {
           className={styles.planeButton}
           aria-current={selected || undefined}
           tabIndex={-1}
+          title={hostName}
           onClick={() => selectPlane(plane.id)}
           onContextMenu={(e) => void showPlaneMenu(e, plane)}
         >
-          <span className={styles.planeId}>{plane.id}</span>
+          <span className={styles.hostMark} style={{ background: colour }} />
+          <span className={styles.planeId}>{plane.name}</span>
+          {plane.stale && <span className={styles.staleBadge}>stale</span>}
           <PlaneBadges plane={plane} sessionCount={expanded ? 0 : sessions.length} />
         </button>
       </div>
@@ -169,9 +181,9 @@ function PlaneGroup({ plane }: { plane: PlaneRow }) {
 }
 
 let planeMenu: Promise<Menu> | null = null;
-let planeMenuTarget: PlaneRow | null = null;
+let planeMenuTarget: ShownPlane | null = null;
 
-async function showPlaneMenu(e: MouseEvent, plane: PlaneRow): Promise<void> {
+async function showPlaneMenu(e: MouseEvent, plane: ShownPlane): Promise<void> {
   if (plane.kind !== "plane") return;
   e.preventDefault();
   planeMenuTarget = plane;
@@ -202,6 +214,9 @@ function Footer() {
           {planesDir ?? "…"}
           {refreshedAt !== null && <> · refreshed {new Date(refreshedAt).toLocaleTimeString()}</>}
         </div>
+        <IconButton title="Gateways" onClick={openGatewaysDialog}>
+          <Network size={13} />
+        </IconButton>
         <IconButton
           title={`Settings (${labelFor(platform, "settings")})`}
           onClick={() => openSettings()}

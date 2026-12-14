@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod app;
+pub mod backoff;
 pub mod cc_settings;
 pub mod contract;
 pub mod daemon;
@@ -10,7 +11,10 @@ pub mod diff;
 pub mod editor;
 pub mod env;
 pub mod files;
+pub mod gateway;
+pub mod gateway_link;
 pub mod git;
+pub mod hub;
 pub mod ipc;
 pub mod jobs;
 pub mod persist;
@@ -26,11 +30,11 @@ use tauri::{Manager, Runtime, Url, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 use tauri_specta::Event;
 
-use crate::app::{App, DataDir, Emitters};
-use crate::daemon::DaemonLink;
+use crate::app::DataDir;
+use crate::hub::{Hub, HubEmitters};
 use crate::ipc::{
     AgentChanged, AgentKindsChanged, CreateChanged, CreateLog, DaemonChanged, FileTabsChanged,
-    FilesChanged, PlanesChanged, SessionChanged, SourceControlChanged,
+    FilesChanged, GatewaysChanged, PlanesChanged, SessionChanged, SourceControlChanged,
 };
 use crate::workspace::WorkspaceEmitters;
 
@@ -64,21 +68,19 @@ pub fn run() {
         .setup(move |tauri_app| {
             builder.mount_events(tauri_app);
             let handle = tauri_app.handle().clone();
-            let daemon = {
-                let handle = handle.clone();
-                DaemonLink::new(
-                    bitplane_sessiond::paths::Dirs::for_host(),
-                    bundled_daemon(),
+            let emitters = HubEmitters {
+                gateways: {
+                    let handle = handle.clone();
+                    Arc::new(move |gateways| {
+                        let _ = GatewaysChanged(gateways).emit(&handle);
+                    })
+                },
+                daemon: {
+                    let handle = handle.clone();
                     Arc::new(move |status| {
                         let _ = DaemonChanged(status).emit(&handle);
-                    }),
-                )
-            };
-            match bitplane_sessiond::build::of(&bundled_daemon()) {
-                Ok(build) => daemon.ships(build),
-                Err(error) => eprintln!("bitplane-cc: no bundled daemon to hand over to: {error}"),
-            }
-            let emitters = Emitters {
+                    })
+                },
                 planes: {
                     let handle = handle.clone();
                     Arc::new(move |model| {
@@ -136,22 +138,31 @@ pub fn run() {
                     },
                 },
             };
+            let explicit = explicit_gateway();
             let data_dir = match tauri_app.path().app_data_dir() {
-                Ok(dir) => Some(DataDir(dir)),
+                // Apart from the normal data dir, so a second cc beside the installed one can't overwrite its state.
+                Ok(dir) => Some(DataDir(match &explicit {
+                    Some(url) => dir.join("explicit").join(url_dir_name(url)),
+                    None => dir,
+                })),
                 Err(error) => {
                     eprintln!("bitplane-cc: no app data directory, nothing is saved: {error}");
                     None
                 }
             };
-            let app = App::new(env::original(), &daemon, data_dir, emitters);
-            tauri_app.manage::<ipc::AppState>(Arc::clone(&app));
-            tauri_app.manage::<ipc::DaemonState>(Arc::clone(&daemon));
-            tauri_app.manage::<ipc::CcSettingsState>(Arc::new(cc_settings::CcSettingsStore::load(
-                cc_settings::locate(&env::original()),
+            let own = match explicit {
+                Some(url) => Hub::explicit_gateway(url),
+                None => Hub::own_gateway(Some(bundled_gateway()), gateway_state_dir()),
+            };
+            let hub = Hub::new(env::original(), data_dir, own, emitters);
+            let settings = Arc::new(cc_settings::CcSettingsStore::load(cc_settings::locate(
+                &env::original(),
             )));
+            let gateways = settings.get().gateways;
+            tauri_app.manage::<ipc::AppState>(Arc::clone(&hub));
+            tauri_app.manage::<ipc::CcSettingsState>(settings);
             tauri::async_runtime::spawn(async move {
-                daemon.start();
-                app.capture_env().await;
+                hub.start(&gateways).await;
             });
             Ok(())
         })
@@ -180,9 +191,37 @@ fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
 
 /// Tauri puts the sidecar next to cc's own executable, in a bundle and in
 /// `target/<profile>` alike.
-fn bundled_daemon() -> std::path::PathBuf {
+fn bundled_gateway() -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
-    exe.with_file_name(bitplane_sessiond::DAEMON_NAME)
+    exe.with_file_name("bpg-server")
+}
+
+fn explicit_gateway() -> Option<String> {
+    let url = std::env::var(gateway::EXPLICIT_GATEWAY_ENV)
+        .ok()
+        .filter(|url| !url.trim().is_empty())?;
+    match cc_settings::normalize_gateway_url(&url) {
+        Ok(url) => Some(url),
+        Err(error) => {
+            eprintln!("bitplane-cc: {}: {error}", gateway::EXPLICIT_GATEWAY_ENV);
+            std::process::exit(2);
+        }
+    }
+}
+
+fn url_dir_name(url: &str) -> String {
+    url.split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// `$BITPLANE_HOME_DIR/.bitplane/gateway/state`, where the gateway's start
+/// lock is.
+fn gateway_state_dir() -> std::path::PathBuf {
+    bitplane_sessiond::paths::home_dir(&|name| std::env::var(name).ok())
+        .join(".bitplane/gateway/state")
 }
 
 /// Write the TypeScript bindings to `path`.

@@ -1,12 +1,14 @@
 //! Host settings through cc's daemon connection, against a daemon served
 //! in-process with a settings file, and cc's own settings file.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bitplane_cc_lib::cc_settings::{self, DEFAULT_ACCENT};
+use bitplane_cc_lib::cc_settings::{self, DEFAULT_ACCENT, GatewaySetting};
 use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus};
 use bitplane_cc_lib::settings::{self, SettingsError};
 use bitplane_protocol::settings::{
@@ -115,6 +117,56 @@ fn ccs_accent_is_saved_keeping_comments_and_unknown_keys() {
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "# mine\nversion = 1\naccent = \"#445566\" # favourite\nfont = \"Iosevka\"\n\n[later]\nk = 1\n"
+    );
+}
+
+#[test]
+fn gateways_are_added_renamed_and_removed_by_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "version = 1\naccent = \"#112233\" # mine\n").unwrap();
+
+    cc_settings::set_gateway(&path, "http://box.lan:7420/", Some("server")).unwrap();
+    cc_settings::set_gateway(&path, "http://127.0.0.1:7420", Some("This Mac")).unwrap();
+    let renamed = cc_settings::set_gateway(&path, "http://box.lan:7420", None).unwrap();
+
+    assert_eq!(
+        renamed.gateways,
+        [
+            GatewaySetting {
+                url: "http://box.lan:7420".into(),
+                name: None,
+            },
+            GatewaySetting {
+                url: "http://127.0.0.1:7420".into(),
+                name: Some("This Mac".into()),
+            },
+        ]
+    );
+    let removed = cc_settings::remove_gateway(&path, "http://box.lan:7420").unwrap();
+    assert_eq!(removed.gateways.len(), 1);
+    assert_eq!(removed.accent, "#112233");
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .starts_with("version = 1\naccent = \"#112233\" # mine\n")
+    );
+}
+
+#[test]
+fn a_gateway_url_must_be_http_with_a_host() {
+    for url in [
+        "box:7420",
+        "http://",
+        "ftp://box",
+        "http://box/ws",
+        "http://a b",
+    ] {
+        assert!(cc_settings::normalize_gateway_url(url).is_err(), "{url}");
+    }
+    assert_eq!(
+        cc_settings::normalize_gateway_url(" http://box:7420/ ").unwrap(),
+        "http://box:7420"
     );
 }
 
@@ -236,7 +288,7 @@ fn claude_lookup_drops_a_malformed_reference_as_sessiond_does() {
 /// A host's directories and settings file in a short temp dir (macOS caps
 /// socket paths at 104 bytes), with a daemon served in-process.
 struct Host {
-    dirs: Dirs,
+    gateway: support::TestGateway,
     settings: PathBuf,
     _daemon: InProcess,
     _root: tempfile::TempDir,
@@ -248,14 +300,15 @@ impl Host {
             .prefix("cc")
             .tempdir_in("/tmp")
             .unwrap();
-        let dirs = Dirs::for_version(&root.path().join("run"), &root.path().join("state"));
+        let dirs = support::daemon_dirs(root.path());
+        let gateway = support::TestGateway::start(root.path());
         let file = root.path().join("settings.toml");
         if let Some(text) = settings {
             std::fs::write(&file, text).unwrap();
         }
         let daemon = InProcess::serve(&dirs, &file);
         Self {
-            dirs,
+            gateway,
             settings: file,
             _daemon: daemon,
             _root: root,
@@ -265,8 +318,7 @@ impl Host {
     async fn connect(&self) -> Arc<DaemonLink> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let link = DaemonLink::new(
-            Ok(self.dirs.clone()),
-            Path::new("/usr/bin/true").to_path_buf(),
+            self.gateway.config(),
             Arc::new(move |status| {
                 let _ = tx.send(status);
             }),
@@ -302,6 +354,8 @@ impl InProcess {
             modules: vec![],
             env: Some(EnvMap::new()),
             settings: settings.to_path_buf(),
+            home: dirs.state.join("home"),
+            on_ready: None,
         };
         let task = tokio::spawn(serve(config, async move {
             let _ = stopped.await;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { closeSettings, LOCAL_HOST, loadHost, openSettings, pickAccent } from "../store/settings";
+import { allHosts, daemonOf, hostId, hostLabel, hostLongLabel } from "../store/hosts";
+import { closeSettings, loadHost, openSettings, pickAccent } from "../store/settings";
 import { useStore } from "../store/store";
 import { ACCENT_SWATCHES, isAccent } from "./accent";
 import { unknownKeys } from "./draft";
@@ -10,19 +11,25 @@ import styles from "./Settings.module.css";
 /** cc's own settings, then one page per host; opened from the sidebar's gear or ⌘,. */
 export function SettingsDialog() {
   const page = useStore((s) => s.settingsPage);
-  const instance = useStore((s) => (s.daemon.kind === "connected" ? s.daemon.instance : null));
-  const host = useStore((s) => s.hosts[LOCAL_HOST]);
-  const label = host?.info?.host ?? "This computer";
-  const daemon = useStore((s) => s.daemon);
-  const tone = hostTone(host, daemon);
+  const gateways = useStore((s) => s.gateways);
+  const hosts = allHosts(gateways).map(({ host }) => ({
+    id: hostId(host.key),
+    label: hostLabel(gateways, host.key),
+    long: hostLongLabel(gateways, host.key),
+  }));
+  const instance = useStore((s) => {
+    const daemon = daemonOf(s, page);
+    return daemon.kind === "connected" ? daemon.instance : null;
+  });
 
-  const open = page !== null;
+  const shown = page !== null && page !== "cc" ? page : null;
   // Read on open, and again from the new instance a daemon restart brings.
   useEffect(() => {
-    if (open && instance !== null) void loadHost(LOCAL_HOST);
-  }, [open, instance]);
+    if (shown !== null && instance !== null) void loadHost(shown);
+  }, [shown, instance]);
 
   if (page === null) return null;
+  const current = hosts.find((host) => host.id === page);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop dismisses
     <div
@@ -51,27 +58,59 @@ export function SettingsDialog() {
             cc
           </button>
           <div className={styles.navGroup}>Hosts</div>
-          <button
-            type="button"
-            aria-current={page === LOCAL_HOST ? "page" : undefined}
-            onClick={() => openSettings(LOCAL_HOST)}
-          >
-            {label}
-            {tone && (
-              <span
-                className={styles.dot}
-                data-tone={tone}
-                role="img"
-                aria-label={tone === "error" ? "settings problem" : "saved settings not in effect"}
-              />
-            )}
-          </button>
+          {hosts.map((host) => (
+            <HostNavItem
+              key={host.id}
+              id={host.id}
+              label={host.label}
+              title={host.long}
+              current={page === host.id}
+            />
+          ))}
         </nav>
         <div className={styles.pane}>
-          {page === "cc" ? <CcPage /> : <HostPage id={LOCAL_HOST} label={label} />}
+          {page === "cc" || !current ? (
+            <CcPage />
+          ) : (
+            <HostPage id={current.id} label={current.long} />
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+function HostNavItem({
+  id,
+  label,
+  title,
+  current,
+}: {
+  id: string;
+  label: string;
+  title: string;
+  current: boolean;
+}) {
+  const page = useStore((s) => s.hosts[id]);
+  const daemon = useStore((s) => daemonOf(s, id));
+  const tone = hostTone(page, daemon);
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-current={current ? "page" : undefined}
+      onClick={() => openSettings(id)}
+    >
+      {label}
+      {tone && (
+        <span
+          className={styles.dot}
+          data-tone={tone}
+          role="img"
+          aria-label={tone === "error" ? "settings problem" : "saved settings not in effect"}
+        />
+      )}
+    </button>
   );
 }
 

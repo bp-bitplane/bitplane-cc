@@ -3,10 +3,12 @@ import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SessionInfo } from "../ipc";
 import { labelFor } from "../keymap";
+import { findHost, hostColour, hostLongLabel, planeName } from "../store/hosts";
 import {
   activeTabId,
   fileTabsOf,
   findPlane,
+  hostIdOfPlane,
   programTitle,
   sessionsOf,
   sessionTitle,
@@ -39,14 +41,15 @@ export function TabBar({ planeId }: { planeId: string }) {
   const fileTabs = useStore((s) => fileTabsOf(s, planeId));
   const current = useStore((s) => activeTabId(s, planeId));
   const kind = useStore((s) => findPlane(s, planeId)?.kind);
-  const canOpen = kind !== "gone" && kind !== "creating";
+  const stale = useStore((s) => findPlane(s, planeId)?.stale ?? false);
+  const canOpen = kind !== "gone" && kind !== "creating" && !stale;
   const suffixes = folderSuffixes(fileTabs);
 
   return (
     <div
       className={styles.tabbar}
       role="tablist"
-      aria-label={`Tabs in ${planeId}`}
+      aria-label={`Tabs in ${planeName(planeId)}`}
       data-tauri-drag-region
     >
       {sessions.map((session, index) => (
@@ -74,7 +77,7 @@ export function TabBar({ planeId }: { planeId: string }) {
               role="tab"
               aria-selected={active}
               className={styles.label}
-              title={folder ? `${planeId}/${folder}` : planeId}
+              title={folder ? `${planeName(planeId)}/${folder}` : planeName(planeId)}
               tabIndex={-1}
               onClick={() => selectTab(planeId, key)}
               onDoubleClick={() => pinFileTab(planeId, key)}
@@ -106,7 +109,24 @@ export function TabBar({ planeId }: { planeId: string }) {
       >
         <Plus size={15} />
       </button>
+      <HostCrumb planeId={planeId} />
     </div>
+  );
+}
+
+/** The plane and the long name of its host, `<host> · via <gateway>`. */
+function HostCrumb({ planeId }: { planeId: string }) {
+  const gateways = useStore((s) => s.gateways);
+  const host = useStore((s) => hostIdOfPlane(s, planeId));
+  const found = host !== null ? findHost(gateways, host) : undefined;
+  if (!found || host === null) return null;
+  const long = hostLongLabel(gateways, found.host.key);
+  return (
+    <span className={styles.crumb} title={long} data-tauri-drag-region>
+      <span className={styles.mark} style={{ background: hostColour(gateways, host) }} />
+      <b>{planeName(planeId)}</b>
+      <span>{long}</span>
+    </span>
   );
 }
 

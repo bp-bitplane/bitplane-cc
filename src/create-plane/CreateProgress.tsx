@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ErrorEnvelope, Phase } from "../ipc";
+import { planeName } from "../store/hosts";
 import { cancelCreate, dismissCreate, useStore } from "../store/store";
 import { Centered } from "../ui/Centered";
 import styles from "./CreateProgress.module.css";
@@ -16,7 +17,7 @@ const PHASES: { phase: Phase; label: string }[] = [
  */
 export function CreateProgress({ planeId }: { planeId: string }) {
   const create = useStore((s) => s.creates[planeId]);
-  if (!create) return <Centered title={`Creating ${planeId}…`} />;
+  if (!create) return <Centered title={`Creating ${planeName(planeId)}…`} />;
   const startedBy = <p className={styles.startedBy}>Started by {create.startedBy}</p>;
   const dismiss = (
     <div className={styles.actions}>
@@ -30,11 +31,11 @@ export function CreateProgress({ planeId }: { planeId: string }) {
     case "partial":
       return (
         <div className={styles.progress}>
-          <h2>{planeId} was left half-created</h2>
+          <h2>{planeName(planeId)} was left half-created</h2>
           <EnvelopeDetails envelope={create.status.envelope} />
           <p>
-            The app never destroys planes. Remove what's left with <code>bp destroy {planeId}</code>
-            , then create it again.
+            The app never destroys planes. Remove what's left with{" "}
+            <code>bp destroy {planeName(planeId)}</code>, then create it again.
           </p>
           <Log text={create.log} />
           {dismiss}
@@ -43,7 +44,7 @@ export function CreateProgress({ planeId }: { planeId: string }) {
     case "nothingCreated":
       return (
         <div className={styles.progress}>
-          <h2>{planeId} wasn't created</h2>
+          <h2>{planeName(planeId)} wasn't created</h2>
           <EnvelopeDetails envelope={create.status.envelope} />
           {startedBy}
           <Log text={create.log} />
@@ -53,7 +54,7 @@ export function CreateProgress({ planeId }: { planeId: string }) {
     case "failed":
       return (
         <div className={styles.progress}>
-          <h2>Creating {planeId} failed</h2>
+          <h2>Creating {planeName(planeId)} failed</h2>
           <p>
             bp gave no answer ({create.status.reason}). Check the plane with <code>bp list</code>{" "}
             before creating it again.
@@ -71,7 +72,7 @@ export function CreateProgress({ planeId }: { planeId: string }) {
   const current = PHASES.findIndex((p) => p.phase === create.phase);
   return (
     <div className={styles.progress}>
-      <h2>Creating {planeId}…</h2>
+      <h2>Creating {planeName(planeId)}…</h2>
       <ol className={styles.phases} aria-label="Phase">
         {PHASES.map((p, index) => (
           <li

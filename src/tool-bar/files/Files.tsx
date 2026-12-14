@@ -1,7 +1,7 @@
 import { ChevronsDownUp, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { labelFor } from "../../keymap";
-import { findPlane } from "../../store/selectors";
+import { findPlane, onThisMachine } from "../../store/selectors";
 import {
   loadSourceControl,
   openFile,
@@ -46,6 +46,7 @@ export function FilesActions({ planeId }: { planeId: string }) {
 
 function PlaneFiles({ planeId }: { planeId: string }) {
   const planeDir = useStore((s) => findPlane(s, planeId)?.directory ?? null);
+  const local = useStore((s) => onThisMachine(s, planeId));
   const expanded = useStore((s) => s.filesExpanded[planeId]);
   const repos = useStore((s) =>
     s.sourceControl?.planeId === planeId ? s.sourceControl.repos : null,
@@ -102,17 +103,22 @@ function PlaneFiles({ planeId }: { planeId: string }) {
       onOpenExternal={(path) => {
         if (!tree.errors.has(path)) void openFile(planeId, path);
       }}
-      menu={(path) => (tree.errors.has(path) ? [] : menuFor(planeId, planeDir, path))}
+      menu={(path) => (tree.errors.has(path) ? [] : menuFor(planeId, planeDir, path, local))}
     />
   );
 }
 
 /** Folders only get the copy actions; files open as a File tab or in VS Code first. */
-function menuFor(planeId: string, planeDir: string | null, path: string): MenuEntry[] {
+function menuFor(
+  planeId: string,
+  planeDir: string | null,
+  path: string,
+  local: boolean,
+): MenuEntry[] {
   if (path.endsWith("/")) return copyActions(planeDir, path);
   return [
     { label: "Open", run: () => openFileTab(planeId, path, "file") },
-    { label: "Open in VS Code", run: () => void openFile(planeId, path) },
+    ...(local ? [{ label: "Open in VS Code", run: () => void openFile(planeId, path) }] : []),
     "separator",
     ...copyActions(planeDir, path),
   ];

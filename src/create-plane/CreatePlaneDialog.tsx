@@ -2,7 +2,23 @@ import { open as openFolderPicker } from "@tauri-apps/plugin-dialog";
 import { X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { DialogActions, Modal } from "../dialogs/Modal";
-import { type BranchIntent, type CreateArgs, commands, type Member, type Project } from "../ipc";
+import {
+  type BranchIntent,
+  type CreateArgs,
+  commands,
+  type HostKey,
+  type Member,
+  type Project,
+} from "../ipc";
+import {
+  allHosts,
+  type HostState,
+  hostId,
+  hostKeyOf,
+  hostLongLabel,
+  hostState,
+  planeName,
+} from "../store/hosts";
 import {
   type CreateFailure,
   closeDialog,
@@ -22,17 +38,21 @@ export function CreatePlaneDialog({
   initial,
   failure,
   duplicateOf = null,
+  host: initialHost = null,
 }: {
   initial: CreateArgs | null;
   failure: CreateFailure | null;
   duplicateOf?: string | null;
+  host?: HostKey | null;
 }) {
   const [tab, setTab] = useState<Tab>(initial ? "projects" : "empty");
-  const title = duplicateOf === null ? "Create plane" : `Duplicate ${duplicateOf}`;
+  const [host, setHost] = useState<HostKey | null>(initialHost);
+  const title = duplicateOf === null ? "Create plane" : `Duplicate ${planeName(duplicateOf)}`;
   return (
     <Modal label={title} onClose={closeDialog} wide>
       <div className={styles.dialog}>
         <h3>{title}</h3>
+        <HostPicker host={host} onPick={setHost} />
         {duplicateOf === null && (
           <div className={styles.tabs} role="tablist">
             <TabButton tab="empty" current={tab} onSelect={setTab}>
@@ -44,17 +64,71 @@ export function CreatePlaneDialog({
           </div>
         )}
         {tab === "empty" ? (
-          <EmptyForm />
+          <EmptyForm host={host} />
         ) : (
-          <ProjectsForm initial={initial} failure={failure} duplicateOf={duplicateOf} />
+          <ProjectsForm
+            key={host ? hostId(host) : ""}
+            host={host}
+            initial={initial}
+            failure={failure}
+            duplicateOf={duplicateOf}
+          />
         )}
       </div>
     </Modal>
   );
 }
 
-function EmptyForm() {
-  const existing = useExistingIds();
+/** The required host a plane is created on; hosts in `error` can't be picked. */
+function HostPicker({ host, onPick }: { host: HostKey | null; onPick: (host: HostKey) => void }) {
+  const gateways = useStore((s) => s.gateways);
+  const daemons = useStore((s) => s.daemons);
+  const options = allHosts(gateways).map(({ host: listed }) => {
+    const id = hostId(listed.key);
+    return {
+      id,
+      label: hostLongLabel(gateways, listed.key),
+      state: hostState({ gateways, daemons }, id),
+    };
+  });
+  const current = host ? hostId(host) : "";
+  const shown =
+    options.some((option) => option.id === current) || !host
+      ? options
+      : [
+          { id: current, label: `${host.host} · via ${host.gateway}`, state: "ready" as HostState },
+          ...options,
+        ];
+  return (
+    <Field label="Host" problem={host ? null : "Pick a host"}>
+      {(inputId) => (
+        <select
+          id={inputId}
+          value={current}
+          onChange={(e) => {
+            const picked = hostKeyOf(e.target.value);
+            if (picked) onPick(picked);
+          }}
+        >
+          {!host && <option value="">Pick a host…</option>}
+          {shown.map((option) => (
+            <option key={option.id} value={option.id} disabled={!pickable(option.state)}>
+              {option.label}
+              {option.state !== "ready" && ` (${option.state})`}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+function pickable(state: HostState): boolean {
+  return state !== "error" && state !== "unreachable";
+}
+
+function EmptyForm({ host }: { host: HostKey | null }) {
+  const existing = useExistingIds(host);
   const [id, setId] = useState("");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,10 +138,10 @@ function EmptyForm() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (problem) return;
+    if (problem || !host) return;
     setBusy(true);
     try {
-      await createDraft(id);
+      await createDraft(host, id);
     } catch (err) {
       setError(String(err));
       setBusy(false);
@@ -101,7 +175,7 @@ function EmptyForm() {
         <button type="button" onClick={closeDialog}>
           Cancel
         </button>
-        <button type="submit" className="primary" disabled={busy || problem !== null}>
+        <button type="submit" className="primary" disabled={busy || problem !== null || !host}>
           Create
         </button>
       </DialogActions>
@@ -116,16 +190,18 @@ interface ChosenMember {
 }
 
 function ProjectsForm({
+  host,
   initial,
   failure,
   duplicateOf,
 }: {
+  host: HostKey | null;
   initial: CreateArgs | null;
   failure: CreateFailure | null;
   duplicateOf: string | null;
 }) {
-  const existing = useExistingIds();
-  const projects = useProjects();
+  const existing = useExistingIds(host);
+  const projects = useProjects(host);
   const [branch, setBranch] = useState(initial?.branch ?? "");
   const [members, setMembers] = useState<ChosenMember[]>(
     initial?.members.map((m) => ({ spec: m.spec, branch: m.branch ?? "" })) ?? [],
@@ -165,7 +241,7 @@ function ProjectsForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (invalid) return;
+    if (invalid || !host) return;
     const args: CreateArgs = {
       id: effectiveId,
       branch: branch.trim(),
@@ -178,7 +254,7 @@ function ProjectsForm({
     };
     setBusy(true);
     try {
-      await createPlane(args, duplicateOf);
+      await createPlane(host, args, duplicateOf);
     } catch (err) {
       setError(String(err));
       setBusy(false);
@@ -415,10 +491,14 @@ function TabButton({
   );
 }
 
-/** Every folder name in the planes directory, as far as the sidebar knows. */
-function useExistingIds(): string[] {
+/** Every folder name in the host's planes directory, as far as the sidebar knows. */
+function useExistingIds(host: HostKey | null): string[] {
   const rows = useStore((s) => s.planes.planes);
-  return useMemo(() => rows.map((p) => p.id), [rows]);
+  const id = host ? hostId(host) : null;
+  return useMemo(
+    () => rows.filter((p) => id === null || hostId(p.host) === id).map((p) => p.name),
+    [rows, id],
+  );
 }
 
 type ProjectsState =
@@ -426,17 +506,18 @@ type ProjectsState =
   | { kind: "loaded"; projects: Project[] }
   | { kind: "failed"; error: string };
 
-function useProjects(): ProjectsState {
+function useProjects(host: HostKey | null): ProjectsState {
   const [state, setState] = useState<ProjectsState>({ kind: "loading" });
   useEffect(() => {
+    if (!host) return;
     let alive = true;
-    commands.projectList().then(
+    commands.projectList(host).then(
       (projects) => alive && setState({ kind: "loaded", projects }),
       (error) => alive && setState({ kind: "failed", error: String(error) }),
     );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [host]);
   return state;
 }

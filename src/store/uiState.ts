@@ -3,9 +3,10 @@
  * key: session ids start over with every launch. File tabs aren't restored
  * (ADR 0008), so an active one falls back to the plane's last session.
  */
-import type { SessionInfo } from "../ipc";
+import type { HostKey, SessionInfo } from "../ipc";
 import type { FileTabKey } from "../tabs/fileTabs";
 import { TOOLS, type Tool } from "../tool-bar/tools";
+import { hostOfPlane, planeKey } from "./hosts";
 import { sessionsOf } from "./selectors";
 import type { DiffStyle, State } from "./store";
 
@@ -47,10 +48,15 @@ export function toSaved(state: State): SavedUiState {
   };
 }
 
-/** What of `json` still applies; anything malformed is dropped. */
+/**
+ * What of `json` still applies; anything malformed is dropped. A bare plane
+ * id, saved before planes were keyed by host, is on `local`, cc's own
+ * machine.
+ */
 export function fromSaved(
   json: string | null,
   sessions: Record<number, SessionInfo>,
+  local: HostKey | null = null,
 ): Partial<
   Pick<
     State,
@@ -67,14 +73,18 @@ export function fromSaved(
 > {
   const saved = parse(json);
   if (!saved) return {};
+  const keyed = (id: string) => (local && hostOfPlane(id) === null ? planeKey(local, id) : id);
   const idByKey = new Map(Object.values(sessions).map((s) => [s.key, s.id]));
   const result: ReturnType<typeof fromSaved> = {};
-  if (typeof saved.selectedPlaneId === "string") result.selectedPlaneId = saved.selectedPlaneId;
+  if (typeof saved.selectedPlaneId === "string") {
+    result.selectedPlaneId = keyed(saved.selectedPlaneId);
+  }
   if (typeof saved.fontSize === "number" && Number.isFinite(saved.fontSize)) {
     result.fontSize = saved.fontSize;
   }
   const activeTab: Record<string, number> = {};
-  for (const [planeId, value] of entries(saved.activeTab)) {
+  for (const [savedId, value] of entries(saved.activeTab)) {
+    const planeId = keyed(savedId);
     const id =
       typeof value === "string"
         ? idByKey.get(value)
@@ -85,9 +95,9 @@ export function fromSaved(
   }
   result.activeTab = activeTab;
   result.collapsed = Object.fromEntries(
-    entries(saved.collapsed).filter(
-      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
-    ),
+    entries(saved.collapsed)
+      .filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")
+      .map(([id, collapsed]) => [keyed(id), collapsed]),
   );
   const toolPanel = object(saved.toolPanel);
   if (typeof toolPanel.open === "boolean") result.toolPanelOpen = toolPanel.open;

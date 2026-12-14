@@ -1,6 +1,8 @@
 import { Bug, RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { commands, type DaemonStatus, type Resolved, type Settings } from "../ipc";
+import { daemonOf, findHost, USER_RUN_HINT, updateAvailable } from "../store/hosts";
+import { hostIdOfPlane } from "../store/selectors";
 import {
   busySessions,
   discardEdits,
@@ -10,6 +12,7 @@ import {
   setEdits,
 } from "../store/settings";
 import { openDaemonInfo, type HostPage as Page, useStore } from "../store/store";
+import { BehindMark } from "../ui/Badges";
 import { EffectLines, Info, type InfoTone, InlineCell } from "./controls";
 import {
   AGENT_ENV,
@@ -65,7 +68,7 @@ export function HostPage({ id, label }: { id: string; label: string }) {
   return (
     <>
       <h2>{label}</h2>
-      <DaemonCard page={page} />
+      <DaemonCard id={id} page={page} />
       {settings ? (
         <HostForm id={id} page={page} settings={settings} />
       ) : (
@@ -79,17 +82,20 @@ export function HostPage({ id, label }: { id: string; label: string }) {
   );
 }
 
-function DaemonCard({ page }: { page: Page | undefined }) {
-  const daemon = useStore((s) => s.daemon);
-  const { running, busy } = useSessionCounts();
-  const restartError = useStore((s) => s.restartError);
+function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
+  const daemon = useStore((s) => daemonOf(s, id));
+  const host = useStore((s) => findHost(s.gateways, id)?.host);
+  const { running, busy } = useSessionCounts(id);
+  const restartError = useStore((s) => (s.restartError?.host === id ? s.restartError : null));
+  const updateVersion = useStore((s) => updateAvailable(s, id));
   const settings = page?.settings;
   const pending = settings?.pendingRestart ?? false;
-  const remote = false;
+  const userRun = host?.run === "user";
   const startedAt = page?.info?.startedAt ?? null;
+  const where = userRun ? "run on the host" : host?.onThisMachine ? "local" : "remote";
   const summary =
     daemon.kind === "connected"
-      ? [`v${daemon.version}`, startedAt !== null && `up ${uptime(startedAt)}`, "local"]
+      ? [`v${daemon.version}`, startedAt !== null && `up ${uptime(startedAt)}`, where]
           .filter(Boolean)
           .join(" · ")
       : daemon.kind === "restarting"
@@ -106,34 +112,44 @@ function DaemonCard({ page }: { page: Page | undefined }) {
         <span className={styles.statusDot} data-state={daemon.kind} />
         <b>Session daemon</b>
         <span className="muted">{summary}</span>
+        {updateVersion && <BehindMark version={updateVersion} />}
         <span className={styles.spacer} />
         <button
           type="button"
           className={styles.cardIcon}
           title="Session daemon info"
           aria-label="Session daemon info"
-          onClick={() => void openDaemonInfo()}
+          onClick={() => void openDaemonInfo(id)}
         >
           <Bug size={14} />
         </button>
-        <button
-          type="button"
-          className={styles.cardIcon}
-          data-attention={pending}
-          disabled={remote || daemon.kind !== "connected"}
-          title={
-            remote
-              ? "Restarting a remote daemon comes in M2"
-              : pending
-                ? "Restart the daemon to apply saved settings"
-                : "Restart the daemon"
-          }
-          aria-label="Restart daemon"
-          onClick={() => void requestDaemonRestart()}
-        >
-          <RotateCw size={14} />
-        </button>
+        {!userRun && updateVersion && (
+          <button
+            type="button"
+            className={styles.cardButton}
+            disabled={daemon.kind !== "connected"}
+            title={`Restart on ${updateVersion}`}
+            onClick={() => void requestDaemonRestart(id, true)}
+          >
+            Update
+          </button>
+        )}
+        {!userRun && !updateVersion && (
+          <button
+            type="button"
+            className={styles.cardIcon}
+            data-attention={pending}
+            disabled={daemon.kind !== "connected"}
+            title={pending ? "Restart the daemon to apply saved settings" : "Restart the daemon"}
+            aria-label="Restart daemon"
+            onClick={() => void requestDaemonRestart(id)}
+          >
+            <RotateCw size={14} />
+          </button>
+        )}
       </div>
+      {userRun && <p className={styles.cardHint}>{USER_RUN_HINT}</p>}
+      {updateVersion && <p className={styles.cardHint}>Update available: {updateVersion}</p>}
       <dl className={styles.facts}>
         <div>
           <dt>Sessions</dt>
@@ -605,11 +621,11 @@ function CommandField({ form }: { form: FormProps }) {
   );
 }
 
-/** Running sessions from the live session list, and how many of those are busy. */
-function useSessionCounts(): { running: number; busy: number } {
+/** The host's running sessions from the live session list, and how many of those are busy. */
+function useSessionCounts(host: string): { running: number; busy: number } {
   const ids = useStore((s) =>
     Object.values(s.sessions)
-      .filter((x) => x.status.kind === "running")
+      .filter((x) => x.status.kind === "running" && hostIdOfPlane(s, x.planeId) === host)
       .map((x) => x.id)
       .join(","),
   );

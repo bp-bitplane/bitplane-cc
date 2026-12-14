@@ -2,14 +2,23 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Dialogs } from "../dialogs/Dialogs";
 import type { DaemonInfo, Settings } from "../ipc";
+import { hostId } from "../store/hosts";
 import { openSettings } from "../store/settings";
 import { applyDaemon, applySession } from "../store/store";
 import {
   ccSettings,
   connectedDaemon,
   flush,
+  gateway,
   hostSettings,
+  LOCAL,
+  LOCAL_ID,
+  localDaemon,
   mockBackend,
+  onLocal,
+  ownGateway,
+  plane,
+  planesModel,
   resolved,
   SETTINGS_PATH,
   seed,
@@ -19,6 +28,8 @@ import {
 
 const info: DaemonInfo = {
   hello: '{ "protocolVersion": 1 }',
+  gateway: "http://127.0.0.1:7420",
+  gatewayHello: null,
   pid: 42,
   executable: "/cc/bitplane-sessiond",
   bundled: "/cc/bitplane-sessiond",
@@ -41,12 +52,12 @@ function backend(settings: Settings | (() => Settings), more: Handlers = {}) {
   });
 }
 
-async function openOn(settings: Settings, more: Handlers = {}, page = "local") {
+async function openOn(settings: Settings, more: Handlers = {}, page = LOCAL_ID) {
   const mock = backend(settings, more);
-  seed({ daemon: connectedDaemon() });
+  seed({ ...onLocal(connectedDaemon()) });
   render(<Dialogs />);
   act(() => openSettings(page));
-  if (page === "local") await screen.findAllByText(SETTINGS_PATH, { exact: false });
+  if (page === LOCAL_ID) await screen.findAllByText(SETTINGS_PATH, { exact: false });
   return mock;
 }
 
@@ -58,7 +69,11 @@ describe("Settings dialog", () => {
     const mock = backend(hostSettings(DOC), {
       session_busy: ({ id }) => ({ busy: id === 2, processName: id === 2 ? "vim" : null }),
     });
-    seed({ daemon: connectedDaemon(), sessions: sessionsById(session(1, "a"), session(2, "a")) });
+    seed({
+      ...onLocal(connectedDaemon()),
+      planes: planesModel([plane("a")]),
+      sessions: sessionsById(session(1, "a"), session(2, "a")),
+    });
     render(<Dialogs />);
     act(() => openSettings());
 
@@ -75,7 +90,11 @@ describe("Settings dialog", () => {
     backend(hostSettings(DOC), {
       session_busy: ({ id }) => ({ busy: id === 2, processName: id === 2 ? "vim" : null }),
     });
-    seed({ daemon: connectedDaemon(), sessions: sessionsById(session(1, "a"), session(2, "a")) });
+    seed({
+      ...onLocal(connectedDaemon()),
+      planes: planesModel([plane("a")]),
+      sessions: sessionsById(session(1, "a"), session(2, "a")),
+    });
     render(<Dialogs />);
     act(() => openSettings());
     const card = await screen.findByRole("region", { name: "Session daemon" });
@@ -112,9 +131,11 @@ describe("Settings dialog", () => {
   it("marks the host red from hello's settings summary before settings.get answers", async () => {
     backend(() => new Promise<Settings>(() => undefined) as unknown as Settings);
     seed({
-      daemon: connectedDaemon({
-        settings: { error: null, captureError: "/bin/zsh: timed out", warnings: 0 },
-      }),
+      ...onLocal(
+        connectedDaemon({
+          settings: { error: null, captureError: "/bin/zsh: timed out", warnings: 0 },
+        }),
+      ),
     });
     render(<Dialogs />);
     act(() => openSettings());
@@ -166,6 +187,7 @@ describe("Settings dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mock.called("host_settings_set")[0]?.args).toEqual({
+      host: LOCAL,
       params: {
         revision: "r1",
         ops: [
@@ -302,6 +324,7 @@ describe("Settings dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mock.called("host_settings_set")[0]?.args).toEqual({
+      host: LOCAL,
       params: {
         revision: "r1",
         ops: [
@@ -393,9 +416,9 @@ describe("Settings dialog", () => {
     });
     expect(screen.getByText(/Saved, not in effect yet/)).toBeInTheDocument();
 
-    act(() => applyDaemon({ kind: "restarting" }));
+    act(() => applyDaemon(localDaemon({ kind: "restarting" })));
     expect(screen.getByRole("region", { name: "Session daemon" })).toHaveTextContent("Restarting…");
-    act(() => applyDaemon(connectedDaemon({ instance: "i2", restarted: true })));
+    act(() => applyDaemon(localDaemon(connectedDaemon({ instance: "i2", restarted: true }))));
 
     await waitFor(() => expect(screen.queryByText(/Saved, not in effect yet/)).toBeNull());
     expect(mock.called("host_settings_get")).toHaveLength(2);
@@ -415,7 +438,8 @@ describe("daemon restart from the card", () => {
       session_busy: ({ id }) => ({ busy: id === 2, processName: id === 2 ? "cargo" : null }),
     });
     seed({
-      daemon: connectedDaemon(),
+      ...onLocal(connectedDaemon()),
+      planes: planesModel([plane("alpha"), plane("beta")]),
       sessions: sessionsById(
         session(1, "alpha", { name: "shell" }),
         session(2, "beta", { name: "build" }),
@@ -477,7 +501,7 @@ describe("daemon restart from the card", () => {
       await screen.findByText("Couldn't restart the session daemon: no reply"),
     ).toBeInTheDocument();
 
-    act(() => applyDaemon(connectedDaemon({ instance: "i2", restarted: true })));
+    act(() => applyDaemon(localDaemon(connectedDaemon({ instance: "i2", restarted: true }))));
 
     expect(screen.queryByText("Couldn't restart the session daemon: no reply")).toBeNull();
   });
@@ -485,17 +509,118 @@ describe("daemon restart from the card", () => {
   it("shows a failed restart on the card", async () => {
     await openOn(hostSettings(DOC));
     act(() =>
-      applyDaemon({
-        kind: "failed",
-        message: "did not answer within 5s",
-        log: "/s/d.log",
-        daemonRestart: true,
-      }),
+      applyDaemon(
+        localDaemon({
+          kind: "failed",
+          message: "did not answer within 5s",
+          log: "/s/d.log",
+          daemonRestart: true,
+          gateway: false,
+        }),
+      ),
     );
     expect(screen.getByRole("region", { name: "Session daemon" })).toHaveTextContent(
       "Restart failed: did not answer within 5s Log: /s/d.log",
     );
     expect(screen.getByRole("button", { name: "Restart daemon" })).toBeDisabled();
+  });
+});
+
+describe("a daemon behind its gateway", () => {
+  /** cc's own gateway runs daemon `gatewayDaemon`; `local` runs `running`. */
+  function seedVersions(running: string, gatewayDaemon: string) {
+    const own = ownGateway();
+    if (own.status.kind === "connected") own.status.daemonVersion = gatewayDaemon;
+    seed({
+      gateways: [own],
+      daemons: { [LOCAL_ID]: connectedDaemon({ version: running }) },
+      planes: planesModel([plane("alpha")]),
+      sessions: sessionsById(session(1, "alpha", { name: "shell" })),
+    });
+  }
+
+  it("offers an update to the gateway's version, confirmed as one", async () => {
+    const mock = backend(hostSettings(DOC), {
+      session_busy: () => ({ busy: false, processName: null }),
+    });
+    seedVersions("0.1.0", "0.2.0");
+    render(<Dialogs />);
+    act(() => openSettings());
+
+    const card = await screen.findByRole("region", { name: "Session daemon" });
+    expect(card).toHaveTextContent("v0.1.0");
+    expect(card).toHaveTextContent("Update available: 0.2.0");
+    expect(within(card).getByRole("img", { name: "behind" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Restart daemon" })).toBeNull();
+
+    await userEvent.click(within(card).getByRole("button", { name: "Update" }));
+
+    const confirm = await screen.findByRole("dialog", { name: "Update restarts 1 session" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Update" }));
+    expect(mock.called("daemon_restart").map((call) => call.args.update)).toEqual([true]);
+  });
+
+  it("restarts a daemon newer than the gateway's, never updating it", async () => {
+    const mock = backend(hostSettings(DOC), {
+      session_busy: () => ({ busy: false, processName: null }),
+    });
+    seedVersions("0.3.0", "0.2.0");
+    render(<Dialogs />);
+    act(() => openSettings());
+
+    const card = await screen.findByRole("region", { name: "Session daemon" });
+    expect(card).not.toHaveTextContent("Update available");
+    expect(within(card).queryByRole("img", { name: "behind" })).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: "Restart daemon" }));
+    const confirm = await screen.findByRole("dialog", { name: "Restart the session daemon?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Restart 1 session" }));
+    expect(mock.called("daemon_restart").map((call) => call.args.update)).toEqual([false]);
+  });
+});
+
+describe("a user-run host", () => {
+  const SERVER = "http://server:7420";
+  const box = { gateway: SERVER, host: "box" };
+
+  it("shows its daemon's version, no Restart, and says to restart it there", async () => {
+    backend(hostSettings(DOC));
+    seed({
+      gateways: [
+        ownGateway(),
+        gateway(SERVER, "server", [{ key: box, run: "user", transport: "system" }]),
+      ],
+      daemons: { [hostId(box)]: connectedDaemon({ version: "0.0.9" }) },
+    });
+    render(<Dialogs />);
+    act(() => openSettings(hostId(box)));
+
+    const card = await screen.findByRole("region", { name: "Session daemon" });
+    expect(card).toHaveTextContent("v0.0.9");
+    expect(card).toHaveTextContent("run on the host");
+    expect(card).toHaveTextContent("This daemon is run on the host; restart it there");
+    expect(within(card).queryByRole("button", { name: "Restart daemon" })).toBeNull();
+    expect(card).not.toHaveTextContent("Update available");
+    expect(screen.getByRole("heading", { name: "box · via server" })).toBeInTheDocument();
+  });
+
+  it("lists every host, each with its own page", async () => {
+    const mock = backend(hostSettings(DOC));
+    seed({
+      gateways: [
+        ownGateway(),
+        gateway(SERVER, "server", [{ key: box, run: "user", transport: "system" }]),
+      ],
+      daemons: { [LOCAL_ID]: connectedDaemon(), [hostId(box)]: connectedDaemon() },
+    });
+    render(<Dialogs />);
+    act(() => openSettings(LOCAL_ID));
+    await screen.findAllByText(SETTINGS_PATH, { exact: false });
+
+    await userEvent.click(screen.getByRole("button", { name: "box" }));
+
+    await waitFor(() =>
+      expect(mock.called("host_settings_get").map((call) => call.args.host)).toEqual([LOCAL, box]),
+    );
   });
 });
 
@@ -510,7 +635,7 @@ describe("cc page", () => {
       },
       "cc",
     );
-    seed({ cc: ccSettings(), settingsPage: "cc", daemon: connectedDaemon() });
+    seed({ cc: ccSettings(), settingsPage: "cc", ...onLocal(connectedDaemon()) });
     await flush();
 
     await userEvent.click(screen.getByRole("button", { name: "Accent #ff8a4c" }));

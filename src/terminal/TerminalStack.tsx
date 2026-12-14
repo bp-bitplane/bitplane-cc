@@ -3,7 +3,15 @@ import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { commands, type SessionInfo } from "../ipc";
-import { findPlane } from "../store/selectors";
+import {
+  daemonOf,
+  hostId,
+  hostLabel,
+  hostOfPlane,
+  hostState,
+  isReconnecting,
+} from "../store/hosts";
+import { findPlane, shownHostId } from "../store/selectors";
 import { closeSession, restartSession, sendInput, useStore } from "../store/store";
 import { AgentOverlay, agentOverlaid } from "./AgentOverlay";
 import { openClickedLink } from "./links";
@@ -17,7 +25,7 @@ import styles from "./TerminalStack.module.css";
 export function TerminalStack({ visibleId }: { visibleId: number | null }) {
   const sessions = useStore(useShallow((s) => Object.values(s.sessions)));
   const fontSize = useStore((s) => s.fontSize);
-  const restarting = useStore((s) => s.daemon.kind === "restarting");
+  const restarting = useStore((s) => daemonOf(s, shownHostId(s)).kind === "restarting");
   useDisposeClosed(sessions);
 
   return (
@@ -66,12 +74,35 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
           onError={(error) => console.error(`terminal ${id}:`, error)}
         />
       )}
+      <ReconnectingOverlay planeId={session.planeId} />
       {session.agent !== null ? (
         <AgentOverlay session={session} visible={visible} />
       ) : (
         session.status.kind !== "running" && <ExitedBar session={session} />
       )}
     </section>
+  );
+}
+
+/**
+ * Over a session whose host connection dropped, or whose daemon restarts at
+ * cc's request or another client's; input is dropped meanwhile.
+ */
+function ReconnectingOverlay({ planeId }: { planeId: string }) {
+  const host = hostOfPlane(planeId);
+  const text = useStore((s) => {
+    if (!host) return null;
+    const id = hostId(host);
+    if (hostState(s, id) === "restarting") {
+      return "Restarting daemon…";
+    }
+    return isReconnecting(s, id) ? `Reconnecting to ${hostLabel(s.gateways, host)}…` : null;
+  });
+  if (text === null) return null;
+  return (
+    <div className={styles.reconnecting} role="status">
+      {text}
+    </div>
   );
 }
 

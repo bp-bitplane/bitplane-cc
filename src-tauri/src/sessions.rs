@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::gateway::Handle;
 use bitplane_protocol::session::{
     AttachmentAckParams, AttachmentError, AttachmentId, AttachmentOpenParams, AttachmentOpenResult,
     AttachmentRef, AttachmentResizeParams, Session, SessionBusyResult, SessionListResult,
     SessionOpenAgent, SessionOpenParams, SessionRef, SessionRenameParams, SessionResult,
 };
 use bitplane_protocol::{ErrorCode, Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -94,6 +94,8 @@ pub type EmitSession = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 #[derive(Debug, Clone, Default)]
 pub struct SessionConfig {
     pub shell_name: String,
+    /// Shared by every host's sessions, so a tab id names one session in cc.
+    pub ids: Arc<std::sync::atomic::AtomicU32>,
 }
 
 /// What a new session starts with besides its plane.
@@ -155,7 +157,6 @@ pub struct Sessions {
 
 #[derive(Default)]
 struct State {
-    next_id: SessionId,
     ids: HashMap<String, SessionId>,
     tabs: BTreeMap<SessionId, Tab>,
     handle: Option<Handle>,
@@ -331,7 +332,8 @@ impl Sessions {
         Ok(())
     }
 
-    /// Input for the tab's attachment, held while it is still opening.
+    /// Input for the tab's attachment, held while it is still opening and
+    /// dropped while disconnected, so it never lands in a restarted shell.
     pub fn write(&self, id: SessionId, bytes: &[u8]) -> Result<(), SessionError> {
         let mut state = self.state.lock().unwrap();
         let handle = state.handle.clone();
@@ -345,7 +347,8 @@ impl Sessions {
                 attachment,
                 data: bytes.to_vec(),
             }),
-            _ => binding.input.extend_from_slice(bytes),
+            (None, Some(_)) => binding.input.extend_from_slice(bytes),
+            (_, None) => {}
         }
         Ok(())
     }
@@ -427,11 +430,11 @@ impl Sessions {
     }
 
     fn upsert(&self, state: &mut State, session: Session) -> (SessionInfo, Option<SessionEvent>) {
-        let next = state.next_id + 1;
-        let id = *state.ids.entry(session.id.clone()).or_insert(next);
-        if id == next {
-            state.next_id = next;
-        }
+        let ids = &self.config.ids;
+        let id = *state
+            .ids
+            .entry(session.id.clone())
+            .or_insert_with(|| ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
         let info = SessionInfo {
             id,
             plane_id: session
@@ -497,17 +500,18 @@ impl Sessions {
         }
     }
 
+    fn disconnected(&self) {
+        let mut state = self.state.lock().unwrap();
+        forget_connection(&mut state);
+        state.handle = None;
+    }
+
     fn connected(&self, handle: Handle) {
         let connection = {
             let mut state = self.state.lock().unwrap();
-            state.connection += 1;
+            forget_connection(&mut state);
             state.handle = Some(handle.clone());
-            state.attachments.clear();
-            state.early.clear();
             state.listing = Some(Touched::default());
-            for binding in state.tabs.values_mut().filter_map(|t| t.binding.as_mut()) {
-                binding.attachment = None;
-            }
             state.connection
         };
         let me = self.me.clone();
@@ -713,6 +717,12 @@ impl Subscriber for Subscription {
         }
     }
 
+    fn disconnected(&self) {
+        if let Some(sessions) = self.0.upgrade() {
+            sessions.disconnected();
+        }
+    }
+
     fn event(&self, event: Notification) {
         if let Some(sessions) = self.0.upgrade() {
             sessions.event(event);
@@ -729,6 +739,17 @@ impl Subscriber for Subscription {
 impl From<Failure> for SessionError {
     fn from(failure: Failure) -> Self {
         SessionError::Daemon(failure.to_string())
+    }
+}
+
+/// Drops what lived on the previous connection, input typed for it included.
+fn forget_connection(state: &mut State) {
+    state.connection += 1;
+    state.attachments.clear();
+    state.early.clear();
+    for binding in state.tabs.values_mut().filter_map(|t| t.binding.as_mut()) {
+        binding.attachment = None;
+        binding.input.clear();
     }
 }
 

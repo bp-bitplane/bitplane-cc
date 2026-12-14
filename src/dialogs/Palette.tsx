@@ -1,4 +1,5 @@
 import type { PlaneRow } from "../ipc";
+import { planeName } from "../store/hosts";
 import { resumableAgents, sessionsOf } from "../store/selectors";
 import { closeDialog, resumeAgent, selectPlane, useStore } from "../store/store";
 import { PlaneBadges } from "../ui/Badges";
@@ -13,7 +14,7 @@ export function Palette() {
   const agents = useStore((s) => s.agents);
   const actions: Action[] = resumableAgents({ agents, planes }).map(({ agent, planeId }) => ({
     key: agent.agentSession,
-    label: `Resume agent session ${agent.name ?? agent.agentSession} in ${planeId}`,
+    label: `Resume agent session ${agent.name ?? agent.agentSession} in ${planeName(planeId)}`,
     run: () => resumeAgent(agent, planeId),
   }));
   const { matches, index, choose, input } = useListbox<Match>(

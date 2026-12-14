@@ -6,16 +6,16 @@
 import { commands, type SettingsError } from "../ipc";
 import { applyAccent } from "../settings/accent";
 import { type Edits, rebase, toOps } from "../settings/draft";
+import { hostKeyOf } from "./hosts";
+import { hostIdOfPlane, shownHostId } from "./selectors";
 import { type HostPage, type RestartSession, useStore } from "./store";
-
-/** The only host until M2 brings remote ones. */
-export const LOCAL_HOST = "local";
 
 const get = useStore.getState;
 const set = useStore.setState;
 
-export function openSettings(page: string = get().settingsPage ?? LOCAL_HOST): void {
-  set({ settingsPage: page });
+/** Opens on `page`, else the last one, else the shown plane's host. */
+export function openSettings(page?: string): void {
+  set({ settingsPage: page ?? get().settingsPage ?? shownHostId(get()) ?? "cc" });
 }
 
 export function closeSettings(): void {
@@ -27,14 +27,16 @@ export function toggleSettings(): void {
   else closeSettings();
 }
 
-/** Reads the host's settings and the daemon's process. */
+/** Reads the host's settings and the daemon's process; `id` is a host id. */
 export async function loadHost(id: string): Promise<void> {
+  const key = hostKeyOf(id);
+  if (!key) return;
   const [settings, info] = await Promise.all([
-    commands.hostSettingsGet().then(
+    commands.hostSettingsGet(key).then(
       (settings) => ({ settings, loadError: null }),
       (error: unknown) => ({ settings: null, loadError: settingsMessage(error) }),
     ),
-    commands.daemonInfo().catch(() => null),
+    commands.daemonInfo(key).catch(() => null),
   ]);
   updateHost(id, (page) => ({
     ...(settings.settings || !page.settings ? settings : { loadError: settings.loadError }),
@@ -53,18 +55,19 @@ export function discardEdits(id: string): void {
 /** One `settings.set` with every edit; a file changed since is read again and the draft rebased on it. */
 export async function saveEdits(id: string): Promise<void> {
   const page = get().hosts[id];
-  if (!page?.settings || page.saving) return;
+  const key = hostKeyOf(id);
+  if (!page?.settings || page.saving || !key) return;
   const { settings, edits } = page;
   updateHost(id, () => ({ saving: true, saveError: null }));
   try {
-    const saved = await commands.hostSettingsSet({
+    const saved = await commands.hostSettingsSet(key, {
       revision: settings.revision,
       ops: toOps(edits),
     });
     updateHost(id, () => ({ settings: saved, edits: {}, conflict: false, saving: false }));
   } catch (error) {
     if (isSettingsError(error) && error.code === "changed") {
-      const fresh = await commands.hostSettingsGet().catch(() => null);
+      const fresh = await commands.hostSettingsGet(key).catch(() => null);
       updateHost(id, (page) =>
         fresh
           ? {
@@ -99,36 +102,42 @@ export async function pickAccent(accent: string): Promise<void> {
   }
 }
 
-/** A daemon restart ends every session's processes, so running ones are confirmed first. */
-export async function requestDaemonRestart(): Promise<void> {
-  const sessions = await busySessions(runningSessions());
+/**
+ * A daemon restart ends every session's processes on its host, so running ones
+ * are confirmed first. `update` starts the gateway's daemon version instead.
+ */
+export async function requestDaemonRestart(host: string, update = false): Promise<void> {
+  const sessions = await busySessions(runningSessions(host));
   if (sessions.length === 0) {
-    await restartDaemon();
+    await restartDaemon(host, update);
     return;
   }
-  set({ dialog: { kind: "confirmRestart", sessions } });
+  set({ dialog: { kind: "confirmRestart", host, sessions, update } });
 }
 
-export async function restartDaemon(): Promise<void> {
+export async function restartDaemon(host: string, update = false): Promise<void> {
   if (get().dialog?.kind === "confirmRestart") set({ dialog: null });
-  const daemon = get().daemon;
-  const instance = daemon.kind === "connected" ? daemon.instance : "";
+  const key = hostKeyOf(host);
+  if (!key) return;
+  const daemon = get().daemons[host];
+  const instance = daemon?.kind === "connected" ? daemon.instance : "";
   set({ restartError: null });
   try {
-    await commands.daemonRestart();
+    await commands.daemonRestart(key, update);
   } catch (error) {
     const message = String(error);
-    set({ restartError: { message, instance } });
+    set({ restartError: { host, message, instance } });
     if (get().settingsPage === null) {
-      set({ notice: `Couldn't restart the session daemon: ${message}` });
+      set({ notice: `Couldn't ${update ? "update" : "restart"} the session daemon: ${message}` });
     }
   }
 }
 
-/** The running sessions' ids. */
-export function runningSessions(): number[] {
-  return Object.values(get().sessions)
-    .filter((s) => s.status.kind === "running")
+/** The running sessions' ids on `host`. */
+export function runningSessions(host: string): number[] {
+  const state = get();
+  return Object.values(state.sessions)
+    .filter((s) => s.status.kind === "running" && hostIdOfPlane(state, s.planeId) === host)
     .map((s) => s.id);
 }
 

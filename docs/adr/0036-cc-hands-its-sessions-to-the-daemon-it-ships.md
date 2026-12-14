@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by bitplane-gateway ADR 0038 and ADR 0040
 date: 2026-12-12
 ---
 

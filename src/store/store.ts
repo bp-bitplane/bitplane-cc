@@ -10,6 +10,7 @@ import {
   type AgentInfo,
   type AgentKindInfo,
   type AgentOpen,
+  type AppStatus,
   type CcSettings,
   type CreateArgs,
   type CreateEvent,
@@ -22,7 +23,12 @@ import {
   events,
   type FilesEvent,
   type FileTabsEvent,
+  type GatewayView,
   type GitTarget,
+  type HostAgentKinds,
+  type HostDaemonStatus,
+  type HostKey,
+  type HubSnapshot,
   type OpenError,
   type PlaneRow,
   type PlanesModel,
@@ -31,7 +37,6 @@ import {
   type SessionEvent,
   type SessionInfo,
   type Settings,
-  type Snapshot,
   type SourceControlEvent,
 } from "../ipc";
 import { detectPlatform, type Platform } from "../keymap";
@@ -40,11 +45,13 @@ import type { Edits } from "../settings/draft";
 import { type FileTab, type FileTabKey, type FileTabMode, fileTabKey } from "../tabs/fileTabs";
 import { toolPanelView } from "../tool-bar/toolPanelView";
 import type { Tool } from "../tool-bar/tools";
+import { allHosts, hostId, hostOfPlane, isStale, ownLocalHost, planeKey, planeName } from "./hosts";
 import {
   activeSession,
   activeTabId,
   fileTabsOf,
   findPlane,
+  hostIdOfPlane,
   sessionOfAgent,
   sessionsOf,
   shownPlaneId,
@@ -70,12 +77,30 @@ export type Dialog =
       initial: CreateArgs | null;
       failure: CreateFailure | null;
       duplicateOf: string | null;
+      /** The host it creates on; the picker starts here. */
+      host: HostKey | null;
     }
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
-  | { kind: "daemonInfo"; info: DaemonInfo | null }
-  | { kind: "confirmUpdate"; busy: number }
-  | { kind: "confirmRestart"; sessions: RestartSession[] };
+  | { kind: "daemonInfo"; host: string; info: DaemonInfo | null }
+  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean }
+  | { kind: "gateways" };
+
+/** A sidebar row: the plane with its host, greyed while the host isn't ready. */
+export interface ShownPlane extends PlaneRow {
+  host: HostKey;
+  stale: boolean;
+}
+
+/** Every host's planes as one list, sorted by plane id. */
+export interface MergedPlanes {
+  status: AppStatus;
+  planesDir: string | null;
+  planesDirExists: boolean;
+  refreshedAt: number | null;
+  envWarning: string | null;
+  planes: ShownPlane[];
+}
 
 /** A running session a daemon restart ends, as the confirmation lists it. */
 export interface RestartSession {
@@ -111,12 +136,19 @@ export interface CreateFailure {
 
 export interface State {
   platform: Platform;
-  planes: PlanesModel;
+  /** Derived from `hostPlanes`, `gateways` and `daemons`. */
+  planes: MergedPlanes;
+  /** Host id → its last plane list, kept while the host isn't ready. */
+  hostPlanes: Record<string, PlanesModel>;
+  /** Every gateway, cc's own first, with the hosts it lists. */
+  gateways: GatewayView[];
+  /** The host the sidebar shows, as a host id; `null` for all. */
+  hostFilter: string | null;
   sessions: Record<number, SessionInfo>;
   /** Agents by their agent session id; a tab finds its own by its `key`. */
   agents: Record<string, AgentInfo>;
-  /** The agent kinds the daemon can launch, or why not; the launcher lists them. */
-  agentKinds: AgentKindInfo[];
+  /** Host id → the agent kinds its daemon can launch, or why not. */
+  agentKinds: Record<string, AgentKindInfo[]>;
   /** Plane id → its create, the latest when there are several. */
   creates: Record<string, CreateInfo>;
   /** New plane id → the plane it duplicates, while its create runs. */
@@ -133,10 +165,8 @@ export interface State {
   /** Planes showing the dismissible "Post-create script failed" banner. */
   scriptFailed: Record<string, true>;
   notice: string | null;
-  /** cc's connection to this host's session daemon. */
-  daemon: DaemonStatus;
-  /** Later was chosen for the daemon update; asked again on the next launch. */
-  updateDeferred: boolean;
+  /** Host id → cc's connection to that host's session daemon. */
+  daemons: Record<string, DaemonStatus>;
   toolPanelOpen: boolean;
   /** The tool the panel shows when open; kept while it's collapsed. */
   activeTool: Tool;
@@ -149,14 +179,14 @@ export interface State {
   repoCollapsed: Record<string, boolean>;
   /** Plane id → folders expanded in Files, as tree paths; never saved. */
   filesExpanded: Record<string, string[]>;
-  /** The Settings dialog's page, `"cc"` or a host id; `null` while closed. */
+  /** The Settings dialog's page, `"cc"` or a host id (see `hostId`); `null` while closed. */
   settingsPage: string | null;
   /** cc's own settings file, as cc started with it plus the UI's changes. */
   cc: CcSettings | null;
   ccError: string | null;
   hosts: Record<string, HostPage>;
   /** The last daemon restart this window asked for was refused by `instance`, which a new instance clears. */
-  restartError: { message: string; instance: string } | null;
+  restartError: { host: string; message: string; instance: string } | null;
 }
 
 /** The last Source control read, for one plane. */
@@ -170,17 +200,13 @@ export interface SourceControl {
 
 export const initialState = (): State => ({
   platform: detectPlatform(),
-  planes: {
-    status: { kind: "loading" },
-    planesDir: null,
-    planesDirExists: false,
-    refreshedAt: null,
-    envWarning: null,
-    planes: [],
-  },
+  planes: emptyPlanes(),
+  hostPlanes: {},
+  gateways: [],
+  hostFilter: null,
   sessions: {},
   agents: {},
-  agentKinds: [],
+  agentKinds: {},
   creates: {},
   duplicates: {},
   selectedPlaneId: null,
@@ -191,8 +217,7 @@ export const initialState = (): State => ({
   fontSize: DEFAULT_FONT_SIZE,
   scriptFailed: {},
   notice: null,
-  daemon: { kind: "connecting" },
-  updateDeferred: false,
+  daemons: {},
   toolPanelOpen: false,
   activeTool: "sourceControl",
   toolPanelWidth: DEFAULT_TOOL_PANEL_WIDTH,
@@ -243,20 +268,19 @@ export async function connect(): Promise<() => void> {
     events.planesChanged.listen((e) => applyPlanes(e.payload)),
     events.sessionChanged.listen((e) => applySession(e.payload)),
     events.agentChanged.listen((e) => applyAgent(e.payload)),
-    events.agentKindsChanged.listen((e) => set({ agentKinds: e.payload })),
+    events.agentKindsChanged.listen((e) => applyAgentKinds(e.payload)),
     events.createChanged.listen((e) => applyCreate(e.payload)),
     events.sourceControlChanged(here).listen((e) => applySourceControl(e.payload)),
     events.filesChanged(here).listen((e) => applyFilesChanged(e.payload)),
     events.fileTabsChanged(here).listen((e) => applyFileTabsChanged(e.payload)),
     events.createLog.listen((e) => applyCreateLog(e.payload)),
     events.daemonChanged.listen((e) => applyDaemon(e.payload)),
+    events.gatewaysChanged.listen((e) => applyGateways(e.payload)),
     events.ccSettingsChanged.listen((e) => applyCcSettings(e.payload)),
   ]);
   const cc = await commands.ccSettings().catch(() => null);
   if (cc) applyCcSettings(cc);
   loadSnapshot(await commands.snapshot());
-  const daemon = await commands.daemonStatus().catch(() => null);
-  if (daemon) applyDaemon(daemon);
   loadUiState(await commands.uiStateLoad().catch(() => null));
   const stopSaving = saveUiStateOnChange();
   const stopGitWatch = followGitWatch();
@@ -268,7 +292,7 @@ export async function connect(): Promise<() => void> {
 }
 
 export function loadUiState(json: string | null): void {
-  const saved = fromSaved(json, get().sessions);
+  const saved = fromSaved(json, get().sessions, ownLocalHost(get().gateways));
   if (saved.fontSize !== undefined) saved.fontSize = clampFontSize(saved.fontSize);
   if (saved.toolPanelWidth !== undefined) {
     saved.toolPanelWidth = clampToolPanelWidth(saved.toolPanelWidth);
@@ -296,7 +320,7 @@ export function saveUiStateOnChange(): () => void {
   };
 }
 
-export function loadSnapshot(snapshot: Snapshot): void {
+export function loadSnapshot(snapshot: HubSnapshot): void {
   const sessions = Object.fromEntries(snapshot.sessions.map((s) => [s.id, s]));
   const agents = Object.fromEntries(snapshot.agents.map((a) => [a.agentSession, a]));
   const creates: Record<string, CreateInfo> = {};
@@ -308,18 +332,39 @@ export function loadSnapshot(snapshot: Snapshot): void {
   for (const create of Object.values(creates)) {
     if (create.status.kind === "scriptFailed") scriptFailed[create.id] = true;
   }
-  set({
-    planes: snapshot.planes,
-    sessions,
-    agents,
-    agentKinds: snapshot.agentKinds,
-    creates,
-    scriptFailed,
+  const byHost = <T>(value: (host: HubSnapshot["hosts"][number]) => T) =>
+    Object.fromEntries(snapshot.hosts.map((host) => [hostId(host.host), value(host)]));
+  setMirror({
+    gateways: snapshot.gateways,
+    hostPlanes: byHost((host) => host.planes),
+    daemons: byHost((host) => host.daemon),
   });
+  set({ sessions, agents, creates, scriptFailed, agentKinds: byHost((host) => host.agentKinds) });
 }
 
-export function applyPlanes(planes: PlanesModel): void {
-  set({ planes });
+export function applyPlanes(model: PlanesModel): void {
+  setMirror({ hostPlanes: { ...get().hostPlanes, [hostId(model.host)]: model } });
+}
+
+export function applyGateways(gateways: GatewayView[]): void {
+  setMirror({ gateways });
+}
+
+export function applyAgentKinds({ host, kinds }: HostAgentKinds): void {
+  set((state) => ({ agentKinds: { ...state.agentKinds, [hostId(host)]: kinds } }));
+}
+
+/** The sidebar's host filter; `null` shows every host. */
+export function setHostFilter(id: string | null): void {
+  set({ hostFilter: id });
+}
+
+/** The planes the sidebar lists: every host's, or the filtered host's. */
+export function visiblePlanes(state: Pick<State, "planes" | "hostFilter">): ShownPlane[] {
+  const filter = state.hostFilter;
+  return filter === null
+    ? state.planes.planes
+    : state.planes.planes.filter((plane) => hostId(plane.host) === filter);
 }
 
 export function applySession({ id, session }: SessionEvent): void {
@@ -574,7 +619,7 @@ export function goToTab(position: number): void {
 }
 
 export function cyclePlane(delta: number): void {
-  const rows = get().planes.planes;
+  const rows = visiblePlanes(get());
   if (rows.length === 0) return;
   const index = rows.findIndex((p) => p.id === get().selectedPlaneId);
   const start = index === -1 ? (delta > 0 ? -1 : 0) : index;
@@ -583,7 +628,7 @@ export function cyclePlane(delta: number): void {
 }
 
 export function goToPlane(position: number): void {
-  const target = get().planes.planes[position - 1];
+  const target = visiblePlanes(get())[position - 1];
   if (target) selectPlane(target.id);
 }
 
@@ -592,7 +637,7 @@ export function toggleCollapsed(planeId: string, collapsed: boolean): void {
 }
 
 export function setAllCollapsed(collapsed: boolean): void {
-  const rows = get().planes.planes;
+  const rows = visiblePlanes(get());
   set({ collapsed: Object.fromEntries(rows.map((p) => [p.id, collapsed])) });
 }
 
@@ -604,12 +649,23 @@ export function togglePalette(): void {
   set((state) => ({ dialog: state.dialog?.kind === "palette" ? null : { kind: "palette" } }));
 }
 
+/** The picker starts on the selected plane's host, else this machine's. */
 export function openCreateDialog(): void {
-  set({ dialog: { kind: "create", initial: null, failure: null, duplicateOf: null } });
+  const state = get();
+  const selected = state.selectedPlaneId ? hostOfPlane(state.selectedPlaneId) : null;
+  set({
+    dialog: {
+      kind: "create",
+      initial: null,
+      failure: null,
+      duplicateOf: null,
+      host: selected ?? ownLocalHost(state.gateways),
+    },
+  });
 }
 
 /** Branch and id start empty: a branch can't be checked out in two worktrees at once. */
-export function openDuplicateDialog(plane: PlaneRow): void {
+export function openDuplicateDialog(plane: ShownPlane): void {
   set({
     dialog: {
       kind: "create",
@@ -623,8 +679,32 @@ export function openDuplicateDialog(plane: PlaneRow): void {
       },
       failure: null,
       duplicateOf: plane.id,
+      host: plane.host,
     },
   });
+}
+
+export function openGatewaysDialog(): void {
+  set({ dialog: { kind: "gateways" } });
+}
+
+/** Adds a gateway by URL, or renames one; cc connects to it at once. */
+export async function setGateway(url: string, name: string | null): Promise<void> {
+  const cc = await commands.gatewaySet(url, name);
+  applyCcSettings(cc);
+}
+
+export async function removeGateway(url: string): Promise<void> {
+  const cc = await commands.gatewayRemove(url);
+  applyCcSettings(cc);
+}
+
+export async function retryGateway(url: string): Promise<void> {
+  await commands.gatewayRetry(url);
+}
+
+export async function revealGatewayConfig(): Promise<void> {
+  await reportFailure(commands.gatewayRevealConfig());
 }
 
 export function closeDialog(): void {
@@ -635,10 +715,11 @@ export function dismissNotice(): void {
   set({ notice: null });
 }
 
-/** Open the daemon info: its process, paths and last `hello` reply. */
-export async function openDaemonInfo(): Promise<void> {
-  const info = await commands.daemonInfo().catch(() => null);
-  set({ dialog: { kind: "daemonInfo", info } });
+/** Open a host's daemon info: its process, paths and last `hello` reply. */
+export async function openDaemonInfo(host: string): Promise<void> {
+  const key = hostKey(host);
+  const info = key ? await commands.daemonInfo(key).catch(() => null) : null;
+  set({ dialog: { kind: "daemonInfo", host, info } });
 }
 
 export function applyCcSettings(cc: CcSettings): void {
@@ -646,36 +727,23 @@ export function applyCcSettings(cc: CcSettings): void {
   applyAccent(cc.accent, cc.defaultAccent);
 }
 
-/** Terminal input; dropped while the daemon restarts, as its sessions are going away. */
+/** Terminal input; dropped while its host isn't connected, as a restart may be under way. */
 export function sendInput(sessionId: number, data: string): void {
-  if (get().daemon.kind === "restarting") return;
+  const state = get();
+  const session = state.sessions[sessionId];
+  const host = session ? hostIdOfPlane(state, session.planeId) : null;
+  if (host !== null && state.daemons[host] && state.daemons[host].kind !== "connected") return;
   void ptyWrite(sessionId, data).catch(() => undefined);
 }
 
-/** A daemon update waiting on busy sessions asks once, unless deferred. */
-export function applyDaemon(daemon: DaemonStatus): void {
-  set({ daemon });
-  const update = daemon.kind === "connected" ? daemon.update : null;
-  const state = get();
-  if (update && !state.updateDeferred && !state.dialog) {
-    set({ dialog: { kind: "confirmUpdate", busy: update.busy } });
-  }
+export function applyDaemon({ host, status }: HostDaemonStatus): void {
+  setMirror({ daemons: { ...get().daemons, [hostId(host)]: status } });
 }
 
-/** Hand the sessions to cc's daemon now, restarting the busy ones. */
-export async function updateDaemonNow(): Promise<void> {
-  set({ dialog: null });
-  await commands.daemonUpdateNow();
-}
-
-/** Keep the old daemon for this run. */
-export function deferDaemonUpdate(): void {
-  set({ dialog: null, updateDeferred: true });
-}
-
-/** Try reaching the session daemon again now, instead of after the backoff. */
-export async function retryDaemon(): Promise<void> {
-  await commands.daemonRetry();
+/** Try reaching a host's daemon again now, instead of after the backoff. */
+export async function retryDaemon(host: string): Promise<void> {
+  const key = hostKey(host);
+  if (key) await commands.daemonRetry(key);
 }
 
 /** Have the daemon re-read the plane list (also every Retry). */
@@ -687,25 +755,27 @@ export async function refresh(): Promise<void> {
   await Promise.all([reportFailure(commands.refresh()), planeId && loadSourceControl(planeId)]);
 }
 
-/** `mkdir` a draft plane, then select it, which opens a session. */
-export async function createDraft(id: string): Promise<void> {
-  await commands.planeCreateDraft(id);
+/** `mkdir` a draft plane on `host`, then select it, which opens a session. */
+export async function createDraft(host: HostKey, id: string): Promise<void> {
+  await commands.planeCreateDraft(host, id);
   closeDialog();
-  selectPlane(id);
+  selectPlane(planeKey(host, id));
 }
 
 export async function createPlane(
+  host: HostKey,
   args: CreateArgs,
   duplicateOf: string | null = null,
 ): Promise<void> {
-  await commands.planeCreate(args);
+  await commands.planeCreate(host, args);
+  const key = planeKey(host, args.id);
   if (duplicateOf !== null) {
-    set((state) => ({ duplicates: { ...state.duplicates, [args.id]: duplicateOf } }));
+    set((state) => ({ duplicates: { ...state.duplicates, [key]: duplicateOf } }));
   }
   closeDialog();
   // Not `selectPlane`: the "creating" row may not have arrived yet, and a
   // shell must never start in a half-built plane.
-  set({ selectedPlaneId: args.id, notice: null });
+  set({ selectedPlaneId: key, notice: null });
 }
 
 export async function cancelCreate(planeId: string): Promise<void> {
@@ -909,6 +979,8 @@ function openLauncherIfEmpty(planeId: string): void {
  * likely just created and isn't listed yet; the backend knows its root.
  */
 function openable(state: State, planeId: string): boolean {
+  const host = hostIdOfPlane(state, planeId);
+  if (host !== null && isStale(state, host)) return false;
   const plane = findPlane(state, planeId);
   return !plane || plane.kind === "plane" || plane.kind === "draft";
 }
@@ -965,13 +1037,14 @@ async function onCreateFinished(create: CreateInfo): Promise<void> {
       set({
         dialog: {
           kind: "create",
-          initial: create.args ?? emptyCreateArgs(create.id),
+          initial: create.args ?? emptyCreateArgs(planeName(create.id)),
           failure: {
             envelope,
             log: envelope?.error === "create_aborted" ? create.log : null,
             retryable,
           },
           duplicateOf,
+          host: hostOfPlane(create.id),
         },
       });
       break;
@@ -1008,4 +1081,70 @@ function shownToolPlaneId(): string | null {
   if (!state.toolPanelOpen) return null;
   const view = toolPanelView(state);
   return view.screen === null ? view.planeId : null;
+}
+
+function emptyPlanes(): MergedPlanes {
+  return {
+    status: { kind: "loading" },
+    planesDir: null,
+    planesDirExists: false,
+    refreshedAt: null,
+    envWarning: null,
+    planes: [],
+  };
+}
+
+/** Sets mirrored host state and derives the merged plane list from it. */
+function setMirror(partial: Partial<Pick<State, "hostPlanes" | "gateways" | "daemons">>): void {
+  set((state) => {
+    const next = { ...state, ...partial };
+    return { ...partial, planes: mergePlanes(next) };
+  });
+}
+
+/**
+ * Every listed host's planes, sorted by plane id; a host its gateway no
+ * longer lists is left out. The first host's directory and status stand for
+ * the list.
+ */
+export function mergePlanes(
+  state: Pick<State, "hostPlanes" | "gateways" | "daemons">,
+): MergedPlanes {
+  const order = allHosts(state.gateways).map(({ host }) => hostId(host.key));
+  const ids =
+    state.gateways.length > 0
+      ? order.filter((id) => state.hostPlanes[id])
+      : Object.keys(state.hostPlanes);
+  const models = ids.flatMap((id) => {
+    const model = state.hostPlanes[id];
+    return model ? [model] : [];
+  });
+  const rank = (host: HostKey) => order.indexOf(hostId(host));
+  const planes = models
+    .flatMap((model) =>
+      model.planes.map((row) => ({
+        ...row,
+        host: model.host,
+        stale: isStale(state, hostId(model.host)),
+      })),
+    )
+    .sort((a, b) => (a.name === b.name ? rank(a.host) - rank(b.host) : a.name < b.name ? -1 : 1));
+  const primary = models[0];
+  if (!primary) return emptyPlanes();
+  const status = models.some((model) => model.status.kind === "ready")
+    ? ({ kind: "ready" } as const)
+    : primary.status;
+  return {
+    status,
+    planesDir: primary.planesDir,
+    planesDirExists: primary.planesDirExists,
+    refreshedAt: primary.refreshedAt,
+    envWarning: models.find((model) => model.envWarning)?.envWarning ?? null,
+    planes,
+  };
+}
+
+function hostKey(id: string): HostKey | null {
+  const [gateway, host] = id.split("\u001f");
+  return gateway !== undefined && host !== undefined ? { gateway, host } : null;
 }

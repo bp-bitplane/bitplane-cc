@@ -1,7 +1,8 @@
 import { ExternalLink } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { commands, type FileContents, type FileDiff, type FileText } from "../ipc";
-import { findPlane } from "../store/selectors";
+import { planeName } from "../store/hosts";
+import { findPlane, NOT_ON_THIS_MACHINE, onThisMachine } from "../store/selectors";
 import {
   type DiffStyle,
   onFileTabsSignal,
@@ -70,6 +71,7 @@ export function FileTabView({ tab }: { tab: FileTab }) {
       ? content.text.contents
       : null;
   // A rendered document has no single-column diff form, so a diff previews only in Split.
+  const local = useStore((s) => onThisMachine(s, planeId));
   const previewable =
     markdown !== null || (isMarkdown(path) && patch !== null && diffStyle === "split");
   const preview = previewable && (tab.preview ?? markdown !== null);
@@ -95,7 +97,12 @@ export function FileTabView({ tab }: { tab: FileTab }) {
   const setPreview = (on: boolean) => setFileTabPreview(planeId, fileTabKey(tab), on);
   const open = () => void openFile(planeId, path, line);
   const openButton = (
-    <button type="button" onClick={open}>
+    <button
+      type="button"
+      onClick={open}
+      disabled={!local}
+      title={local ? undefined : NOT_ON_THIS_MACHINE}
+    >
       Open in VS Code
     </button>
   );
@@ -133,8 +140,9 @@ export function FileTabView({ tab }: { tab: FileTab }) {
         <button
           type="button"
           className={styles.icon}
-          title="Open in VS Code"
+          title={local ? "Open in VS Code" : NOT_ON_THIS_MACHINE}
           aria-label="Open in VS Code"
+          disabled={!local}
           onClick={open}
         >
           <ExternalLink size={14} />
@@ -329,11 +337,11 @@ function TooLarge({
 /** The Tool panel's notices, for a plane the File tab can't read. */
 function PlaneNotice({ planeId, creating }: { planeId: string; creating: boolean }) {
   return creating ? (
-    <Centered title={`${planeId} is being created`}>
+    <Centered title={`${planeName(planeId)} is being created`}>
       <p>Files are available once it's ready.</p>
     </Centered>
   ) : (
-    <Centered title={`${planeId} is gone`}>
+    <Centered title={`${planeName(planeId)} is gone`}>
       <p>Its plane root no longer exists.</p>
     </Centered>
   );

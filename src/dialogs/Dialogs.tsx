@@ -3,17 +3,12 @@ import { Log } from "../create-plane/CreateProgress";
 import type { DaemonInfo } from "../ipc";
 import { toOps } from "../settings/draft";
 import { SettingsDialog } from "../settings/SettingsDialog";
+import { daemonOf, planeName } from "../store/hosts";
 import { sessionTitle } from "../store/selectors";
-import { LOCAL_HOST, restartDaemon } from "../store/settings";
-import {
-  closeDialog,
-  closeSession,
-  deferDaemonUpdate,
-  type RestartSession,
-  updateDaemonNow,
-  useStore,
-} from "../store/store";
+import { restartDaemon } from "../store/settings";
+import { closeDialog, closeSession, type RestartSession, useStore } from "../store/store";
 import styles from "./Dialogs.module.css";
+import { GatewaysDialog } from "./GatewaysDialog";
 import { Launcher } from "./Launcher";
 import { DialogActions, Modal } from "./Modal";
 import { Palette } from "./Palette";
@@ -41,6 +36,7 @@ function Dialog() {
           initial={dialog.initial}
           failure={dialog.failure}
           duplicateOf={dialog.duplicateOf}
+          host={dialog.host}
         />
       );
     case "createLog":
@@ -71,53 +67,39 @@ function Dialog() {
         </Modal>
       );
     case "daemonInfo":
-      return <DaemonInfoDialog info={dialog.info} />;
-    case "confirmUpdate":
-      return <ConfirmUpdateDialog busy={dialog.busy} />;
+      return <DaemonInfoDialog host={dialog.host} info={dialog.info} />;
     case "confirmRestart":
-      return <ConfirmRestartDialog sessions={dialog.sessions} />;
+      return (
+        <ConfirmRestartDialog
+          host={dialog.host}
+          sessions={dialog.sessions}
+          update={dialog.update}
+        />
+      );
+    case "gateways":
+      return <GatewaysDialog />;
     default:
       return null;
   }
 }
 
-function ConfirmUpdateDialog({ busy }: { busy: number }) {
-  const sessions = busy === 1 ? "1 session" : `${busy} sessions`;
-  return (
-    <Modal label={`Update restarts ${sessions}`} onClose={deferDaemonUpdate}>
-      <div className={styles.body}>
-        <h3>Update restarts {sessions}</h3>
-        <p>
-          This version of cc comes with a newer session daemon. Switching to it restarts every
-          session, ending what runs in the busy ones; agents resume their conversations.
-        </p>
-        <DialogActions>
-          <button type="button" onClick={deferDaemonUpdate}>
-            Later
-          </button>
-          <button
-            type="button"
-            className="primary"
-            // biome-ignore lint/a11y/noAutofocus: Enter confirms, like a native sheet
-            autoFocus
-            onClick={() => void updateDaemonNow()}
-          >
-            Restart now
-          </button>
-        </DialogActions>
-      </div>
-    </Modal>
-  );
-}
-
-function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
+function ConfirmRestartDialog({
+  host,
+  sessions,
+  update,
+}: {
+  host: string;
+  sessions: RestartSession[];
+  update: boolean;
+}) {
   const all = useStore((s) => s.sessions);
-  const unsaved = useStore((s) => toOps(s.hosts[LOCAL_HOST]?.edits ?? {}).length);
+  const unsaved = useStore((s) => toOps(s.hosts[host]?.edits ?? {}).length);
   const count = sessions.length === 1 ? "1 session" : `${sessions.length} sessions`;
+  const title = update ? `Update restarts ${count}` : "Restart the session daemon?";
   return (
-    <Modal label="Restart the session daemon?" onClose={closeDialog}>
+    <Modal label={title} onClose={closeDialog}>
       <div className={styles.body}>
-        <h3>Restart the session daemon?</h3>
+        <h3>{title}</h3>
         <p>
           Every session's processes end. Sessions come back as fresh shells in their planes, and
           agents resume their conversations.
@@ -128,7 +110,7 @@ function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
             return (
               <li key={id} data-busy={busy !== null}>
                 <span>{session ? sessionTitle(session) : `Session ${id}`}</span>
-                <span className="muted">{session?.planeId}</span>
+                <span className="muted">{session && planeName(session.planeId)}</span>
                 {busy !== null && <span className={styles.busy}>{busy}</span>}
               </li>
             );
@@ -144,8 +126,12 @@ function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
           <button type="button" onClick={closeDialog}>
             Cancel
           </button>
-          <button type="button" className="primary" onClick={() => void restartDaemon()}>
-            Restart {count}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void restartDaemon(host, update)}
+          >
+            {update ? "Update" : `Restart ${count}`}
           </button>
         </DialogActions>
       </div>
@@ -156,9 +142,9 @@ function ConfirmRestartDialog({ sessions }: { sessions: RestartSession[] }) {
 function CreateLogDialog({ planeId }: { planeId: string }) {
   const log = useStore((s) => s.creates[planeId]?.log ?? "");
   return (
-    <Modal label={`bp create ${planeId} log`} onClose={closeDialog} wide>
+    <Modal label={`bp create ${planeName(planeId)} log`} onClose={closeDialog} wide>
       <div className={styles.body}>
-        <h3>Post-create log for {planeId}</h3>
+        <h3>Post-create log for {planeName(planeId)}</h3>
         <div className={styles.log}>
           <Log text={log} />
         </div>
@@ -172,12 +158,13 @@ function CreateLogDialog({ planeId }: { planeId: string }) {
   );
 }
 
-function DaemonInfoDialog({ info }: { info: DaemonInfo | null }) {
-  const status = useStore((s) => s.daemon);
+function DaemonInfoDialog({ host, info }: { host: string; info: DaemonInfo | null }) {
+  const status = useStore((s) => daemonOf(s, host));
   const rows: [string, string | number | null | undefined][] = [
+    ["Gateway", info?.gateway],
     ["Process id", info?.pid],
     ["Executable", info?.executable],
-    ["Bundled", info?.bundled],
+    ["Bundled gateway", info?.bundled],
     ["Socket", info?.socket],
     ["Log", info?.log],
   ];
@@ -199,6 +186,8 @@ function DaemonInfoDialog({ info }: { info: DaemonInfo | null }) {
         <pre className={styles.log}>{JSON.stringify(status, null, 2)}</pre>
         <p>Last hello reply</p>
         <pre className={styles.log}>{info?.hello ?? "No hello reply yet."}</pre>
+        <p>Last gateway.hello reply</p>
+        <pre className={styles.log}>{info?.gatewayHello ?? "No gateway.hello reply yet."}</pre>
         <DialogActions>
           <button type="button" onClick={closeDialog}>
             Close

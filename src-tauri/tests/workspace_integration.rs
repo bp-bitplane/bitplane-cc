@@ -1,6 +1,8 @@
 //! Files, Source control and File tabs against a real bitplane-sessiond with
 //! its fs and git modules, served in-process on a temp host.
 
+mod support;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -432,6 +434,7 @@ fn patch(diff: FileDiff) -> String {
 /// A host with a plane holding one repo, `web`, with a committed `a.txt`.
 struct Host {
     dirs: Dirs,
+    gateway: support::TestGateway,
     plane: PathBuf,
     env: EnvMap,
     _root: tempfile::TempDir,
@@ -447,7 +450,8 @@ impl Host {
             .prefix("cc")
             .tempdir_in("/tmp")
             .unwrap();
-        let dirs = Dirs::for_version(&root.path().join("run"), &root.path().join("state"));
+        let dirs = support::daemon_dirs(root.path());
+        let gateway = support::TestGateway::start(root.path());
         let plane = root.path().join("demo");
         std::fs::create_dir_all(plane.join("web")).unwrap();
         let env = EnvMap::from([
@@ -462,6 +466,7 @@ impl Host {
         ]);
         let daemon = serve_daemon(&dirs, &env).await;
         let host = Self {
+            gateway,
             dirs,
             plane: plane.canonicalize().unwrap(),
             env,
@@ -530,6 +535,8 @@ async fn serve_daemon(dirs: &Dirs, env: &EnvMap) -> Daemon {
         ],
         env: Some(env.clone()),
         settings: dirs.state.join("settings.toml"),
+        home: dirs.state.join("home"),
+        on_ready: None,
     };
     let served = tokio::spawn(async move {
         serve(config, async move {
@@ -560,8 +567,7 @@ impl Cc {
     async fn connect(host: &Host) -> Self {
         let (connected_tx, mut connected) = mpsc::unbounded_channel();
         let link = DaemonLink::new(
-            Ok(host.dirs.clone()),
-            PathBuf::from("/usr/bin/true"),
+            host.gateway.config(),
             Arc::new(move |status| {
                 if let DaemonStatus::Connected { .. } = status {
                     let _ = connected_tx.send(());

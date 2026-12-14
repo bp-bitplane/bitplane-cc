@@ -1,4 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
+import { planeName } from "../store/hosts";
 import {
   MAX_TOOL_PANEL_WIDTH,
   MIN_TOOL_PANEL_WIDTH,
@@ -72,13 +73,13 @@ function Notice({ view }: { view: ToolPanelView }) {
       );
     case "gone":
       return (
-        <Centered title={`${view.planeId} is gone`}>
+        <Centered title={`${planeName(view.planeId ?? "")} is gone`}>
           <p>Its plane root no longer exists.</p>
         </Centered>
       );
     case "creating":
       return (
-        <Centered title={`${view.planeId} is being created`}>
+        <Centered title={`${planeName(view.planeId ?? "")} is being created`}>
           <p>Tools are available once it's ready.</p>
         </Centered>
       );

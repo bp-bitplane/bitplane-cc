@@ -6,7 +6,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	snapshot: () => __TAURI_INVOKE<Snapshot>("snapshot"),
+	snapshot: () => __TAURI_INVOKE<HubSnapshot>("snapshot"),
 	refresh: () => __TAURI_INVOKE<null>("refresh"),
 	/**
 	 *  Open a session in a plane's root: an agent terminal running `agent`, or
@@ -32,9 +32,9 @@ export const commands = {
 	ptyResize: (id: number, cols: number, rows: number) => __TAURI_INVOKE<null>("pty_resize", { id, cols, rows }),
 	/**  The cumulative count of bytes the terminal has drawn since it attached. */
 	ptyAck: (id: number, bytes: number) => __TAURI_INVOKE<void>("pty_ack", { id, bytes }),
-	planeCreateDraft: (id: string) => __TAURI_INVOKE<null>("plane_create_draft", { id }),
-	/**  Starts `bp create` as a daemon job; returns the job. */
-	planeCreate: (args: CreateArgs) => __TAURI_INVOKE<string>("plane_create", { args }),
+	planeCreateDraft: (host: HostKey, id: string) => __TAURI_INVOKE<null>("plane_create_draft", { host, id }),
+	/**  Starts `bp create` on `host` as a daemon job; returns the job. */
+	planeCreate: (host: HostKey, args: CreateArgs) => __TAURI_INVOKE<string>("plane_create", { host, args }),
 	planeCreateCancel: (job: string) => __TAURI_INVOKE<null>("plane_create_cancel", { job }),
 	/**  Forgets a finished create for every client of the daemon. */
 	planeCreateDismiss: (job: string) => __TAURI_INVOKE<null>("plane_create_dismiss", { job }),
@@ -68,21 +68,32 @@ export const commands = {
 	/**  Both sides of `path`'s diff in `mode`, for expanding unchanged context. */
 	planeFileContents: (planeId: string, path: string, mode: DiffMode) => __TAURI_INVOKE<FileContents>("plane_file_contents", { planeId, path, mode }),
 	planeReadFile: (planeId: string, path: string) => __TAURI_INVOKE<FileText>("plane_read_file", { planeId, path }),
-	projectList: () => __TAURI_INVOKE<Project[]>("project_list"),
+	projectList: (host: HostKey) => __TAURI_INVOKE<Project[]>("project_list", { host }),
 	/**  The frontend's own state (selection, collapsed planes, zoom), opaque here. */
 	uiStateLoad: () => __TAURI_INVOKE<string | null>("ui_state_load"),
 	uiStateSave: (json: string) => __TAURI_INVOKE<null>("ui_state_save", { json }),
-	daemonStatus: () => __TAURI_INVOKE<DaemonStatus>("daemon_status"),
-	daemonRetry: () => __TAURI_INVOKE<void>("daemon_retry"),
-	daemonUpdateNow: () => __TAURI_INVOKE<void>("daemon_update_now"),
-	daemonInfo: () => __TAURI_INVOKE<DaemonInfo>("daemon_info"),
-	daemonRestart: () => __TAURI_INVOKE<null>("daemon_restart"),
+	daemonStatus: (host: HostKey) => __TAURI_INVOKE<DaemonStatus>("daemon_status", { host }),
+	daemonRetry: (host: HostKey) => __TAURI_INVOKE<null>("daemon_retry", { host }),
+	daemonInfo: (host: HostKey) => __TAURI_INVOKE<DaemonInfo>("daemon_info", { host }),
+	daemonRestart: (host: HostKey, update: boolean) => __TAURI_INVOKE<null>("daemon_restart", { host, update }),
+	/**  Every gateway with its hosts, cc's own first. */
+	gateways: () => __TAURI_INVOKE<GatewayView[]>("gateways"),
+	/**
+	 *  Adds the gateway at `url` or renames it, and connects to it; cc never
+	 *  starts or stops a gateway it didn't start itself.
+	 */
+	gatewaySet: (url: string, name: string | null) => __TAURI_INVOKE<CcSettings>("gateway_set", { url, name }),
+	/**  Forgets a gateway the user added; its hosts leave the plane list. */
+	gatewayRemove: (url: string) => __TAURI_INVOKE<CcSettings>("gateway_remove", { url }),
+	gatewayRetry: (url: string) => __TAURI_INVOKE<void>("gateway_retry", { url }),
+	/**  Shows cc's own gateway's `config.toml` in the file manager. */
+	gatewayRevealConfig: () => __TAURI_INVOKE<null>("gateway_reveal_config"),
 	/**
 	 *  The host's sessiond settings: the file now, what is in effect, and what
 	 *  the next start would resolve.
 	 */
-	hostSettingsGet: () => __TAURI_INVOKE<Settings>("host_settings_get"),
-	hostSettingsSet: (params: SettingsSetParams) => __TAURI_INVOKE<Settings>("host_settings_set", { params }),
+	hostSettingsGet: (host: HostKey) => __TAURI_INVOKE<Settings>("host_settings_get", { host }),
+	hostSettingsSet: (host: HostKey, params: SettingsSetParams) => __TAURI_INVOKE<Settings>("host_settings_set", { host, params }),
 	/**
 	 *  Where `claude` would resolve with these, unsaved, env tables; `null`
 	 *  unsets. Resolved over cc's own login env, which stands in for the local
@@ -104,6 +115,7 @@ export const events = {
 	daemonChanged: makeEvent<DaemonChanged>("daemon-changed"),
 	fileTabsChanged: makeEvent<FileTabsChanged>("file-tabs-changed"),
 	filesChanged: makeEvent<FilesChanged>("files-changed"),
+	gatewaysChanged: makeEvent<GatewaysChanged>("gateways-changed"),
 	planesChanged: makeEvent<PlanesChanged>("planes-changed"),
 	sessionChanged: makeEvent<SessionChanged>("session-changed"),
 	sourceControlChanged: makeEvent<SourceControlChanged>("source-control-changed"),
@@ -153,7 +165,7 @@ export type AgentKindInfo = {
 	error: string | null,
 };
 
-export type AgentKindsChanged = AgentKindInfo[];
+export type AgentKindsChanged = HostAgentKinds;
 
 /**  The agent an agent terminal launches. */
 export type AgentOpen = {
@@ -204,6 +216,11 @@ export type CcSettings = {
 	/**  `#rrggbb`, the default when the file doesn't give a valid one. */
 	accent: string,
 	defaultAccent: string,
+	/**
+	 *  `[gateways."<url>"] name = "…"`, in file order: the gateways cc
+	 *  connects to besides its own, and names for any of them.
+	 */
+	gateways: GatewaySetting[],
 	warnings: SettingsWarning[],
 };
 
@@ -292,16 +309,21 @@ export type CreateStatus = { kind: "running" } | { kind: "succeeded" } |
  */
 { kind: "failed"; reason: string };
 
-export type DaemonChanged = DaemonStatus;
+export type DaemonChanged = HostDaemonStatus;
 
 /**  Where the daemon runs, for the daemon info dialog. */
 export type DaemonInfo = {
 	/**  The last `hello` reply as pretty JSON; kept after a drop. */
 	hello: string | null,
+	/**  The gateway's URL. */
+	gateway: string,
+	/**  Its last `gateway.hello` reply as pretty JSON. */
+	gatewayHello: string | null,
 	/**  From the pidfile, which only the lock holder writes. */
 	pid: number | null,
-	/**  The running daemon's executable, which may not be cc's bundled one. */
+	/**  The running daemon's executable. */
 	executable: string | null,
+	/**  cc's bundled gateway. */
 	bundled: string,
 	socket: string | null,
 	log: string | null,
@@ -317,19 +339,22 @@ export type DaemonStatus = { kind: "connecting" } | { kind: "connected"; version
  *  connected to; a reconnect to the same one is a blip.
  */
 restarted: boolean; modules: ModuleStatus[]; 
-/**  cc ships a newer daemon build, waiting on these busy sessions. */
-update: PendingUpdate | null; 
 /**  How the instance loaded the host's settings file. */
 settings: SettingsSummary } | 
 /**
- *  cc asked the daemon to shut down so a new instance restores the
- *  sessions; ends on the next `hello`, or in `Failed`.
+ *  The host's gateway is restarting its daemon, asked by this client or
+ *  another (a `4004` close); ends on the next `hello`, or in `Failed`.
  */
 { kind: "restarting" } | { kind: "failed"; message: string; 
-/**  The daemon's log, when it was started and never answered. */
+/**  The gateway's log, when cc started it and it never answered. */
 log: string | null; 
 /**  A daemon restart failed: no new instance came up. */
-daemonRestart: boolean };
+daemonRestart: boolean; 
+/**
+ *  The gateway itself couldn't be reached or started; there is no
+ *  fallback.
+ */
+gateway: boolean };
 
 export type DiffMode = 
 /**  HEAD ↔ index. */
@@ -399,6 +424,42 @@ export type FilesEvent = {
 	dirs: string[],
 };
 
+export type GatewayMode = 
+/**  Started by cc; exits a while after its last client. */
+"onDemand" | 
+/**  Run by the user; runs until stopped. */
+"explicit" | 
+/**  Any mode this build does not know, from a newer peer. */
+"unknown";
+
+export type GatewaySetting = {
+	url: string,
+	name: string | null,
+};
+
+export type GatewayStatus = { kind: "connecting" } | { kind: "connected"; version: string; 
+/**  The daemon version it runs on its gateway-run hosts. */
+daemonVersion: string; mode: GatewayMode } | { kind: "failed"; message: string; log: string | null };
+
+/**
+ *  `gateways_changed`: every gateway, cc's own first, then as the user
+ *  added them.
+ */
+export type GatewayView = {
+	url: string,
+	/**  The user's name for it, else its URL's host. */
+	name: string,
+	/**  cc's own on-demand local gateway: always listed, never removed. */
+	own: boolean,
+	status: GatewayStatus,
+	/**  The last host list it sent; kept while it is unreachable. */
+	hosts: HostView[],
+	/**  Its `config.toml`, when it is cc's own and so on this machine. */
+	configPath: string | null,
+};
+
+export type GatewaysChanged = GatewayView[];
+
 /**  What a window has on screen that git changes can make stale. */
 export type GitTarget = {
 	planeId: string,
@@ -408,6 +469,95 @@ export type GitTarget = {
 };
 
 export type Head = { kind: "branch"; name: string } | { kind: "detached"; sha: string };
+
+/**  `agent_kinds_changed`: one host's agent kinds. */
+export type HostAgentKinds = {
+	host: HostKey,
+	kinds: AgentKindInfo[],
+};
+
+/**  `daemon_changed`: one host's link. */
+export type HostDaemonStatus = {
+	host: HostKey,
+	status: DaemonStatus,
+};
+
+export type HostErrorPhase = 
+/**  `ssh` failed; the message is its stderr. */
+"ssh" | 
+/**  The host answered but no compatible daemon could be bridged. */
+"bridge" | 
+/**  The gateway could not unpack or check its local daemon. */
+"install" | 
+/**  A restart's shutdown did not finish in time. */
+"shutdown" | 
+/**  The local instance is already running outside this gateway. */
+"owned" | 
+/**  Any phase this build does not know, from a newer peer. */
+"unknown";
+
+/**  A host, as cc keys it: the same host id on two gateways is two hosts. */
+export type HostKey = {
+	gateway: string,
+	host: string,
+};
+
+/**  Who starts the host's daemon. */
+export type HostRun = 
+/**  The gateway unpacks, starts, restarts and updates it. */
+"gateway" | 
+/**  The user does; the gateway only connects. */
+"user" | 
+/**  Any value this build does not know, from a newer peer. */
+"unknown";
+
+/**  One host's share of the snapshot. */
+export type HostSnapshot = {
+	host: HostKey,
+	daemon: DaemonStatus,
+	planes: PlanesModel,
+	agentKinds: AgentKindInfo[],
+};
+
+export type HostStatus = 
+/**  No host connection; the last one ended cleanly. */
+{ state: "idle" } | 
+/**  A bridge is not live yet, unpacking the local binary included. */
+{ state: "connecting" } | { state: "restarting" } | 
+/**  At least one host connection is live. */
+{ state: "ready" } | 
+/**  Cleared by the next success. */
+{ state: "error"; phase: HostErrorPhase; message: string } | 
+/**  Any state this build does not know, from a newer peer. */
+{ state: "unknown" };
+
+/**  How the gateway reaches the host's daemon. */
+export type HostTransport = 
+/**  A local instance on the gateway's own machine. */
+"local" | 
+/**  System `ssh`. */
+"system" | 
+/**  Any value this build does not know, from a newer peer. */
+"unknown";
+
+export type HostView = {
+	key: HostKey,
+	run: HostRun,
+	transport: HostTransport,
+	/**  As the gateway reports it. */
+	status: HostStatus,
+	/**  Its planes are on this disk, so the editor hand-off is offered. */
+	onThisMachine: boolean,
+};
+
+/**  Everything the frontend mirrors, for `snapshot`. */
+export type HubSnapshot = {
+	gateways: GatewayView[],
+	hosts: HostSnapshot[],
+	sessions: SessionInfo[],
+	agents: AgentInfo[],
+	creates: CreateInfo[],
+};
 
 /**  `@project` or a repo path, with an optional branch override. */
 export type Member = {
@@ -432,18 +582,16 @@ export type NextSettings = {
  */
 export type OpenError = { code: "agentLive"; message: string } | { code: "other"; message: string };
 
-/**  Handing the sessions to cc's daemon restarts these busy ones (ADR 0036). */
-export type PendingUpdate = {
-	busy: number,
-};
-
 export type Phase = "fetching" | "addingWorktrees" | "runningScripts";
 
 export type PlaneKind = "plane" | "draft" | "creating" | "gone";
 
 /**  One sidebar row. */
 export type PlaneRow = {
+	/**  Unique across hosts once it reaches the frontend: see `hub::plane_key`. */
 	id: string,
+	/**  The plane's id on its host. */
+	name: string,
 	directory: string,
 	kind: PlaneKind,
 	/**  Finding tags from `bp list`; empty unless `kind` is `Plane`. */
@@ -456,6 +604,11 @@ export type PlanesChanged = PlanesModel;
 
 /**  `planes_changed`: the whole sidebar model. */
 export type PlanesModel = {
+	/**
+	 *  The host these planes live on: a plane is keyed by (gateway URL,
+	 *  host id, plane id).
+	 */
+	host: HostKey,
 	status: AppStatus,
 	planesDir: string | null,
 	planesDirExists: boolean,
@@ -619,15 +772,6 @@ export type ShellSource =
 "setting" | 
 /**  `$SHELL`, the account database, then `/bin/sh`. */
 "fallback" | "unknown";
-
-/**  Everything the frontend mirrors, for `snapshot`. */
-export type Snapshot = {
-	planes: PlanesModel,
-	sessions: SessionInfo[],
-	agents: AgentInfo[],
-	agentKinds: AgentKindInfo[],
-	creates: CreateInfo[],
-};
 
 export type SourceControlChanged = SourceControlEvent;
 

@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::gateway::Handle;
 use bitplane_protocol::agent::{
     self as wire, AgentKindStatus, AgentListResult, AgentRef, AgentResult, Tracking,
 };
 use bitplane_protocol::{Frame, Notification, method};
-use bitplane_sessiond::client::Handle;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
