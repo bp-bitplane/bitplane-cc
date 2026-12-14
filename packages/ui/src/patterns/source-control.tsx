@@ -14,9 +14,14 @@ export type ChangeKind =
   | "conflicted";
 
 export interface Change {
+  /** A trailing "/" marks a folder. */
   path: string;
   kind: ChangeKind;
+  /** A rename's or copy's source. */
+  from?: string;
   current?: boolean;
+  /** False for a row with no file to open, e.g. an untracked folder. */
+  openable?: boolean;
 }
 
 export interface ChangeGroup {
@@ -27,6 +32,7 @@ export interface ChangeGroup {
 /** One member repo in the Source control tool: its head, sync state and changed files. */
 export function SourceControlSection({
   name,
+  title,
   branch,
   ahead = 0,
   behind = 0,
@@ -39,6 +45,8 @@ export function SourceControlSection({
   onOpenChange,
 }: {
   name: string;
+  /** The head's tooltip, e.g. the repo's path. */
+  title?: string;
   branch?: string;
   ahead?: number;
   behind?: number;
@@ -48,7 +56,7 @@ export function SourceControlSection({
   expanded?: boolean;
   defaultExpanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
-  onOpenChange?: (change: Change) => void;
+  onOpenChange?: (change: Change, group: ChangeGroup["title"]) => void;
 }) {
   const changes = groups.reduce((sum, group) => sum + group.changes.length, 0);
   return (
@@ -58,7 +66,10 @@ export function SourceControlSection({
         defaultOpen={defaultExpanded}
         onOpenChange={(open) => onExpandedChange?.(open)}
       >
-        <CollapsibleTrigger className="group sticky top-0 z-[1] flex h-8 w-full cursor-pointer items-center gap-1.5 bg-panel pr-1.5 pl-0.5 text-left font-semibold">
+        <CollapsibleTrigger
+          title={title}
+          className="group sticky top-0 z-[1] flex h-8 w-full cursor-pointer items-center gap-1.5 bg-panel pr-1.5 pl-0.5 text-left font-semibold"
+        >
           <ChevronRight
             className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90"
             aria-hidden
@@ -93,7 +104,10 @@ export function SourceControlSection({
                 </li>
                 {group.changes.map((change) => (
                   <li key={change.path}>
-                    <ChangeRow change={change} onOpen={onOpenChange} />
+                    <ChangeRow
+                      change={change}
+                      onOpen={onOpenChange && (() => onOpenChange(change, group.title))}
+                    />
                   </li>
                 ))}
               </ul>
@@ -104,22 +118,13 @@ export function SourceControlSection({
   );
 }
 
-function ChangeRow({ change, onOpen }: { change: Change; onOpen?: (change: Change) => void }) {
-  const slash = change.path.lastIndexOf("/");
-  const dir = slash === -1 ? "" : change.path.slice(0, slash);
-  const name = change.path.slice(slash + 1);
-  return (
-    <button
-      type="button"
-      aria-current={change.current || undefined}
-      title={change.path}
-      onClick={() => onOpen?.(change)}
-      className={cn(
-        "relative flex h-6 w-full cursor-pointer items-center gap-2 rounded-md pr-1.5 pl-6 text-left whitespace-nowrap hover:bg-accent",
-        change.current &&
-          "bg-primary-soft text-primary-text before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-primary-soft",
-      )}
-    >
+function ChangeRow({ change, onOpen }: { change: Change; onOpen?: () => void }) {
+  const trimmed = change.path.replace(/\/$/, "");
+  const slash = trimmed.lastIndexOf("/");
+  const dir = slash === -1 ? "" : trimmed.slice(0, slash);
+  const name = trimmed.slice(slash + 1) + (change.path.endsWith("/") ? "/" : "");
+  const content = (
+    <>
       <span
         className={cn(
           "size-4.5 shrink-0 rounded-sm bg-current/15 text-center font-mono text-xs leading-4.5 font-semibold",
@@ -138,6 +143,32 @@ function ChangeRow({ change, onOpen }: { change: Change; onOpen?: (change: Chang
         )}
         <span className="min-w-10 shrink truncate">{name}</span>
       </span>
+    </>
+  );
+  const title = change.from ? `${change.from} → ${change.path}` : change.path;
+  const row =
+    "relative flex h-6 w-full items-center gap-2 rounded-md pr-1.5 pl-6 text-left whitespace-nowrap";
+  if (change.openable === false) {
+    return (
+      <div title={title} className={row}>
+        {content}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      aria-current={change.current || undefined}
+      title={title}
+      onClick={onOpen}
+      className={cn(
+        row,
+        "cursor-pointer hover:bg-accent",
+        change.current &&
+          "bg-primary-soft text-primary-text before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-primary-soft",
+      )}
+    >
+      {content}
     </button>
   );
 }
