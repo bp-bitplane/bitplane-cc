@@ -1,5 +1,5 @@
+import { cn } from "@bitplane/ui";
 import type { KeyboardEvent, PointerEvent } from "react";
-import styles from "./ResizeHandle.module.css";
 
 const KEYBOARD_STEP = 16;
 
@@ -42,7 +42,10 @@ export function ResizeHandle({
   return (
     // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter.
     <div
-      className={`${styles.handle} ${styles[edge]}`}
+      className={cn(
+        "absolute inset-y-0 z-3 w-1.5 cursor-col-resize outline-none hover:bg-primary-soft focus-visible:bg-primary-soft active:bg-primary-soft",
+        edge === "left" ? "-left-0.75" : "-right-0.75",
+      )}
       role="separator"
       aria-label={label}
       aria-orientation="vertical"

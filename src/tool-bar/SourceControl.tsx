@@ -1,3 +1,4 @@
+import { IconButton } from "@bitplane/ui";
 import { EmptyState } from "@bitplane/ui/patterns";
 import {
   ArrowDown,
@@ -22,7 +23,6 @@ import {
 } from "../store/store";
 import type { FileTabMode } from "../tabs/fileTabs";
 import { headLabel, repoPrefix } from "./files/filesTree";
-import { PanelActions, PanelButton } from "./PanelButton";
 import styles from "./SourceControl.module.css";
 
 export function SourceControl({ planeId }: { planeId: string }) {
@@ -59,20 +59,20 @@ export function SourceControl({ planeId }: { planeId: string }) {
 export function SourceControlActions({ planeId }: { planeId: string }) {
   const platform = useStore((s) => s.platform);
   return (
-    <PanelActions>
-      <PanelButton title="Expand all" onClick={() => setAllReposCollapsed(false)}>
+    <>
+      <IconButton label="Expand all" onClick={() => setAllReposCollapsed(false)}>
         <ChevronsUpDown size={14} strokeWidth={1.75} />
-      </PanelButton>
-      <PanelButton title="Collapse all" onClick={() => setAllReposCollapsed(true)}>
+      </IconButton>
+      <IconButton label="Collapse all" onClick={() => setAllReposCollapsed(true)}>
         <ChevronsDownUp size={14} strokeWidth={1.75} />
-      </PanelButton>
-      <PanelButton
-        title={`Refresh (${labelFor(platform, "refresh")})`}
+      </IconButton>
+      <IconButton
+        label={`Refresh (${labelFor(platform, "refresh")})`}
         onClick={() => void loadSourceControl(planeId)}
       >
         <RefreshCw size={14} strokeWidth={1.75} />
-      </PanelButton>
-    </PanelActions>
+      </IconButton>
+    </>
   );
 }
 

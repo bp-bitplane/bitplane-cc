@@ -1,9 +1,9 @@
+import { ToolBar as Bar } from "@bitplane/ui/patterns";
 import { Files, GitBranch, type LucideIcon, SquareCode } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { labelFor } from "../keymap";
 import { NOT_ON_THIS_MACHINE, onThisMachine } from "../store/selectors";
 import { openInVscode, selectTool, useStore } from "../store/store";
-import styles from "./ToolBar.module.css";
 import { toolPanelView } from "./toolPanelView";
 import { TOOL_LABELS, TOOLS, type Tool } from "./tools";
 
@@ -12,47 +12,39 @@ const TOOL_ICONS: Record<Tool, LucideIcon> = {
   files: Files,
 };
 
+const VSCODE = "vscode";
+
 export function ToolBar() {
   const { planeId, screen } = useStore(useShallow(toolPanelView));
   const local = useStore((s) => planeId === null || onThisMachine(s, planeId));
-  return (
-    <nav className={styles.bar} aria-label="Tools">
-      <div className={styles.head} data-tauri-drag-region />
-      <div className={styles.tools}>
-        {TOOLS.map((tool) => (
-          <ToolButton key={tool} tool={tool} />
-        ))}
-      </div>
-      <div className={styles.pinned}>
-        <button
-          type="button"
-          className={styles.tool}
-          title={local ? "Open in VS Code" : NOT_ON_THIS_MACHINE}
-          aria-label="Open in VS Code"
-          disabled={planeId === null || screen !== null || !local}
-          onClick={() => planeId && void openInVscode(planeId)}
-        >
-          <SquareCode size={18} strokeWidth={1.75} />
-        </button>
-      </div>
-    </nav>
-  );
-}
-
-function ToolButton({ tool }: { tool: Tool }) {
   const platform = useStore((s) => s.platform);
-  const active = useStore((s) => s.toolPanelOpen && s.activeTool === tool);
-  const Icon = TOOL_ICONS[tool];
+  const active = useStore((s) => (s.toolPanelOpen ? s.activeTool : undefined));
   return (
-    <button
-      type="button"
-      className={`${styles.tool} ${active ? styles.active : ""}`}
-      title={`${TOOL_LABELS[tool]} (${labelFor(platform, tool)})`}
-      aria-label={TOOL_LABELS[tool]}
-      aria-pressed={active}
-      onClick={() => selectTool(tool)}
-    >
-      <Icon size={18} strokeWidth={1.75} />
-    </button>
+    <Bar
+      tools={TOOLS.map((tool) => {
+        const Icon = TOOL_ICONS[tool];
+        return {
+          id: tool,
+          label: TOOL_LABELS[tool],
+          icon: <Icon strokeWidth={1.75} />,
+          shortcut: labelFor(platform, tool),
+        };
+      })}
+      pinned={[
+        {
+          id: VSCODE,
+          label: "Open in VS Code",
+          icon: <SquareCode strokeWidth={1.75} />,
+          title: local ? undefined : NOT_ON_THIS_MACHINE,
+          disabled: planeId === null || screen !== null || !local,
+        },
+      ]}
+      active={active}
+      onSelect={(id) => {
+        if (id === VSCODE) {
+          if (planeId) void openInVscode(planeId);
+        } else selectTool(id as Tool);
+      }}
+    />
   );
 }

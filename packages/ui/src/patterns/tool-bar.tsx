@@ -39,7 +39,7 @@ export function ToolBar({
   );
   return (
     <nav aria-label="Tools" className="flex w-11 shrink-0 flex-col items-center border-l bg-panel">
-      <div className="h-bar shrink-0 self-stretch border-b" />
+      <div className="h-bar shrink-0 self-stretch border-b" data-tauri-drag-region />
       <div className="flex flex-1 flex-col gap-1 py-1.5">{tools.map((t) => button(t, true))}</div>
       <div className="flex flex-col gap-1 py-1.5">{pinned.map((t) => button(t, false))}</div>
     </nav>

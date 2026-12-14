@@ -1,3 +1,4 @@
+import { IconButton } from "@bitplane/ui";
 import { EmptyState } from "@bitplane/ui/patterns";
 import { ChevronsDownUp, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";
@@ -13,7 +14,6 @@ import {
   watchFiles,
   watchSourceControl,
 } from "../../store/store";
-import { PanelActions, PanelButton } from "../PanelButton";
 import { FileTree, type MenuAction, type MenuEntry } from "./FileTree";
 import { fileStatuses, initialExpanded, listingKey, repoBranches, treeData } from "./filesTree";
 import { useListings } from "./useListings";
@@ -27,20 +27,20 @@ export function Files({ planeId }: { planeId: string }) {
 export function FilesActions({ planeId }: { planeId: string }) {
   const platform = useStore((s) => s.platform);
   return (
-    <PanelActions>
-      <PanelButton title="Collapse all" onClick={() => setFilesExpanded(planeId, [])}>
+    <>
+      <IconButton label="Collapse all" onClick={() => setFilesExpanded(planeId, [])}>
         <ChevronsDownUp size={14} strokeWidth={1.75} />
-      </PanelButton>
-      <PanelButton
-        title={`Refresh (${labelFor(platform, "refresh")})`}
+      </IconButton>
+      <IconButton
+        label={`Refresh (${labelFor(platform, "refresh")})`}
         onClick={() => {
           refreshFiles(planeId);
           void loadSourceControl(planeId);
         }}
       >
         <RefreshCw size={14} strokeWidth={1.75} />
-      </PanelButton>
-    </PanelActions>
+      </IconButton>
+    </>
   );
 }
 
