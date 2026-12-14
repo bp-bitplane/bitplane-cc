@@ -216,6 +216,12 @@
 @layer base {
   * {
     border-color: var(--border);
+    /* Not inherited, unlike scrollbar-color, so every scroll container needs it. */
+    scrollbar-width: thin;
+  }
+
+  html {
+    scrollbar-color: var(--input) transparent;
   }
 
   body {
