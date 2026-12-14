@@ -1,4 +1,4 @@
-import { IconButton } from "@bitplane/ui";
+import { IconButton, type MenuAction, type MenuEntry } from "@bitplane/ui";
 import { EmptyState } from "@bitplane/ui/patterns";
 import { ChevronsDownUp, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";
@@ -14,7 +14,7 @@ import {
   watchFiles,
   watchSourceControl,
 } from "../../store/store";
-import { FileTree, type MenuAction, type MenuEntry } from "./FileTree";
+import { FileTree } from "./FileTree";
 import { fileStatuses, initialExpanded, listingKey, repoBranches, treeData } from "./filesTree";
 import { useListings } from "./useListings";
 
