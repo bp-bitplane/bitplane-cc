@@ -162,6 +162,9 @@ pub struct OwnGateway {
     pub start: Option<PathBuf>,
     pub state_dir: PathBuf,
     pub start_env: Vec<(String, String)>,
+    /// Given at launch: cc never starts, replaces or stops it, and it is the
+    /// only gateway, saved ones included.
+    pub explicit: bool,
 }
 
 pub struct Hub {
@@ -224,7 +227,20 @@ impl Hub {
             start,
             state_dir,
             start_env: Vec::new(),
+            explicit: false,
         }
+    }
+
+    pub fn explicit_gateway(url: String) -> OwnGateway {
+        OwnGateway {
+            url,
+            explicit: true,
+            ..OwnGateway::default()
+        }
+    }
+
+    pub fn has_explicit_gateway(&self) -> bool {
+        self.own.explicit
     }
 
     /// Connects to cc's own gateway and every gateway in `settings`, then
@@ -250,6 +266,7 @@ impl Hub {
     /// Makes the gateway list match `settings`: adds, removes and renames;
     /// cc's own gateway always stays.
     pub fn sync_gateways(&self, settings: &[GatewaySetting]) {
+        let settings = if self.own.explicit { &[] } else { settings };
         let mut removed = Vec::new();
         let mut added = Vec::new();
         {
@@ -811,8 +828,8 @@ impl Hub {
                 .name
                 .clone()
                 .unwrap_or_else(|| default_gateway_name(&url)),
-            own: gateway.own,
-            config_path: gateway.own.then(|| {
+            own: gateway.own && !self.own.explicit,
+            config_path: (gateway.own && !self.own.explicit).then(|| {
                 self.own
                     .state_dir
                     .parent()

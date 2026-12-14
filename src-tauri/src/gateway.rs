@@ -25,6 +25,8 @@ use crate::daemon::GatewayConfig;
 /// cc's own local gateway, unless the user points it at another loopback
 /// port.
 pub const LOCAL_GATEWAY_URL: &str = "http://127.0.0.1:7420";
+/// A gateway URL that cc uses instead of starting its own.
+pub const EXPLICIT_GATEWAY_ENV: &str = "BITPLANE_CC_GATEWAY";
 /// How long an on-demand gateway cc started may take to answer.
 pub const START_TIMEOUT: Duration = Duration::from_secs(5);
 /// Keeps a silent drop from looking alive: the peer answers each ping.

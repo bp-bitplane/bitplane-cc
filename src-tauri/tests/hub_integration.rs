@@ -233,6 +233,38 @@ async fn a_host_removed_from_config_leaves_once_its_gateway_restarts() {
     assert!(cc.hub.host(&box_key(&remote_gateway)).is_err());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_explicit_gateway_is_the_only_one_and_cant_be_changed() {
+    let theirs = Server::new(&[]).await;
+    let other = Server::new(&[]).await;
+    let explicit = theirs.gateway(Some(&theirs.box_config()));
+    let saved = other.gateway(None);
+    let cc = Cc::start_with(
+        Hub::explicit_gateway(explicit.url.clone()),
+        &[(&saved.url, Some("saved"))],
+    )
+    .await;
+
+    let gateways = cc
+        .wait_for_gateways("box ready", |gateways| {
+            host_status(gateways, "box") == Some(HostStatus::Ready)
+        })
+        .await;
+    cc.hub.sync_gateways(&[GatewaySetting {
+        url: saved.url.clone(),
+        name: None,
+    }]);
+
+    let [only] = &gateways[..] else {
+        panic!("{gateways:?}")
+    };
+    assert_eq!(only.url, explicit.url);
+    assert!(!only.own);
+    assert!(only.config_path.is_none());
+    assert!(cc.hub.has_explicit_gateway());
+    assert_eq!(cc.hub.gateways().len(), 1);
+}
+
 /// A daemon with the plane module served in-process under `root`, as the
 /// `local` instance every gateway under `root` bridges to.
 struct Server {
@@ -350,6 +382,17 @@ struct Cc {
 
 impl Cc {
     async fn start(own: &support::TestGateway, added: &[(&str, Option<&str>)]) -> Self {
+        let own = OwnGateway {
+            url: own.url.clone(),
+            start: None,
+            state_dir: own.state_dir.clone(),
+            start_env: Vec::new(),
+            explicit: false,
+        };
+        Self::start_with(own, added).await
+    }
+
+    async fn start_with(own: OwnGateway, added: &[(&str, Option<&str>)]) -> Self {
         let planes: Arc<Mutex<Vec<PlanesModel>>> = Arc::default();
         let gateways: Arc<Mutex<Vec<GatewayView>>> = Arc::default();
         let emit_planes = Arc::clone(&planes);
@@ -357,12 +400,7 @@ impl Cc {
         let hub = Hub::new(
             EnvMap::new(),
             None,
-            OwnGateway {
-                url: own.url.clone(),
-                start: None,
-                state_dir: own.state_dir.clone(),
-                start_env: Vec::new(),
-            },
+            own,
             HubEmitters {
                 gateways: Arc::new(move |list| *emit_gateways.lock().unwrap() = list),
                 daemon: Arc::new(|_| {}),

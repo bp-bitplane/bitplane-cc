@@ -138,19 +138,23 @@ pub fn run() {
                     },
                 },
             };
+            let explicit = explicit_gateway();
             let data_dir = match tauri_app.path().app_data_dir() {
-                Ok(dir) => Some(DataDir(dir)),
+                // Apart from the normal data dir, so a second cc beside the installed one can't overwrite its state.
+                Ok(dir) => Some(DataDir(match &explicit {
+                    Some(url) => dir.join("explicit").join(url_dir_name(url)),
+                    None => dir,
+                })),
                 Err(error) => {
                     eprintln!("bitplane-cc: no app data directory, nothing is saved: {error}");
                     None
                 }
             };
-            let hub = Hub::new(
-                env::original(),
-                data_dir,
-                Hub::own_gateway(Some(bundled_gateway()), gateway_state_dir()),
-                emitters,
-            );
+            let own = match explicit {
+                Some(url) => Hub::explicit_gateway(url),
+                None => Hub::own_gateway(Some(bundled_gateway()), gateway_state_dir()),
+            };
+            let hub = Hub::new(env::original(), data_dir, own, emitters);
             let settings = Arc::new(cc_settings::CcSettingsStore::load(cc_settings::locate(
                 &env::original(),
             )));
@@ -190,6 +194,27 @@ fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
 fn bundled_gateway() -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     exe.with_file_name("bpg-server")
+}
+
+fn explicit_gateway() -> Option<String> {
+    let url = std::env::var(gateway::EXPLICIT_GATEWAY_ENV)
+        .ok()
+        .filter(|url| !url.trim().is_empty())?;
+    match cc_settings::normalize_gateway_url(&url) {
+        Ok(url) => Some(url),
+        Err(error) => {
+            eprintln!("bitplane-cc: {}: {error}", gateway::EXPLICIT_GATEWAY_ENV);
+            std::process::exit(2);
+        }
+    }
+}
+
+fn url_dir_name(url: &str) -> String {
+    url.split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 /// `$BITPLANE_HOME_DIR/.bitplane/gateway/state`, where the gateway's start

@@ -24,6 +24,7 @@ use crate::daemon::{DaemonInfo, DaemonStatus, HostKey};
 use crate::diff::{DiffMode, FileContents, FileDiff, FileText};
 use crate::editor;
 use crate::files::FileEntry;
+use crate::gateway::EXPLICIT_GATEWAY_ENV;
 use crate::git::Repo;
 use crate::hub::{GatewayView, HostAgentKinds, HostDaemonStatus, Hub, HubSnapshot};
 use crate::jobs::{CreateArgs, CreateEvent, CreateLogEvent};
@@ -225,6 +226,7 @@ fn gateway_set(
     url: String,
     name: Option<String>,
 ) -> Result<CcSettings, String> {
+    fixed_gateways(&hub)?;
     let url = normalize_gateway_url(&url)?;
     let saved = settings.set_gateway(&url, name.as_deref())?;
     hub.sync_gateways(&saved.gateways);
@@ -241,6 +243,7 @@ fn gateway_remove(
     settings: State<'_, CcSettingsState>,
     url: String,
 ) -> Result<CcSettings, String> {
+    fixed_gateways(&hub)?;
     if hub
         .gateways()
         .iter()
@@ -252,6 +255,15 @@ fn gateway_remove(
     hub.sync_gateways(&saved.gateways);
     let _ = CcSettingsChanged(saved.clone()).emit(&handle);
     Ok(saved)
+}
+
+fn fixed_gateways(hub: &Hub) -> Result<(), String> {
+    if hub.has_explicit_gateway() {
+        return Err(format!(
+            "cc was started with {EXPLICIT_GATEWAY_ENV}, so it uses only that gateway"
+        ));
+    }
+    Ok(())
 }
 
 #[tauri::command]
