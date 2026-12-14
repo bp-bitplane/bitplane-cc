@@ -1,5 +1,5 @@
 import { ChevronsDownUp, ChevronsUpDown, RefreshCw } from "lucide-react";
-import { IconButton } from "../src";
+import { IconButton } from "#components/button";
 import type { ToolId } from "./shell";
 
 /** A tool panel's header actions, as cc's ToolActions shows them for a ready plane. */

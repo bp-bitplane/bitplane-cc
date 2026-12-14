@@ -1,5 +1,6 @@
 import { Code, FolderTree, GitBranch } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { PortalContainer } from "#lib/portal";
 import {
   type FilterGateway,
   HostCrumb,
@@ -13,8 +14,8 @@ import {
   Tab,
   TabBar,
   ToolBar,
-} from "../src/patterns";
-import { GATEWAYS, PLANES } from "../src/patterns/fixtures";
+} from "../patterns";
+import { GATEWAYS, PLANES } from "../patterns/fixtures";
 
 export type Plane = (typeof PLANES)[number];
 export type ToolId = "source-control" | "files";
@@ -222,3 +223,24 @@ const TOOL_TITLES: Record<ToolId, string> = {
 };
 
 function noop() {}
+
+/** The cc window: 1280×800, resizable from its corner, macOS traffic lights inside the 80px inset. */
+export function WindowFrame({ children }: { children: ReactNode }) {
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  return (
+    // The transform makes the frame the containing block for fixed-position dialogs.
+    <div
+      ref={setFrame}
+      className="relative h-200 w-320 transform-gpu resize overflow-hidden rounded-lg border border-input bg-background shadow-lg"
+    >
+      <div className="pointer-events-none absolute top-3.5 left-3.5 z-40 flex gap-2" aria-hidden>
+        <span className="size-3 rounded-full bg-[#ff5f57]" />
+        <span className="size-3 rounded-full bg-[#febc2e]" />
+        <span className="size-3 rounded-full bg-[#28c840]" />
+      </div>
+      <PortalContainer.Provider value={frame}>
+        <div className="flex size-full">{frame && children}</div>
+      </PortalContainer.Provider>
+    </div>
+  );
+}

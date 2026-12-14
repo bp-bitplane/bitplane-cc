@@ -16,5 +16,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node", "vite/client", "vitest/globals"]
   },
-  "include": ["src", ".storybook", "mockups", "vitest.config.ts"]
+  "include": ["src", ".storybook", "vitest.config.ts"]
 }

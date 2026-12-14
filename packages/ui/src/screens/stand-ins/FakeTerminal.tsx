@@ -93,9 +93,3 @@ export const CLAUDE: Line[] = [
     ["(esc to interrupt)", 8],
   ],
 ];
-
-export const EXITED: Line[] = [
-  ...SHELL.slice(0, 2),
-  [["error: ", 1], ["listen EADDRINUSE: address already in use :::1420"]],
-  [[" ELIFECYCLE ", 1], [" Command failed with exit code 1."]],
-];
