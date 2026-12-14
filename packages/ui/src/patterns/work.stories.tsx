@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Button } from "#components/button";
 import { FileTabHeader, type FileView } from "./file-tab-header";
-import { CHANGE_GROUPS, CREATE_LOG, CREATE_PHASES, POST_CREATE_LOG } from "./fixtures";
+import { CHANGE_GROUPS, CREATE_LOG, CREATE_PHASES, POST_CREATE_LOG, PROJECTS } from "./fixtures";
 import { CreateProgress, FailureEnvelope, LogView } from "./log-view";
-import { ProjectChip, ProjectChips } from "./project-chip";
+import { ProjectPicker } from "./project-picker";
 import { SourceControlSection } from "./source-control";
 
 const meta: Meta = { title: "Patterns/Create, source control and file tabs" };
@@ -65,16 +65,18 @@ export const Logs: StoryObj = {
   ),
 };
 
-export const Chips: StoryObj = {
+export const Picker: StoryObj = {
   render: () => (
-    <div className="w-120">
-      <ProjectChips>
-        <ProjectChip spec="@bp/bitplane-cc" />
-        <ProjectChip spec="@bp/bitplane-sessiond" branch="alfonz/m2" />
-        <ProjectChip spec="@sos/lib/very-long-project-name-that-truncates" />
-      </ProjectChips>
-    </div>
+    <PickerDemo initial={["@bp/bitplane-cc", "@sos/services/device-provisioning-authority"]} />
   ),
+};
+
+export const PickerSearching: StoryObj = {
+  render: () => <PickerDemo initial={["@sos/services/core"]} initialQuery="dev" />,
+};
+
+export const PickerNoMatch: StoryObj = {
+  render: () => <PickerDemo initial={[]} initialQuery="kiosk" />,
 };
 
 export const SourceControl: StoryObj = {
@@ -114,3 +116,23 @@ export const FileTabHeaders: StoryObj = {
     );
   },
 };
+
+function PickerDemo({ initial, initialQuery = "" }: { initial: string[]; initialQuery?: string }) {
+  const [picked, setPicked] = useState(initial);
+  const [query, setQuery] = useState(initialQuery);
+  return (
+    <div className="w-120">
+      <ProjectPicker
+        projects={PROJECTS}
+        picked={picked}
+        query={query}
+        onQueryChange={setQuery}
+        onToggle={(spec) =>
+          setPicked((current) =>
+            current.includes(spec) ? current.filter((s) => s !== spec) : [...current, spec],
+          )
+        }
+      />
+    </div>
+  );
+}

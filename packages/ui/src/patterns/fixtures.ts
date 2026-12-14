@@ -134,3 +134,28 @@ export const BITPLANE_CC_REPO = {
   ahead: 2,
   groups: CHANGE_GROUPS,
 };
+
+/** What `bp project list` gives Create plane's picker on This Mac. */
+export const PROJECTS: { spec: string; missing?: boolean }[] = [
+  { spec: "@bp/bitplane-cc" },
+  { spec: "@bp/bitplane-cli" },
+  { spec: "@bp/bitplane-docs" },
+  { spec: "@bp/bitplane-gateway" },
+  { spec: "@bp/bitplane-protocol" },
+  { spec: "@bp/bitplane-sessiond" },
+  { spec: "@signageos/infra/staging-seed" },
+  { spec: "@sos/cli" },
+  { spec: "@sos/display/display-android", missing: true },
+  { spec: "@sos/display/display-brightsign" },
+  { spec: "@sos/infra/flux-sos" },
+  { spec: "@sos/infra/terraform" },
+  { spec: "@sos/lib/zod-utils" },
+  { spec: "@sos/services/core" },
+  { spec: "@sos/services/device-consumer" },
+  { spec: "@sos/services/device-provisioning-authority" },
+  { spec: "@sos/services/event-stream-distributor" },
+  { spec: "@sos/services/mailer" },
+];
+
+/** The cc setting `branch-prefix`; Create plane fills the branch in as prefix + id. */
+export const BRANCH_PREFIX = "alfonz/";

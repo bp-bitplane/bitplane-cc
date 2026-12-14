@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Search } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { cn } from "#lib/cn";
 import {
   Button,
   Checkbox,
@@ -11,6 +11,7 @@ import {
   DialogFooter,
   DialogTitle,
   Input,
+  Kbd,
   RadioGroup,
   RadioGroupItem,
   Select,
@@ -19,10 +20,6 @@ import {
   SelectItemText,
   SelectTrigger,
   SelectValue,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "../index";
 import {
   type CommandGroup,
@@ -32,15 +29,18 @@ import {
   KindIcon,
   LogView,
   PlaneBadges,
-  ProjectChip,
-  ProjectChips,
+  ProjectPicker,
   StatusDot,
+  splitSpec,
 } from "../patterns";
 import {
+  BRANCH_PREFIX,
   CREATE_LOG,
   GATEWAYS,
+  HOSTS,
   PLANES,
   POST_CREATE_LOG,
+  PROJECTS,
   UNREACHABLE_GATEWAY,
 } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
@@ -84,66 +84,74 @@ export const Launcher: StoryObj = {
 };
 
 export const CreateEmpty: StoryObj = {
-  name: "Create plane: Empty",
-  render: () => (
-    <WithDialog>
-      <Modal title="Create plane" wide>
-        <HostPicker />
-        <CreateTabs current="empty" />
-      </Modal>
-    </WithDialog>
-  ),
-};
-
-export const CreateNoHost: StoryObj = {
-  name: "Create plane: no host picked",
-  render: () => (
-    <WithDialog>
-      <Modal title="Create plane" wide>
-        <HostPicker picked={false} />
-        <CreateTabs current="empty" />
-      </Modal>
-    </WithDialog>
-  ),
+  name: "Create plane",
+  render: () => <CreateDialog />,
 };
 
 export const CreateProjects: StoryObj = {
-  name: "Create plane: From projects",
+  name: "Create plane: projects picked",
   render: () => (
-    <WithDialog>
-      <Modal title="Create plane" wide>
-        <HostPicker />
-        <CreateTabs current="projects" />
-      </Modal>
-    </WithDialog>
+    <CreateDialog id="login-redesign" picked={["@bp/bitplane-cc", "@bp/bitplane-sessiond"]} />
+  ),
+};
+
+export const CreateSearching: StoryObj = {
+  name: "Create plane: searching",
+  render: () => <CreateDialog id="deprecate-lib" picked={["@sos/services/core"]} query="dev" />,
+};
+
+export const CreateNoMatch: StoryObj = {
+  name: "Create plane: no matching projects",
+  render: () => <CreateDialog id="kiosk" query="kiosk" />,
+};
+
+export const CreateInvalid: StoryObj = {
+  name: "Create plane: id taken, no host",
+  render: () => (
+    <CreateDialog
+      host={null}
+      id="bitplane-cc-refactor"
+      idProblem="bitplane-cc-refactor already exists"
+      picked={["@bp/bitplane-cc"]}
+    />
   ),
 };
 
 export const CreateFailure: StoryObj = {
   name: "Create plane: failure",
   render: () => (
-    <WithDialog>
-      <Modal title="Create plane" wide>
-        <HostPicker />
-        <CreateTabs current="projects" failed />
-      </Modal>
-    </WithDialog>
+    <CreateDialog
+      id="login-redesign"
+      picked={["@bp/bitplane-cc", "@bp/bitplane-sessiond"]}
+      failed
+    />
+  ),
+};
+
+export const CreateAdvanced: StoryObj = {
+  name: "Create plane: Advanced open",
+  render: () => <CreateDialog id="login-redesign" picked={["@bp/bitplane-cc"]} advanced />,
+};
+
+export const CreateHostChanged: StoryObj = {
+  name: "Create plane: host changed",
+  render: () => (
+    <CreateDialog
+      host="build"
+      id="train-embeddings"
+      picked={["@bp/bitplane-cc"]}
+      dropped={["@sos/services/device-provisioning-authority"]}
+    />
   ),
 };
 
 export const Duplicate: StoryObj = {
   name: "Duplicate plane",
   render: () => (
-    <WithDialog>
-      <Modal title="Duplicate bitplane-git-graph" wide>
-        <HostPicker />
-        <ProjectsForm
-          branch="alfonz/bitplane-git-graph-2"
-          members={[{ spec: "@bp/bitplane-cc" }, { spec: "@bp/bitplane-cli", branch: "main" }]}
-          id="bitplane-git-graph-2"
-        />
-      </Modal>
-    </WithDialog>
+    <CreateDialog
+      title="Duplicate bitplane-git-graph"
+      picked={["@bp/bitplane-cc", "@bp/bitplane-cli"]}
+    />
   ),
 };
 
@@ -281,169 +289,158 @@ function Modal({
   );
 }
 
-function CreateTabs({
-  current,
+/** Create plane: host, id, the branch that follows it, projects; no projects makes an empty plane. */
+function CreateDialog({
+  title = "Create plane",
+  host = "mac",
+  id: initialId = "",
+  picked: initialPicked = [],
+  query: initialQuery = "",
+  idProblem,
+  dropped,
+  advanced = false,
   failed = false,
 }: {
-  current: "empty" | "projects";
+  title?: string;
+  host?: string | null;
+  id?: string;
+  picked?: string[];
+  query?: string;
+  idProblem?: string;
+  dropped?: string[];
+  advanced?: boolean;
   failed?: boolean;
 }) {
-  return (
-    <Tabs defaultValue={current}>
-      <TabsList>
-        <TabsTrigger value="empty">Empty</TabsTrigger>
-        <TabsTrigger value="projects">From projects</TabsTrigger>
-      </TabsList>
-      <TabsContent value="empty">
-        <EmptyForm />
-      </TabsContent>
-      <TabsContent value="projects">
-        <ProjectsForm
-          branch="alfonz/login-redesign"
-          members={[
-            { spec: "@bp/bitplane-cc" },
-            { spec: "@bp/bitplane-sessiond", branch: "alfonz/m2" },
-          ]}
-          id="login-redesign"
-          failed={failed}
-        />
-      </TabsContent>
-    </Tabs>
-  );
-}
+  const [id, setId] = useState(initialId);
+  const [editedBranch, setEditedBranch] = useState<string | null>(null);
+  const [picked, setPicked] = useState(initialPicked);
+  const [query, setQuery] = useState(initialQuery);
+  const empty = picked.length === 0;
+  const branch = editedBranch ?? (id ? `${BRANCH_PREFIX}${id}` : "");
+  const hostLabel = HOSTS.find((h) => h.id === host)?.label;
 
-function EmptyForm() {
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-muted-foreground">
-        Makes an empty folder in the planes directory and opens a session in it. Turn it into a
-        plane later with <code className="font-mono">bp create --here</code>.
-      </p>
-      <Field label="Id">
-        <Input aria-label="Id" defaultValue="scratch" className="font-mono" />
-      </Field>
-      <DialogFooter>
-        <Button>Cancel</Button>
-        <Button variant="primary">Create</Button>
-      </DialogFooter>
-    </div>
-  );
-}
-
-function ProjectsForm({
-  branch,
-  members,
-  id,
-  failed = false,
-}: {
-  branch: string;
-  members: { spec: string; branch?: string }[];
-  id: string;
-  failed?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      {failed && (
-        <FailureEnvelope
-          boxed
-          message="Couldn't fetch @bp/bitplane-sessiond"
-          details={["git fetch origin: git@github.com: Permission denied (publickey)."]}
-        >
-          <p className="m-0 text-muted-foreground">
-            git can't ask for credentials here. Set up an ssh-agent or a credential helper, then
-            retry.
-          </p>
-          <LogView text={CREATE_LOG} className="h-30 flex-none" />
-        </FailureEnvelope>
-      )}
-      <Field label="Branch">
-        <Input
-          aria-label="Branch"
-          defaultValue={branch}
-          placeholder="feat/login"
-          className="font-mono"
-        />
-      </Field>
-      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-        <Legend>Projects</Legend>
-        <ProjectChips>
-          {members.map((m) => (
-            <ProjectChip key={m.spec} spec={m.spec} branch={m.branch} branchPlaceholder={branch} />
-          ))}
-        </ProjectChips>
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-2 left-2 size-3 text-faint-foreground"
-            aria-hidden
-          />
-          <Input aria-label="Search projects" placeholder="Search projects…" className="pl-6" />
-        </div>
-        <div className="flex max-h-28 flex-col overflow-auto rounded-md border py-1">
-          {PROJECTS.map(({ spec, missing }) => (
-            <label
-              key={spec}
-              title={missing ? "Its source repo is missing" : undefined}
-              className={`flex items-center gap-2 px-3 py-0.5 font-mono text-sm ${missing ? "text-faint-foreground" : ""}`}
+    <WithDialog>
+      <Modal title={title} wide>
+        <div className="flex flex-col gap-3">
+          {failed && (
+            <FailureEnvelope
+              boxed
+              message="Couldn't fetch @bp/bitplane-sessiond"
+              details={["git fetch origin: git@github.com: Permission denied (publickey)."]}
             >
-              <Checkbox defaultChecked={members.some((m) => m.spec === spec)} disabled={missing} />
-              {spec}
-            </label>
-          ))}
+              <p className="m-0 text-muted-foreground">
+                git can't ask for credentials here. Set up an ssh-agent or a credential helper, then
+                retry.
+              </p>
+              <LogView text={CREATE_LOG} className="h-30 flex-none" />
+            </FailureEnvelope>
+          )}
+          <HostPicker host={host} />
+          <Field label="Id">
+            <Input
+              aria-label="Id"
+              autoFocus
+              value={id}
+              placeholder="login-redesign"
+              aria-invalid={Boolean(idProblem) || undefined}
+              spellCheck={false}
+              onChange={(e) => setId(e.target.value)}
+              className="font-mono"
+            />
+            {idProblem && <span className="text-sm text-destructive">{idProblem}</span>}
+          </Field>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-baseline gap-2">
+              <span className={LABEL}>Branch</span>
+              {editedBranch !== null && !empty && (
+                <Button variant="link" className="text-sm" onClick={() => setEditedBranch(null)}>
+                  reset
+                </Button>
+              )}
+            </div>
+            <Input
+              aria-label="Branch"
+              value={empty ? "" : branch}
+              placeholder={empty ? "Pick a project to make worktrees" : `${BRANCH_PREFIX}…`}
+              disabled={empty}
+              spellCheck={false}
+              onChange={(e) => setEditedBranch(e.target.value)}
+              className={cn("font-mono", editedBranch === null && "text-muted-foreground")}
+            />
+          </div>
+          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+            <Legend>Projects</Legend>
+            <ProjectPicker
+              projects={PROJECTS}
+              picked={picked}
+              query={query}
+              onQueryChange={setQuery}
+              onToggle={(spec) =>
+                setPicked((current) =>
+                  current.includes(spec) ? current.filter((s) => s !== spec) : [...current, spec],
+                )
+              }
+            />
+            {dropped && dropped.length > 0 && (
+              <p role="status" className="m-0 text-sm text-warning">
+                Not on {hostLabel}, so dropped: {dropped.map((d) => splitSpec(d).leaf).join(", ")}
+              </p>
+            )}
+          </fieldset>
+          <details open={advanced} className="flex flex-col gap-1.5">
+            <summary className="cursor-pointer text-muted-foreground">Advanced</summary>
+            <div className="mt-1.5 flex flex-col gap-2">
+              <RadioGroup defaultValue="resolve" aria-label="Branch intent">
+                {INTENTS.map(({ value, label, title: hint }) => (
+                  <label key={value} title={hint} className="flex items-center gap-1.5">
+                    <RadioGroupItem value={value} />
+                    {label}
+                  </label>
+                ))}
+              </RadioGroup>
+              <label
+                title="Needs New or Existing"
+                className="flex items-center gap-1.5 text-faint-foreground"
+              >
+                <Checkbox disabled />
+                Skip fetch
+              </label>
+              <label className="flex items-center gap-1.5">
+                <Checkbox />
+                Skip post-create scripts
+              </label>
+            </div>
+          </details>
+          <DialogFooter>
+            <span className="mr-auto flex items-center gap-1 text-sm text-faint-foreground">
+              <Kbd>⌘</Kbd>
+              <Kbd>↩</Kbd>
+              to create
+            </span>
+            <Button>Cancel</Button>
+            <Button variant="primary">
+              {failed ? "Retry" : empty ? "Create empty plane" : "Create plane"}
+            </Button>
+          </DialogFooter>
         </div>
-        <Button variant="link" className="self-start">
-          Add path…
-        </Button>
-      </fieldset>
-      <Field label="Id">
-        <Input aria-label="Id" defaultValue={id} className="font-mono" />
-      </Field>
-      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-        <Legend>Branch</Legend>
-        <RadioGroup defaultValue="resolve" aria-label="Branch intent">
-          {INTENTS.map(({ value, label, title }) => (
-            <label key={value} title={title} className="flex items-center gap-1.5">
-              <RadioGroupItem value={value} />
-              {label}
-            </label>
-          ))}
-        </RadioGroup>
-      </fieldset>
-      <details className="flex flex-col gap-1.5">
-        <summary className="cursor-pointer text-muted-foreground">Advanced</summary>
-        <div className="mt-1.5 flex flex-col gap-1.5">
-          <label
-            title="Needs New or Existing"
-            className="flex items-center gap-1.5 text-faint-foreground"
-          >
-            <Checkbox disabled />
-            Skip fetch
-          </label>
-          <label className="flex items-center gap-1.5">
-            <Checkbox />
-            Skip post-create scripts
-          </label>
-        </div>
-      </details>
-      <DialogFooter>
-        <Button>Cancel</Button>
-        <Button variant="primary">{failed ? "Retry" : "Create plane"}</Button>
-      </DialogFooter>
-    </div>
+      </Modal>
+    </WithDialog>
   );
 }
 
 /** The required host a plane is created on; hosts in error can't be picked. */
-function HostPicker({ picked = true }: { picked?: boolean }) {
+function HostPicker({ host }: { host: string | null }) {
   const hosts = [...GATEWAYS.flatMap((g) => g.hosts)].map((h) =>
     h.id === "gpu-1" ? { ...h, state: "error" as const } : h,
   );
   return (
     <Field label="Host">
       <Select<string>
-        defaultValue={picked ? "mac" : null}
+        defaultValue={host}
         items={hosts.map((h) => ({ value: h.id, label: h.title }))}
       >
-        <SelectTrigger aria-label="Host" aria-invalid={!picked}>
+        <SelectTrigger aria-label="Host" aria-invalid={!host}>
           <SelectValue placeholder="Pick a host…" />
         </SelectTrigger>
         <SelectContent>
@@ -455,7 +452,7 @@ function HostPicker({ picked = true }: { picked?: boolean }) {
           ))}
         </SelectContent>
       </Select>
-      {!picked && <span className="text-sm text-destructive">Pick a host</span>}
+      {!host && <span className="text-sm text-destructive">Pick a host</span>}
     </Field>
   );
 }
@@ -651,15 +648,6 @@ const LAUNCHER_GROUPS: CommandGroup[] = [
       { id: "r2", label: "Resume Refactor theme", icon: <KindIcon kind="claude" /> },
     ],
   },
-];
-
-const PROJECTS = [
-  { spec: "@bp/bitplane-cc" },
-  { spec: "@bp/bitplane-cli" },
-  { spec: "@bp/bitplane-docs" },
-  { spec: "@bp/bitplane-gateway", missing: true },
-  { spec: "@bp/bitplane-protocol" },
-  { spec: "@bp/bitplane-sessiond" },
 ];
 
 const INTENTS = [

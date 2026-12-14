@@ -16,7 +16,7 @@ import {
   SettingsPageTitle,
   SettingsSection,
 } from "../patterns";
-import { DAEMON_FACTS, HOSTS } from "../patterns/fixtures";
+import { BRANCH_PREFIX, DAEMON_FACTS, HOSTS } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
 import { FakeTerminal } from "./stand-ins/FakeTerminal";
 
@@ -143,6 +143,21 @@ function CcPage({ locked = false }: { locked?: boolean }) {
         help="Applied and saved at once. Edits made to the file by hand apply the next time cc starts."
       >
         <AccentPicker value={locked ? DEFAULT_ACCENT : "#7c8cff"} disabled={locked} />
+      </SettingsField>
+      <SettingsField
+        label="Branch prefix"
+        settingKey="branch-prefix"
+        locked={locked}
+        help="Create plane fills the branch in as this prefix followed by the plane id."
+      >
+        <Input
+          aria-label="Branch prefix"
+          defaultValue={BRANCH_PREFIX}
+          placeholder="e.g. alfonz/"
+          disabled={locked}
+          spellCheck={false}
+          className="w-60 font-mono"
+        />
       </SettingsField>
       <OtherKeys>experimental.graph = true</OtherKeys>
     </>
