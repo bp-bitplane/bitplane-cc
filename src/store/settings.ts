@@ -3,8 +3,9 @@
  * daemon (`settings.get` / `settings.set`), cc's own settings file, and the
  * confirmation a restart asks for.
  */
+
+import { applyAccent } from "@bitplane/ui/accent";
 import { commands, type SettingsError } from "../ipc";
-import { applyAccent } from "../settings/accent";
 import { type Edits, rebase, toOps } from "../settings/draft";
 import { hostKeyOf } from "./hosts";
 import { hostIdOfPlane, shownHostId } from "./selectors";
@@ -92,12 +93,12 @@ export function dismissRestartError(): void {
 export async function pickAccent(accent: string): Promise<void> {
   const before = get().cc;
   if (!before) return;
-  applyAccent(accent, before.defaultAccent);
+  applyAccent(accent, { defaultAccent: before.defaultAccent });
   try {
     const cc = await commands.ccSettingsSetAccent(accent);
     set({ cc, ccError: null });
   } catch (error) {
-    applyAccent(before.accent, before.defaultAccent);
+    applyAccent(before.accent, { defaultAccent: before.defaultAccent });
     set({ ccError: String(error) });
   }
 }

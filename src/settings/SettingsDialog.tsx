@@ -1,8 +1,8 @@
+import { ACCENT_SWATCHES, isAccent } from "@bitplane/ui/accent";
 import { useEffect, useState } from "react";
 import { allHosts, daemonOf, hostId, hostLabel, hostLongLabel } from "../store/hosts";
 import { closeSettings, loadHost, openSettings, pickAccent } from "../store/settings";
 import { useStore } from "../store/store";
-import { ACCENT_SWATCHES, isAccent } from "./accent";
 import { unknownKeys } from "./draft";
 import { fileError, loadsNothing } from "./fileStatus";
 import { HostPage, hostTone } from "./HostPage";

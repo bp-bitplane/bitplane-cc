@@ -31,9 +31,15 @@ export function accentVars(hex: string): Record<string, string> {
 }
 
 /** The default accent removes the overrides, so theme.css's hand-tuned values apply. */
-export function applyAccent(hex: string, root: HTMLElement = document.documentElement): void {
-  const vars = accentVars(isAccent(hex) ? hex : DEFAULT_ACCENT);
-  const reset = !isAccent(hex) || hex.toLowerCase() === DEFAULT_ACCENT;
+export function applyAccent(
+  hex: string,
+  {
+    root = document.documentElement,
+    defaultAccent = DEFAULT_ACCENT,
+  }: { root?: HTMLElement; defaultAccent?: string } = {},
+): void {
+  const reset = !isAccent(hex) || hex.toLowerCase() === defaultAccent.toLowerCase();
+  const vars = accentVars(reset ? DEFAULT_ACCENT : hex);
   for (const [name, value] of Object.entries(vars)) {
     if (reset) root.style.removeProperty(name);
     else root.style.setProperty(name, value);

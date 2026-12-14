@@ -2,6 +2,8 @@
  * The frontend store (spec §7.1): a mirror of the backend's state, kept
  * current by full-state events, plus UI state that lives only here.
  */
+
+import { applyAccent } from "@bitplane/ui/accent";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { create } from "zustand";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
@@ -40,7 +42,6 @@ import {
   type SourceControlEvent,
 } from "../ipc";
 import { detectPlatform, type Platform } from "../keymap";
-import { applyAccent } from "../settings/accent";
 import type { Edits } from "../settings/draft";
 import { type FileTab, type FileTabKey, type FileTabMode, fileTabKey } from "../tabs/fileTabs";
 import { toolPanelView } from "../tool-bar/toolPanelView";
@@ -724,7 +725,7 @@ export async function openDaemonInfo(host: string): Promise<void> {
 
 export function applyCcSettings(cc: CcSettings): void {
   set({ cc });
-  applyAccent(cc.accent, cc.defaultAccent);
+  applyAccent(cc.accent, { defaultAccent: cc.defaultAccent });
 }
 
 /** Terminal input; dropped while its host isn't connected, as a restart may be under way. */

@@ -641,8 +641,8 @@ describe("cc page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Accent #ff8a4c" }));
 
     const style = document.documentElement.style;
-    expect(style.getPropertyValue("--accent")).toBe("#ff8a4c");
-    expect(style.getPropertyValue("--accent-soft")).toBe("rgba(255, 138, 76, 0.14)");
+    expect(style.getPropertyValue("--custom-primary-dark")).toBe("#ff8a4c");
+    expect(style.getPropertyValue("--custom-primary-soft-dark")).toBe("rgba(255, 138, 76, 0.14)");
     expect(mock.called("cc_settings_set_accent")[0]?.args).toEqual({ accent: "#ff8a4c" });
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Accent #ff8a4c" })).toHaveAttribute(
@@ -654,7 +654,7 @@ describe("cc page", () => {
     const hex = screen.getByRole("textbox", { name: "Accent hex" });
     await userEvent.clear(hex);
     await userEvent.type(hex, "#123456{Enter}");
-    expect(style.getPropertyValue("--accent")).toBe("#123456");
+    expect(style.getPropertyValue("--custom-primary-dark")).toBe("#123456");
   });
 
   it("locks a cc file that doesn't load, keeping unknown keys read-only", async () => {

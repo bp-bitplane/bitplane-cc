@@ -20,7 +20,7 @@
 .centered p {
   max-width: 460px;
   margin: 0;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .actions {

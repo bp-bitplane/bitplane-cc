@@ -19,5 +19,5 @@
 .handle:hover,
 .handle:focus-visible,
 .handle:active {
-  background: var(--accent-soft);
+  background: var(--primary-soft);
 }

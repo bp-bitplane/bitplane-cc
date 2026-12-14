@@ -1,7 +1,7 @@
 .filter {
   position: relative;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 
 .button {
@@ -11,9 +11,9 @@
   gap: 7px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--input);
   border-radius: 7px;
-  background: var(--raised);
+  background: var(--card);
   text-align: left;
 }
 
@@ -27,12 +27,12 @@
 
 .count {
   font-size: 11px;
-  color: var(--faint);
+  color: var(--faint-foreground);
 }
 
 .chevron {
   flex: none;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .menu {
@@ -43,8 +43,8 @@
   top: 40px;
   max-height: 60vh;
   overflow: auto;
-  background: var(--raised);
-  border: 1px solid var(--line-strong);
+  background: var(--card);
+  border: 1px solid var(--input);
   border-radius: 8px;
   padding: 4px;
   box-shadow: 0 8px 30px #000a;
@@ -62,17 +62,17 @@
 }
 
 .item:hover {
-  background: var(--hover);
+  background: var(--accent);
 }
 
 .item[aria-selected="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--primary-soft);
+  color: var(--primary-text);
 }
 
 .item[data-disabled] {
   cursor: default;
-  color: var(--faint);
+  color: var(--faint-foreground);
 }
 
 .item[data-disabled]:hover {
@@ -84,7 +84,7 @@
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--faint);
+  color: var(--faint-foreground);
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,7 +110,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--faint);
+  background: var(--faint-foreground);
 }
 
 .dot[data-state="ready"] {
@@ -119,12 +119,12 @@
 
 .dot[data-state="connecting"],
 .dot[data-state="restarting"] {
-  background: var(--warn);
+  background: var(--warning);
 }
 
 .dot[data-state="error"],
 .dot[data-state="unreachable"] {
-  background: var(--danger);
+  background: var(--destructive);
 }
 
 .errors {
@@ -136,8 +136,8 @@
 
 .error {
   padding: 6px 8px;
-  border: 1px solid var(--danger-line);
-  background: var(--danger-bg);
+  border: 1px solid var(--destructive-border);
+  background: var(--destructive-bg);
   border-radius: 6px;
   font-size: 11.5px;
   color: #ffbdbd;

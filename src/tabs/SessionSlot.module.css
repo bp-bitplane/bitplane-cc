@@ -20,29 +20,29 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1.5px solid var(--dim);
-  background: var(--slot-bg, var(--bg));
-  box-shadow: 0 0 0 1.5px var(--slot-bg, var(--bg));
+  border: 1.5px solid var(--muted-foreground);
+  background: var(--slot-bg, var(--background));
+  box-shadow: 0 0 0 1.5px var(--slot-bg, var(--background));
 }
 
 .agent[data-state="busy"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--primary);
+  background: var(--primary);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
 .agent[data-state="waiting"] {
-  border-color: var(--warn);
-  background: var(--warn);
+  border-color: var(--warning);
+  background: var(--warning);
 }
 
 .agent[data-state="resuming"] {
-  border-color: var(--accent);
+  border-color: var(--primary);
   border-style: dashed;
 }
 
 .agent[data-state="exited"] {
-  border-color: var(--faint);
+  border-color: var(--faint-foreground);
 }
 
 @keyframes pulse {

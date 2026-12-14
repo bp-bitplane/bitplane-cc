@@ -6,9 +6,9 @@
 }
 
 .count {
-  color: var(--dim);
+  color: var(--muted-foreground);
   font: 11px var(--mono);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--input);
   border-radius: 10px;
   padding: 0 6px;
 }
@@ -21,29 +21,29 @@
 }
 
 .warn {
-  color: var(--warn);
+  color: var(--warning);
   display: grid;
   place-items: center;
 }
 
 .gone {
   composes: badge;
-  background: var(--danger-bg);
-  color: var(--danger);
+  background: var(--destructive-bg);
+  color: var(--destructive);
 }
 
 .draft {
   composes: badge;
-  color: var(--dim);
-  border: 1px solid var(--line-strong);
+  color: var(--muted-foreground);
+  border: 1px solid var(--input);
 }
 
 .creating {
   composes: badge;
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .behind {
-  color: var(--faint);
+  color: var(--faint-foreground);
   font-size: 11px;
 }

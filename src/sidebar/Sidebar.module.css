@@ -2,7 +2,7 @@
   position: relative;
   flex-shrink: 0;
   background: var(--panel);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -18,8 +18,8 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 11px;
-  color: var(--dim);
-  border-bottom: 1px solid var(--line);
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
 }
 
 :global([data-titlebar="overlay"]) .head {
@@ -38,11 +38,11 @@
   width: 26px;
   height: 26px;
   padding: 0;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .iconButton:hover {
-  color: var(--text);
+  color: var(--foreground);
 }
 
 .list {
@@ -57,7 +57,7 @@
 }
 
 .groupSelected {
-  background: var(--raised);
+  background: var(--card);
 }
 
 .plane {
@@ -71,7 +71,7 @@
 }
 
 .plane:hover {
-  background: var(--hover);
+  background: var(--accent);
 }
 
 .planeButton {
@@ -102,16 +102,16 @@
 }
 
 .gone .planeId {
-  color: var(--faint);
+  color: var(--faint-foreground);
   text-decoration: line-through;
 }
 
 .draft .planeId {
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .stale .planeId {
-  color: var(--faint);
+  color: var(--faint-foreground);
 }
 
 .hostMark {
@@ -127,8 +127,8 @@
   font-weight: 400;
   border-radius: 4px;
   padding: 0 5px;
-  border: 1px solid var(--line-strong);
-  color: var(--dim);
+  border: 1px solid var(--input);
+  color: var(--muted-foreground);
 }
 
 .chevron {
@@ -138,13 +138,13 @@
   height: 20px;
   padding: 0;
   border-radius: 4px;
-  color: var(--dim);
+  color: var(--muted-foreground);
   transition: transform 0.12s;
 }
 
 .chevron:hover {
   background: #262626;
-  color: var(--text);
+  color: var(--foreground);
 }
 
 .open {
@@ -167,17 +167,17 @@
   padding: 0 4px 0 8px;
   border-radius: 6px;
   font: 12px var(--mono);
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .session:hover {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .current {
-  color: var(--accent-text);
-  background: var(--accent-soft);
+  color: var(--primary-text);
+  background: var(--primary-soft);
   border-radius: 3px;
   font-weight: 600;
 }
@@ -197,7 +197,7 @@
 
 .suffix {
   margin-left: 6px;
-  color: var(--faint);
+  color: var(--faint-foreground);
   font-weight: 400;
 }
 
@@ -238,14 +238,14 @@
 .footer {
   padding: 10px 14px;
   font: 11px var(--mono);
-  color: var(--faint);
-  border-top: 1px solid var(--line);
+  color: var(--faint-foreground);
+  border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
 }
 
 .envWarning {
-  color: var(--warn);
+  color: var(--warning);
   margin-bottom: 6px;
 }

@@ -10,9 +10,9 @@
   width: 26px;
   height: 26px;
   padding: 0;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .iconButton:hover {
-  color: var(--text);
+  color: var(--foreground);
 }

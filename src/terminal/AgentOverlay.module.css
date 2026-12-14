@@ -13,7 +13,7 @@
   max-width: 440px;
   padding: 16px 18px;
   background: var(--panel);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--input);
   border-radius: 10px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
 }
@@ -25,7 +25,7 @@
 
 .error {
   margin: 8px 0 0;
-  color: var(--dim);
+  color: var(--muted-foreground);
   font: 12px var(--mono);
   overflow-wrap: anywhere;
 }

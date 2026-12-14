@@ -14,7 +14,7 @@
   padding: 12px 16px;
   overflow: auto;
   font: 12px var(--mono);
-  color: var(--text);
+  color: var(--foreground);
   -webkit-user-select: text;
   user-select: text;
 }

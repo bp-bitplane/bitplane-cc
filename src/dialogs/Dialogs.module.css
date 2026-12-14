@@ -13,7 +13,7 @@
 
 .body p {
   margin: 4px 0;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .body ul {
@@ -46,7 +46,7 @@
 .body .sessions {
   list-style: none;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 6px;
   margin: 10px 0;
 }
@@ -55,7 +55,7 @@
   display: flex;
   gap: 10px;
   padding: 5px 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 
 .sessions > li:last-child {
@@ -68,10 +68,10 @@
 
 .busy {
   margin-left: auto;
-  color: var(--warn);
+  color: var(--warning);
   font-size: 11px;
 }
 
 .body .warn {
-  color: var(--warn);
+  color: var(--warning);
 }

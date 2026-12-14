@@ -772,11 +772,15 @@ describe("cc's settings", () => {
       cc_settings: () => ccSettings({ accent: "#7c8cff" }),
     });
     const stop = await connect();
-    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#7c8cff");
+    expect(document.documentElement.style.getPropertyValue("--custom-primary-dark")).toBe(
+      "#7c8cff",
+    );
 
     await emit("cc-settings-changed", ccSettings({ accent: "#e05cc0" }));
     await flush();
-    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#e05cc0");
+    expect(document.documentElement.style.getPropertyValue("--custom-primary-dark")).toBe(
+      "#e05cc0",
+    );
     expect(state().cc?.accent).toBe("#e05cc0");
     stop();
   });

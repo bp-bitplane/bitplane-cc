@@ -20,7 +20,7 @@
 
 .row {
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
@@ -39,7 +39,7 @@
   flex: 1;
   min-width: 0;
   font: 11.5px var(--mono);
-  color: var(--dim);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -47,13 +47,13 @@
 
 .muted {
   font-size: 11.5px;
-  color: var(--faint);
+  color: var(--faint-foreground);
 }
 
 .status {
   margin: 4px 0 0 16px;
   font-size: 11.5px;
-  color: var(--dim);
+  color: var(--muted-foreground);
 }
 
 .add {
@@ -67,7 +67,7 @@
 
 .error {
   margin: 0;
-  color: var(--danger);
+  color: var(--destructive);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -75,7 +75,7 @@
 .hint {
   margin: 0;
   font-size: 11.5px;
-  color: var(--faint);
+  color: var(--faint-foreground);
   overflow-wrap: anywhere;
 }
 
