@@ -10,8 +10,10 @@ import {
   hostLabel,
   hostLongLabel,
   hostState,
+  updateAvailable,
 } from "../store/hosts";
 import { retryDaemon, retryGateway, type State, setHostFilter, useStore } from "../store/store";
+import { BehindMark } from "../ui/Badges";
 import styles from "./HostFilter.module.css";
 
 /** One failing host or unreachable gateway, as an error box shows it. */
@@ -72,6 +74,16 @@ export function HostFilter() {
     useShallow((s) =>
       Object.fromEntries(
         allHosts(s.gateways).map(({ host }) => [hostId(host.key), hostState(s, hostId(host.key))]),
+      ),
+    ),
+  );
+  const updates = useStore(
+    useShallow((s) =>
+      Object.fromEntries(
+        allHosts(s.gateways).map(({ host }) => [
+          hostId(host.key),
+          updateAvailable(s, hostId(host.key)),
+        ]),
       ),
     ),
   );
@@ -186,6 +198,7 @@ export function HostFilter() {
                       />
                       <StatusDot state={state} />
                       <span className={styles.label}>{hostLabel(gateways, host.key)}</span>
+                      {updates[id] && <BehindMark version={updates[id]} />}
                       <span className={styles.count}>
                         {state === "ready" ? (counts[id] ?? 0) : state}
                       </span>

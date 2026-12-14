@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use bitplane_protocol::gateway::{GatewayHelloResult, GatewayHost, GatewayHosts};
+use bitplane_protocol::gateway::{GatewayHelloResult, GatewayHost, GatewayHosts, GatewayMode};
 use bitplane_protocol::method;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
@@ -81,6 +81,11 @@ impl GatewayLink {
         });
     }
 
+    /// The live gateway connection, while there is one.
+    pub fn handle(&self) -> Option<Handle> {
+        self.handle.lock().unwrap().clone()
+    }
+
     pub fn state(&self) -> GatewayState {
         self.state.borrow().clone()
     }
@@ -98,9 +103,26 @@ impl GatewayLink {
         let mut generation = 0;
         let mut backoff = Backoff::new();
         let mut instance: Option<String> = None;
+        let mut replaced = false;
         loop {
-            match gateway::open_or_start_gateway(&self.config).await {
-                Ok(mut connection) => {
+            let opened = gateway::open_or_start_gateway(&self.config).await;
+            if let Ok((connection, false)) = &opened
+                && !replaced
+                && self.differs_from_bundled(&connection.hello).await
+            {
+                // Once: a gateway that won't go is used as it is.
+                replaced = true;
+                eprintln!(
+                    "bitplane-cc: replacing the on-demand gateway at {} (version {})",
+                    self.config.url, connection.hello.gateway.version
+                );
+                match gateway::shut_down_gateway(&connection.handle, &self.config.url).await {
+                    Ok(()) => continue,
+                    Err(error) => eprintln!("bitplane-cc: {error}"),
+                }
+            }
+            match opened {
+                Ok((mut connection, _)) => {
                     generation += 1;
                     backoff.reset();
                     let current = &connection.hello.gateway.instance;
@@ -144,6 +166,20 @@ impl GatewayLink {
             }
             backoff.wait(&self.retry).await;
         }
+    }
+}
+
+impl GatewayLink {
+    /// An on-demand gateway cc can start itself, of another version than
+    /// cc's bundled one (older or newer); an explicit gateway never is.
+    async fn differs_from_bundled(&self, hello: &GatewayHelloResult) -> bool {
+        let Some(exe) = self.config.start.as_deref() else {
+            return false;
+        };
+        hello.gateway.mode == GatewayMode::OnDemand
+            && gateway::bundled_version(exe)
+                .await
+                .is_some_and(|own| own != hello.gateway.version)
     }
 }
 

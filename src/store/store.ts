@@ -83,7 +83,7 @@ export type Dialog =
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
   | { kind: "daemonInfo"; host: string; info: DaemonInfo | null }
-  | { kind: "confirmRestart"; host: string; sessions: RestartSession[] }
+  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean }
   | { kind: "gateways" };
 
 /** A sidebar row: the plane with its host, greyed while the host isn't ready. */

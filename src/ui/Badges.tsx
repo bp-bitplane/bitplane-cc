@@ -30,3 +30,17 @@ export function PlaneBadges({ plane, sessionCount }: { plane: PlaneRow; sessionC
     </span>
   );
 }
+
+/** A daemon older than its gateway's. */
+export function BehindMark({ version }: { version: string }) {
+  return (
+    <span
+      className={styles.behind}
+      role="img"
+      aria-label="behind"
+      title={`Update available: ${version}`}
+    >
+      ↑
+    </span>
+  );
+}

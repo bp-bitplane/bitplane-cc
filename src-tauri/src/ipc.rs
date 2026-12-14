@@ -199,8 +199,12 @@ fn daemon_retry(hub: State<'_, AppState>, host: HostKey) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
-async fn daemon_restart(hub: State<'_, AppState>, host: HostKey) -> Result<(), String> {
-    hub.host(&host)?.link.restart().await
+async fn daemon_restart(
+    hub: State<'_, AppState>,
+    host: HostKey,
+    update: bool,
+) -> Result<(), String> {
+    hub.host(&host)?.link.restart(update).await
 }
 
 /// Every gateway with its hosts, cc's own first.

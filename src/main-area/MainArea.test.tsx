@@ -185,6 +185,7 @@ describe("session daemon banners", () => {
       kind: "confirmRestart",
       host: LOCAL_ID,
       sessions: [{ id: 1, busy: null }],
+      update: false,
     });
     expect(backend.called("daemon_restart")).toHaveLength(0);
   });

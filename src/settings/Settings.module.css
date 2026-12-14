@@ -484,6 +484,12 @@
   font-size: 12px;
 }
 
+.cardButton {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
 .cardHint {
   margin: 8px 0 0;
   color: var(--dim);

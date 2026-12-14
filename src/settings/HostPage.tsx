@@ -1,7 +1,7 @@
 import { Bug, RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { commands, type DaemonStatus, type Resolved, type Settings } from "../ipc";
-import { daemonOf, findHost, USER_RUN_HINT } from "../store/hosts";
+import { daemonOf, findHost, USER_RUN_HINT, updateAvailable } from "../store/hosts";
 import { hostIdOfPlane } from "../store/selectors";
 import {
   busySessions,
@@ -12,6 +12,7 @@ import {
   setEdits,
 } from "../store/settings";
 import { openDaemonInfo, type HostPage as Page, useStore } from "../store/store";
+import { BehindMark } from "../ui/Badges";
 import { EffectLines, Info, type InfoTone, InlineCell } from "./controls";
 import {
   AGENT_ENV,
@@ -86,6 +87,7 @@ function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
   const host = useStore((s) => findHost(s.gateways, id)?.host);
   const { running, busy } = useSessionCounts(id);
   const restartError = useStore((s) => (s.restartError?.host === id ? s.restartError : null));
+  const updateVersion = useStore((s) => updateAvailable(s, id));
   const settings = page?.settings;
   const pending = settings?.pendingRestart ?? false;
   const userRun = host?.run === "user";
@@ -110,6 +112,7 @@ function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
         <span className={styles.statusDot} data-state={daemon.kind} />
         <b>Session daemon</b>
         <span className="muted">{summary}</span>
+        {updateVersion && <BehindMark version={updateVersion} />}
         <span className={styles.spacer} />
         <button
           type="button"
@@ -120,7 +123,18 @@ function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
         >
           <Bug size={14} />
         </button>
-        {!userRun && (
+        {!userRun && updateVersion && (
+          <button
+            type="button"
+            className={styles.cardButton}
+            disabled={daemon.kind !== "connected"}
+            title={`Restart on ${updateVersion}`}
+            onClick={() => void requestDaemonRestart(id, true)}
+          >
+            Update
+          </button>
+        )}
+        {!userRun && !updateVersion && (
           <button
             type="button"
             className={styles.cardIcon}
@@ -135,6 +149,7 @@ function DaemonCard({ id, page }: { id: string; page: Page | undefined }) {
         )}
       </div>
       {userRun && <p className={styles.cardHint}>{USER_RUN_HINT}</p>}
+      {updateVersion && <p className={styles.cardHint}>Update available: {updateVersion}</p>}
       <dl className={styles.facts}>
         <div>
           <dt>Sessions</dt>

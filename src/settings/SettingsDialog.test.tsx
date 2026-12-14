@@ -526,6 +526,58 @@ describe("daemon restart from the card", () => {
   });
 });
 
+describe("a daemon behind its gateway", () => {
+  /** cc's own gateway runs daemon `gatewayDaemon`; `local` runs `running`. */
+  function seedVersions(running: string, gatewayDaemon: string) {
+    const own = ownGateway();
+    if (own.status.kind === "connected") own.status.daemonVersion = gatewayDaemon;
+    seed({
+      gateways: [own],
+      daemons: { [LOCAL_ID]: connectedDaemon({ version: running }) },
+      planes: planesModel([plane("alpha")]),
+      sessions: sessionsById(session(1, "alpha", { name: "shell" })),
+    });
+  }
+
+  it("offers an update to the gateway's version, confirmed as one", async () => {
+    const mock = backend(hostSettings(DOC), {
+      session_busy: () => ({ busy: false, processName: null }),
+    });
+    seedVersions("0.1.0", "0.2.0");
+    render(<Dialogs />);
+    act(() => openSettings());
+
+    const card = await screen.findByRole("region", { name: "Session daemon" });
+    expect(card).toHaveTextContent("v0.1.0");
+    expect(card).toHaveTextContent("Update available: 0.2.0");
+    expect(within(card).getByRole("img", { name: "behind" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Restart daemon" })).toBeNull();
+
+    await userEvent.click(within(card).getByRole("button", { name: "Update" }));
+
+    const confirm = await screen.findByRole("dialog", { name: "Update restarts 1 session" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Update" }));
+    expect(mock.called("daemon_restart").map((call) => call.args.update)).toEqual([true]);
+  });
+
+  it("restarts a daemon newer than the gateway's, never updating it", async () => {
+    const mock = backend(hostSettings(DOC), {
+      session_busy: () => ({ busy: false, processName: null }),
+    });
+    seedVersions("0.3.0", "0.2.0");
+    render(<Dialogs />);
+    act(() => openSettings());
+
+    const card = await screen.findByRole("region", { name: "Session daemon" });
+    expect(card).not.toHaveTextContent("Update available");
+    expect(within(card).queryByRole("img", { name: "behind" })).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: "Restart daemon" }));
+    const confirm = await screen.findByRole("dialog", { name: "Restart the session daemon?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Restart 1 session" }));
+    expect(mock.called("daemon_restart").map((call) => call.args.update)).toEqual([false]);
+  });
+});
+
 describe("a user-run host", () => {
   const SERVER = "http://server:7420";
   const box = { gateway: SERVER, host: "box" };
@@ -537,16 +589,17 @@ describe("a user-run host", () => {
         ownGateway(),
         gateway(SERVER, "server", [{ key: box, run: "user", transport: "system" }]),
       ],
-      daemons: { [hostId(box)]: connectedDaemon({ version: "0.2.0" }) },
+      daemons: { [hostId(box)]: connectedDaemon({ version: "0.0.9" }) },
     });
     render(<Dialogs />);
     act(() => openSettings(hostId(box)));
 
     const card = await screen.findByRole("region", { name: "Session daemon" });
-    expect(card).toHaveTextContent("v0.2.0");
+    expect(card).toHaveTextContent("v0.0.9");
     expect(card).toHaveTextContent("run on the host");
     expect(card).toHaveTextContent("This daemon is run on the host; restart it there");
     expect(within(card).queryByRole("button", { name: "Restart daemon" })).toBeNull();
+    expect(card).not.toHaveTextContent("Update available");
     expect(screen.getByRole("heading", { name: "box · via server" })).toBeInTheDocument();
   });
 

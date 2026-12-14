@@ -31,9 +31,9 @@ libc = "0.2"
 fastrand = "2"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio-tungstenite = "0.28"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "e0b6ec415e22047edb94aadaebb47e03adbeb97c", features = ["specta"] }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "283b3fdfac8eba2c462d69ed406207efeb7fba39", features = ["specta"] }
 # Settings files and the agent hooks' config; tests also serve it in-process.
-bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "75461d756095acd4dc0f92289d67cafb07f51f9a" }
+bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "35d0e250527abe6668590143ca74f07314bf8c4b" }
 
 [dev-dependencies]
 tempfile = "3"

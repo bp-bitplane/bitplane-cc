@@ -75,7 +75,7 @@ export const commands = {
 	daemonStatus: (host: HostKey) => __TAURI_INVOKE<DaemonStatus>("daemon_status", { host }),
 	daemonRetry: (host: HostKey) => __TAURI_INVOKE<null>("daemon_retry", { host }),
 	daemonInfo: (host: HostKey) => __TAURI_INVOKE<DaemonInfo>("daemon_info", { host }),
-	daemonRestart: (host: HostKey) => __TAURI_INVOKE<null>("daemon_restart", { host }),
+	daemonRestart: (host: HostKey, update: boolean) => __TAURI_INVOKE<null>("daemon_restart", { host, update }),
 	/**  Every gateway with its hosts, cc's own first. */
 	gateways: () => __TAURI_INVOKE<GatewayView[]>("gateways"),
 	/**
@@ -342,8 +342,8 @@ restarted: boolean; modules: ModuleStatus[];
 /**  How the instance loaded the host's settings file. */
 settings: SettingsSummary } | 
 /**
- *  cc asked the daemon to shut down so a new instance restores the
- *  sessions; ends on the next `hello`, or in `Failed`.
+ *  The host's gateway is restarting its daemon, asked by this client or
+ *  another (a `4004` close); ends on the next `hello`, or in `Failed`.
  */
 { kind: "restarting" } | { kind: "failed"; message: string; 
 /**  The gateway's log, when cc started it and it never answered. */

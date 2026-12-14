@@ -4,15 +4,15 @@
 //! `local` host. The link reconnects when the connection drops.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
-use bitplane_protocol::gateway::{HostRun, HostTransport};
-use bitplane_protocol::hello::{Capability, DaemonShutdownParams};
+use bitplane_protocol::gateway::{GatewayHostsRestartParams, HostRun, HostTransport, close};
+use bitplane_protocol::hello::Capability;
 use bitplane_protocol::{ErrorCode, Frame, HelloResult, Notification, method};
 use bitplane_sessiond::paths::{Dirs, Layout};
 use serde::de::DeserializeOwned;
@@ -28,10 +28,6 @@ use crate::gateway_link::{GatewayLink, GatewayState};
 
 /// The client name cc gives in `hello`.
 pub const CLIENT_NAME: &str = "bitplane-cc";
-
-/// A daemon restart's only timer: a shutdown left unanswered this long leaves
-/// cc on the old instance.
-const SHUTDOWN_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(
@@ -51,8 +47,8 @@ pub enum DaemonStatus {
         /// How the instance loaded the host's settings file.
         settings: SettingsSummary,
     },
-    /// cc asked the daemon to shut down so a new instance restores the
-    /// sessions; ends on the next `hello`, or in `Failed`.
+    /// The host's gateway is restarting its daemon, asked by this client or
+    /// another (a `4004` close); ends on the next `hello`, or in `Failed`.
     Restarting,
     Failed {
         message: String,
@@ -167,9 +163,9 @@ pub struct DaemonLink {
     task: Mutex<Option<JoinHandle<()>>>,
     on_change: OnChange,
     subscribers: Mutex<Vec<Arc<dyn Subscriber>>>,
-    /// The instance a daemon restart is replacing, from the shutdown request
+    /// A daemon restart is under way, from the request or the `4004` close
     /// until the next connection attempt.
-    restarting: Mutex<Option<String>>,
+    restarting: AtomicBool,
 }
 
 impl DaemonLink {
@@ -204,7 +200,7 @@ impl DaemonLink {
             task: Mutex::new(None),
             on_change,
             subscribers: Mutex::default(),
-            restarting: Mutex::new(None),
+            restarting: AtomicBool::new(false),
         })
     }
 
@@ -325,34 +321,34 @@ impl DaemonLink {
         }
     }
 
-    /// Asks the daemon to save its sessions and exit; the reconnect starts a
-    /// new instance, which restores them. An error means the daemon refused
-    /// or didn't reply in time, and cc is still connected to it.
-    pub async fn restart(&self) -> Result<(), String> {
+    /// Asks the host's gateway to restart its daemon, which restores the
+    /// sessions; `update` starts the gateway's daemon version instead when
+    /// the running one is older. Resolves once the new daemon runs; the
+    /// host connection meanwhile closes with `4004` and reconnects.
+    pub async fn restart(&self, update: bool) -> Result<(), String> {
         if self.run() == Some(HostRun::User) {
             return Err(USER_RUN_RESTART.into());
         }
+        let Some(gateway) = self.gateway.handle() else {
+            return Err("the gateway isn't connected".into());
+        };
         let previous = self.status();
-        let (DaemonStatus::Connected { instance, .. }, Some(handle)) = (&previous, self.handle())
-        else {
-            return Err(Failure::Disconnected.to_string());
-        };
-        *self.restarting.lock().unwrap() = Some(instance.clone());
+        self.restarting.store(true, Ordering::SeqCst);
         self.set_status(DaemonStatus::Restarting);
-        let params = DaemonShutdownParams { restore: true };
-        let reply = tokio::time::timeout(
-            SHUTDOWN_REPLY_TIMEOUT,
-            call::<Value>(&handle, method::DAEMON_SHUTDOWN, params),
-        )
-        .await;
-        let error = match reply {
-            Ok(Ok(_) | Err(Failure::Disconnected)) => return Ok(()),
-            Ok(Err(failure)) => failure.to_string(),
-            Err(_) => "no reply".to_string(),
+        let params = GatewayHostsRestartParams {
+            id: self.host.host.clone(),
+            update: update.then_some(true),
         };
-        self.restarting.lock().unwrap().take();
-        self.set_status(previous);
-        Err(error)
+        let failure = match call::<Value>(&gateway, method::GATEWAY_HOSTS_RESTART, params).await {
+            Ok(_) => return Ok(()),
+            Err(failure) => failure,
+        };
+        self.restarting.store(false, Ordering::SeqCst);
+        // Still on the old connection: nothing was restarted.
+        if self.handle().is_some() {
+            self.replace_status(&DaemonStatus::Restarting, previous);
+        }
+        Err(failure.to_string())
     }
 
     /// Tries again at once instead of waiting out the backoff, the gateway
@@ -375,19 +371,7 @@ impl DaemonLink {
                     mut streams,
                     hello,
                 }) => {
-                    let replaced = self.restarting.lock().unwrap().take();
-                    if replaced.as_ref() == Some(&hello.daemon.instance) {
-                        self.set_status(DaemonStatus::Failed {
-                            message: "the daemon didn't shut down".into(),
-                            log: None,
-                            daemon_restart: true,
-                            gateway: false,
-                        });
-                        handle.close();
-                        drop((handle, streams));
-                        self.retry.notified().await;
-                        continue;
-                    }
+                    self.restarting.store(false, Ordering::SeqCst);
                     daemon_restart_failed = false;
                     let instance = hello.daemon.instance.clone();
                     let restarted = previous.as_ref().is_some_and(|last| *last != instance);
@@ -421,7 +405,14 @@ impl DaemonLink {
                         subscriber.disconnected();
                     }
                     // A restart's new instance is expected at once.
-                    if self.restarting.lock().unwrap().is_some() {
+                    if streams
+                        .closed()
+                        .is_some_and(|(code, _)| code == close::DAEMON_RESTART)
+                    {
+                        self.restarting.store(true, Ordering::SeqCst);
+                        self.set_status(DaemonStatus::Restarting);
+                    }
+                    if self.restarting.load(Ordering::SeqCst) {
                         continue;
                     }
                     self.set_status(DaemonStatus::Connecting);
@@ -429,7 +420,7 @@ impl DaemonLink {
                 }
                 // Stays failed while retrying, so the banner doesn't flicker.
                 Err(failed) => {
-                    daemon_restart_failed |= self.restarting.lock().unwrap().take().is_some();
+                    daemon_restart_failed |= self.restarting.swap(false, Ordering::SeqCst);
                     self.set_status(DaemonStatus::Failed {
                         message: failed.message,
                         log: failed.log,
@@ -499,6 +490,16 @@ impl DaemonLink {
 
     fn subscribers(&self) -> Vec<Arc<dyn Subscriber>> {
         self.subscribers.lock().unwrap().clone()
+    }
+
+    /// Sets `status` only while the link is still `expected`.
+    fn replace_status(&self, expected: &DaemonStatus, status: DaemonStatus) {
+        let mut current = self.status.lock().unwrap();
+        if *current == *expected {
+            *current = status.clone();
+            drop(current);
+            (self.on_change)(status);
+        }
     }
 
     fn set_status(&self, status: DaemonStatus) {

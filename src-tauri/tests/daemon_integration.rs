@@ -251,7 +251,7 @@ async fn a_host_without_a_daemon_fails_with_the_gateways_reason() {
 }
 
 #[tokio::test]
-async fn a_restart_ends_on_a_new_instance() {
+async fn a_restart_through_the_gateway_ends_on_a_new_instance() {
     let host = Host::new();
     let gateway = host.test_gateway();
     let first = InProcess::serve(&host.dirs, vec![]).await;
@@ -261,96 +261,103 @@ async fn a_restart_ends_on_a_new_instance() {
 
     let restart = tokio::spawn({
         let link = Arc::clone(&link);
-        async move { link.restart().await }
+        async move { link.restart(false).await }
     });
     assert_eq!(
         wait_for(&mut statuses, |_| true).await,
         DaemonStatus::Restarting
     );
     first.exited().await;
-    restart.await.unwrap().unwrap();
+    support::restart_shut_down(&host.root).await;
     let _second = InProcess::serve(&host.dirs, vec![]).await;
-    link.retry();
+    restart.await.unwrap().unwrap();
 
     let status = wait_for(&mut statuses, is_connected).await;
     assert_ne!(instance(status), before);
 }
 
 #[tokio::test]
-async fn a_restart_whose_daemon_never_starts_fails_as_a_restart() {
+async fn every_client_follows_a_restart_without_backoff() {
     let host = Host::new();
     let gateway = host.test_gateway();
     let first = InProcess::serve(&host.dirs, vec![]).await;
-    let (link, mut statuses) = link(gateway.config());
-    link.start();
-    wait_for(&mut statuses, is_connected).await;
+    let (asking, mut asking_statuses) = link(gateway.config());
+    let (other, mut statuses) = link(gateway.config());
+    asking.start();
+    other.start();
+    wait_for(&mut asking_statuses, is_connected).await;
+    let before = instance(wait_for(&mut statuses, is_connected).await);
 
-    link.restart().await.unwrap();
+    let restart = tokio::spawn({
+        let asking = Arc::clone(&asking);
+        async move { asking.restart(true).await }
+    });
+    assert_eq!(
+        wait_for(&mut statuses, |s| !is_connected(s)).await,
+        DaemonStatus::Restarting
+    );
     first.exited().await;
+    support::restart_shut_down(&host.root).await;
+    let _second = InProcess::serve(&host.dirs, vec![]).await;
+    restart.await.unwrap().unwrap();
 
-    let status = wait_for(&mut statuses, |s| !matches!(s, DaemonStatus::Restarting)).await;
-    let DaemonStatus::Failed {
-        daemon_restart,
-        gateway,
-        ..
-    } = status
-    else {
-        panic!("not failed: {status:?}")
+    let status = wait_for(&mut statuses, is_connected).await;
+    let DaemonStatus::Connected { restarted, .. } = &status else {
+        unreachable!()
     };
-    assert!(daemon_restart);
-    assert!(!gateway);
+    assert!(restarted);
+    assert_ne!(instance(status), before);
 }
 
 #[tokio::test]
-async fn a_refused_restart_stays_connected() {
+async fn a_refused_restart_fails_with_the_gateways_error_and_reconnects() {
     let host = Host::new();
     let gateway = host.test_gateway();
     let _daemon = Fake::serve(&host.dirs, Shutdown::Refuse);
     let (link, mut statuses) = link(gateway.config());
     link.start();
-    let connected = wait_for(&mut statuses, is_connected).await;
+    wait_for(&mut statuses, is_connected).await;
 
-    let error = link.restart().await.unwrap_err();
+    let error = link.restart(false).await.unwrap_err();
 
-    assert_eq!(error, "busy saving");
-    assert_eq!(link.status(), connected);
-    assert!(link.handle().is_some());
+    assert!(error.contains("shutdown failed"), "{error}");
+    let status = wait_for(&mut statuses, is_connected).await;
+    assert_eq!(instance(status), "same", "the daemon keeps running");
 }
 
 #[tokio::test]
-async fn a_restart_the_daemon_never_answers_stays_connected() {
+async fn an_on_demand_local_gateway_of_another_version_is_replaced() {
     let host = Host::new();
-    let gateway = host.test_gateway();
-    let _daemon = Fake::serve(&host.dirs, Shutdown::Ignore);
-    let (link, mut statuses) = link(gateway.config());
+    let mut found = TestGateway::start_on_demand(&host.root, &host.address());
+    let _daemon = InProcess::serve(&host.dirs, vec![]).await;
+    let (link, mut statuses) = link(host.own_gateway_reporting("9.9.9"));
+
     link.start();
-    let connected = wait_for(&mut statuses, is_connected).await;
 
-    let error = link.restart().await.unwrap_err();
-
-    assert_eq!(error, "no reply");
-    assert_eq!(link.status(), connected);
-    assert!(link.handle().is_some());
+    wait_for(&mut statuses, is_connected).await;
+    let exited = tokio::time::timeout(Duration::from_secs(10), async {
+        while found.child.try_wait().unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(exited.is_ok(), "the gateway cc found was not shut down");
+    assert!(link.info().gateway_hello.unwrap().contains("\"onDemand\""));
+    found.stop();
 }
 
 #[tokio::test]
-async fn a_restart_answered_by_the_same_instance_fails() {
+async fn an_explicit_local_gateway_is_never_replaced() {
     let host = Host::new();
-    let gateway = host.test_gateway();
-    let _daemon = Fake::serve(&host.dirs, Shutdown::HangUp);
-    let (link, mut statuses) = link(gateway.config());
+    let mut found = TestGateway::start_with(&host.root, None, &host.address());
+    let _daemon = InProcess::serve(&host.dirs, vec![]).await;
+    let (link, mut statuses) = link(host.own_gateway_reporting("9.9.9"));
+
     link.start();
-    wait_for(&mut statuses, is_connected).await;
 
-    link.restart().await.unwrap();
-
-    let status = wait_for(&mut statuses, |s| !matches!(s, DaemonStatus::Restarting)).await;
-    let DaemonStatus::Failed { daemon_restart, .. } = status else {
-        panic!("not failed: {status:?}")
-    };
-    assert!(daemon_restart);
-    link.retry();
     wait_for(&mut statuses, is_connected).await;
+    assert!(found.child.try_wait().unwrap().is_none());
+    assert!(link.info().gateway_hello.unwrap().contains("\"explicit\""));
 }
 
 fn link(config: GatewayConfig) -> (Arc<DaemonLink>, mpsc::UnboundedReceiver<DaemonStatus>) {
@@ -446,6 +453,25 @@ impl Host {
         }
     }
 
+    /// [`Host::own_gateway`], with a bundle whose `--version` reports
+    /// `version`.
+    fn own_gateway_reporting(&self, version: &str) -> GatewayConfig {
+        use std::os::unix::fs::PermissionsExt;
+        let bundle = self.root.join("bpg-server-other");
+        std::fs::write(
+            &bundle,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo 'bpg-server {version}'; exit 0; }}\nexec '{BUNDLED_GATEWAY}' \"$@\"\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o755)).unwrap();
+        GatewayConfig {
+            start: Some(bundle),
+            ..self.own_gateway()
+        }
+    }
+
     /// A gateway the test runs, in front of the test's own daemon.
     fn test_gateway(&self) -> TestGateway {
         TestGateway::start(&self.root)
@@ -534,10 +560,6 @@ impl InProcess {
 enum Shutdown {
     /// An error reply; it keeps running.
     Refuse,
-    /// Hangs up that connection without exiting.
-    HangUp,
-    /// Never answers, keeping the connection open.
-    Ignore,
 }
 
 /// A daemon that only speaks `hello` and `daemon.shutdown`, always as the
@@ -589,8 +611,6 @@ async fn fake_connection(mut stream: tokio::net::UnixStream, shutdown: Shutdown)
                     Some(request.id),
                     RpcError::new(RpcError::INTERNAL_ERROR, "busy saving"),
                 ),
-                ("daemon.shutdown", Shutdown::HangUp) => return,
-                ("daemon.shutdown", Shutdown::Ignore) => continue,
                 (method, _) => Response::err(
                     Some(request.id),
                     RpcError::new(RpcError::METHOD_NOT_FOUND, method),

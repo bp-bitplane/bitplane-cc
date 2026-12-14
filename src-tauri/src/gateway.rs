@@ -168,16 +168,21 @@ pub async fn open_gateway(gateway: &str) -> Result<GatewayConnection, ConnectErr
 
 /// Opens the gateway connection, starting `exe` (cc's bundled `bpg-server`)
 /// in on-demand mode when nothing listens. Something answering that isn't a
-/// gateway is an error, never a second start. On failure, why and the
-/// started gateway's log.
+/// gateway is an error, never a second start. With the connection, whether
+/// this call started the gateway. On failure, why and the started gateway's
+/// log.
 pub async fn open_or_start_gateway(
     config: &GatewayConfig,
-) -> Result<GatewayConnection, (String, Option<PathBuf>)> {
+) -> Result<(GatewayConnection, bool), (String, Option<PathBuf>)> {
     let gateway = config.url.as_str();
     let state_dir = config.state_dir.as_path();
     match open_gateway(gateway).await {
         Err(ConnectError::Refused) => {}
-        other => return other.map_err(|error| (error.to_string(), None)),
+        other => {
+            return other
+                .map(|connection| (connection, false))
+                .map_err(|error| (error.to_string(), None));
+        }
     }
     let Some(exe) = config.start.as_deref() else {
         return Err((format!("no gateway is running at {gateway}"), None));
@@ -192,7 +197,11 @@ pub async fn open_or_start_gateway(
     // Whoever held the lock may have started one.
     match open_gateway(gateway).await {
         Err(ConnectError::Refused) => {}
-        other => return other.map_err(|error| (error.to_string(), None)),
+        other => {
+            return other
+                .map(|connection| (connection, false))
+                .map_err(|error| (error.to_string(), None));
+        }
     }
     let logged_before = std::fs::metadata(&log).map_or(0, |meta| meta.len());
     let exited = spawn_detached(exe, &listen_address(gateway), &log, &config.start_env).map_err(
@@ -208,7 +217,7 @@ pub async fn open_or_start_gateway(
     loop {
         tokio::time::sleep(delay).await;
         match open_gateway(gateway).await {
-            Ok(connection) => return Ok(connection),
+            Ok(connection) => return Ok((connection, true)),
             Err(ConnectError::Refused) if exited.get().is_some() => {
                 return Err((
                     format!(
@@ -232,6 +241,40 @@ pub async fn open_or_start_gateway(
         }
         delay = (delay * 2).min(Duration::from_millis(200));
     }
+}
+
+/// The version `exe --version` reports: `bpg-server <version>`.
+pub async fn bundled_version(exe: &Path) -> Option<String> {
+    let output = tokio::process::Command::new(exe)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    Some(text.split_whitespace().last()?.to_string())
+}
+
+/// Asks an on-demand gateway to exit and waits until nothing answers at
+/// `gateway`.
+pub async fn shut_down_gateway(handle: &Handle, gateway: &str) -> Result<(), String> {
+    handle
+        .call(method::GATEWAY_SHUTDOWN, None)
+        .await
+        .map_err(|error| error.to_string())?;
+    handle.close();
+    let deadline = Instant::now() + START_TIMEOUT;
+    while !matches!(open_gateway(gateway).await, Err(ConnectError::Refused)) {
+        if Instant::now() >= deadline {
+            return Err(format!("the gateway at {gateway} kept running"));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(())
 }
 
 /// Opens a host connection and says the daemon `hello` through it.

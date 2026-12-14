@@ -102,17 +102,20 @@ export async function pickAccent(accent: string): Promise<void> {
   }
 }
 
-/** A daemon restart ends every session's processes on its host, so running ones are confirmed first. */
-export async function requestDaemonRestart(host: string): Promise<void> {
+/**
+ * A daemon restart ends every session's processes on its host, so running ones
+ * are confirmed first. `update` starts the gateway's daemon version instead.
+ */
+export async function requestDaemonRestart(host: string, update = false): Promise<void> {
   const sessions = await busySessions(runningSessions(host));
   if (sessions.length === 0) {
-    await restartDaemon(host);
+    await restartDaemon(host, update);
     return;
   }
-  set({ dialog: { kind: "confirmRestart", host, sessions } });
+  set({ dialog: { kind: "confirmRestart", host, sessions, update } });
 }
 
-export async function restartDaemon(host: string): Promise<void> {
+export async function restartDaemon(host: string, update = false): Promise<void> {
   if (get().dialog?.kind === "confirmRestart") set({ dialog: null });
   const key = hostKeyOf(host);
   if (!key) return;
@@ -120,12 +123,12 @@ export async function restartDaemon(host: string): Promise<void> {
   const instance = daemon?.kind === "connected" ? daemon.instance : "";
   set({ restartError: null });
   try {
-    await commands.daemonRestart(key);
+    await commands.daemonRestart(key, update);
   } catch (error) {
     const message = String(error);
     set({ restartError: { host, message, instance } });
     if (get().settingsPage === null) {
-      set({ notice: `Couldn't restart the session daemon: ${message}` });
+      set({ notice: `Couldn't ${update ? "update" : "restart"} the session daemon: ${message}` });
     }
   }
 }

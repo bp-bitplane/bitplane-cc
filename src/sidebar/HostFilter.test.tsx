@@ -150,6 +150,26 @@ describe("the host filter", () => {
     expect(menu).toHaveTextContent(LAB);
   });
 
+  it("marks a gateway-run host whose daemon is behind, quietly; a user-run one never", async () => {
+    mockBackend();
+    seedHosts();
+    const state = useStore.getState();
+    const [own, server, lab] = state.gateways;
+    if (own?.status.kind === "connected") own.status.daemonVersion = "0.2.0";
+    if (server?.status.kind === "connected") server.status.daemonVersion = "0.2.0";
+    useStore.setState({ gateways: [own, server, lab].filter((g) => g !== undefined) });
+    render(<Sidebar />);
+    await userEvent.click(screen.getByRole("button", { name: "Host filter" }));
+    const menu = screen.getByRole("listbox", { name: "Hosts" });
+    const studio = within(menu).getByRole("option", { name: /studio/ });
+    expect(within(studio).getByRole("img", { name: "behind" })).toHaveAttribute(
+      "title",
+      "Update available: 0.2.0",
+    );
+    const box = within(menu).getByRole("option", { name: /box/ });
+    expect(within(box).queryByRole("img", { name: "behind" })).toBeNull();
+  });
+
   it("narrows the list to the chosen host", async () => {
     mockBackend();
     seedHosts();

@@ -159,7 +159,7 @@ async fn restarting_a_user_run_host_is_refused() {
 
     let link = cc.hub.host(&box_key(&remote_gateway)).unwrap().link.clone();
 
-    assert_eq!(link.restart().await, Err(USER_RUN_RESTART.to_string()));
+    assert_eq!(link.restart(false).await, Err(USER_RUN_RESTART.to_string()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

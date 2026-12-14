@@ -23,7 +23,7 @@ pub const DAEMON: &str = concat!(
 );
 
 pub struct TestGateway {
-    child: Child,
+    pub child: Child,
     pub url: String,
     pub state_dir: PathBuf,
     pub log: PathBuf,
@@ -40,6 +40,10 @@ impl TestGateway {
     /// `listen`; a stub `ssh` that runs the remote command here is first on
     /// its `PATH`.
     pub fn start_with(root: &Path, config: Option<&str>, listen: &str) -> Self {
+        Self::spawn(root, config, listen, &[])
+    }
+
+    fn spawn(root: &Path, config: Option<&str>, listen: &str, args: &[&str]) -> Self {
         let env = env(root);
         install_stand_in(root);
         install_ssh_stub(root);
@@ -51,6 +55,7 @@ impl TestGateway {
         let log = root.join("bpg-server.log");
         let mut child = Command::new(BUNDLED_GATEWAY)
             .args(["--listen", listen])
+            .args(args)
             .env_clear()
             .envs(env)
             .stdin(Stdio::null())
@@ -83,6 +88,11 @@ impl TestGateway {
             state_dir: root.join("home/.bitplane/gateway/state"),
             log,
         }
+    }
+
+    /// An on-demand gateway, as cc starts it, on `listen`.
+    pub fn start_on_demand(root: &Path, listen: &str) -> Self {
+        Self::spawn(root, None, listen, &["--on-demand"])
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -154,26 +164,57 @@ pub fn daemon_version() -> String {
     line["version"].as_str().unwrap().to_string()
 }
 
+/// Until a gateway restart's `shutdown` is done: only then may the test serve
+/// the next daemon, which would otherwise hold the lock it waits for.
+pub async fn restart_shut_down(root: &Path) {
+    let marker = root.join("stand-in.restarting");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !marker.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the restart never shut down"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 /// Installs a stand-in for the daemon the gateway starts: its `serve` says
 /// ready and holds the lifeline, and its `status` answers while it does, so the
-/// gateway never finds the test's own daemon `owned`; `stdio` is the real
-/// one, bridging to that daemon.
+/// gateway never finds the test's own daemon `owned`; `stdio` and `shutdown`
+/// are the real ones, reaching that daemon. After a `shutdown`, as in a
+/// restart, the stand-in exits and the next `serve` says ready only once the
+/// test serves a daemon again.
 fn install_stand_in(root: &Path) {
     let dir = root.join("home/.bitplane/bin").join(daemon_version());
     std::fs::create_dir_all(&dir).unwrap();
     let binary = dir.join("bitplane-sessiond");
     let serving = root.join("stand-in.serving");
+    let restarting = root.join("stand-in.restarting");
+    let socket = daemon_dirs(root).socket();
     std::fs::write(
         &binary,
         format!(
             r#"#!/bin/sh
 case " $* " in
-*" serve "*) touch '{serving}'; printf r >&4; exec 4>&-; cat <&3 >/dev/null; rm -f '{serving}'; exit 0 ;;
+*" serve "*)
+  if [ -e '{restarting}' ]; then
+    while [ ! -S '{socket}' ]; do sleep 0.05; done
+    rm -f '{restarting}'
+  fi
+  echo $$ > '{serving}'; printf r >&4; exec 4>&-; cat <&3 >/dev/null; rm -f '{serving}'; exit 0 ;;
 *" status "*) [ -e '{serving}' ] || exit 3; echo '{{"sessions":0,"busyAgents":0}}'; exit 0 ;;
+*" shutdown "*)
+  '{DAEMON}' "$@" || exit $?
+  touch '{restarting}'
+  pid=$(cat '{serving}'); rm -f '{serving}'
+  pkill -P "$pid"; kill "$pid"
+  exit 0 ;;
 esac
 exec '{DAEMON}' "$@"
 "#,
-            serving = serving.display()
+            serving = serving.display(),
+            restarting = restarting.display(),
+            socket = socket.display(),
         ),
     )
     .unwrap();

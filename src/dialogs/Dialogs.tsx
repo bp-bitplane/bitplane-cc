@@ -69,7 +69,13 @@ function Dialog() {
     case "daemonInfo":
       return <DaemonInfoDialog host={dialog.host} info={dialog.info} />;
     case "confirmRestart":
-      return <ConfirmRestartDialog host={dialog.host} sessions={dialog.sessions} />;
+      return (
+        <ConfirmRestartDialog
+          host={dialog.host}
+          sessions={dialog.sessions}
+          update={dialog.update}
+        />
+      );
     case "gateways":
       return <GatewaysDialog />;
     default:
@@ -77,14 +83,23 @@ function Dialog() {
   }
 }
 
-function ConfirmRestartDialog({ host, sessions }: { host: string; sessions: RestartSession[] }) {
+function ConfirmRestartDialog({
+  host,
+  sessions,
+  update,
+}: {
+  host: string;
+  sessions: RestartSession[];
+  update: boolean;
+}) {
   const all = useStore((s) => s.sessions);
   const unsaved = useStore((s) => toOps(s.hosts[host]?.edits ?? {}).length);
   const count = sessions.length === 1 ? "1 session" : `${sessions.length} sessions`;
+  const title = update ? `Update restarts ${count}` : "Restart the session daemon?";
   return (
-    <Modal label="Restart the session daemon?" onClose={closeDialog}>
+    <Modal label={title} onClose={closeDialog}>
       <div className={styles.body}>
-        <h3>Restart the session daemon?</h3>
+        <h3>{title}</h3>
         <p>
           Every session's processes end. Sessions come back as fresh shells in their planes, and
           agents resume their conversations.
@@ -111,8 +126,12 @@ function ConfirmRestartDialog({ host, sessions }: { host: string; sessions: Rest
           <button type="button" onClick={closeDialog}>
             Cancel
           </button>
-          <button type="button" className="primary" onClick={() => void restartDaemon(host)}>
-            Restart {count}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void restartDaemon(host, update)}
+          >
+            {update ? "Update" : `Restart ${count}`}
           </button>
         </DialogActions>
       </div>

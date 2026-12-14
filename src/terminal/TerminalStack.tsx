@@ -3,7 +3,14 @@ import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { commands, type SessionInfo } from "../ipc";
-import { daemonOf, hostId, hostLabel, hostOfPlane, isReconnecting } from "../store/hosts";
+import {
+  daemonOf,
+  hostId,
+  hostLabel,
+  hostOfPlane,
+  hostState,
+  isReconnecting,
+} from "../store/hosts";
 import { findPlane, shownHostId } from "../store/selectors";
 import { closeSession, restartSession, sendInput, useStore } from "../store/store";
 import { AgentOverlay, agentOverlaid } from "./AgentOverlay";
@@ -77,16 +84,24 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
   );
 }
 
-/** Over a session whose host connection dropped; input is dropped meanwhile. */
+/**
+ * Over a session whose host connection dropped, or whose daemon restarts at
+ * cc's request or another client's; input is dropped meanwhile.
+ */
 function ReconnectingOverlay({ planeId }: { planeId: string }) {
   const host = hostOfPlane(planeId);
-  const label = useStore((s) =>
-    host && isReconnecting(s, hostId(host)) ? hostLabel(s.gateways, host) : null,
-  );
-  if (label === null) return null;
+  const text = useStore((s) => {
+    if (!host) return null;
+    const id = hostId(host);
+    if (hostState(s, id) === "restarting") {
+      return "Restarting daemon…";
+    }
+    return isReconnecting(s, id) ? `Reconnecting to ${hostLabel(s.gateways, host)}…` : null;
+  });
+  if (text === null) return null;
   return (
     <div className={styles.reconnecting} role="status">
-      Reconnecting to {label}…
+      {text}
     </div>
   );
 }

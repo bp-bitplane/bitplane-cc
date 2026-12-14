@@ -76,19 +76,51 @@ export function hostLongLabel(gateways: GatewayView[], key: HostKey): string {
   return `${hostLabel(gateways, key)} · via ${gateway}`;
 }
 
+/**
+ * The gateway's daemon version when a gateway-run host's daemon is older:
+ * an update is on offer. A newer daemon is not behind.
+ */
+export function updateAvailable(
+  state: Pick<State, "gateways" | "daemons">,
+  id: string,
+): string | null {
+  const found = findHost(state.gateways, id);
+  const daemon = state.daemons[id];
+  if (found?.host.run !== "gateway" || daemon?.kind !== "connected") return null;
+  const status = found.gateway.status;
+  if (status.kind !== "connected") return null;
+  return compareVersions(daemon.version, status.daemonVersion) < 0 ? status.daemonVersion : null;
+}
+
+/** Orders release versions numerically: `0.10.0` is after `0.9.0`. */
+export function compareVersions(a: string, b: string): number {
+  const parts = (version: string) =>
+    (version.split(/[-+]/)[0] ?? "").split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const [left, right] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const difference = (left[i] ?? 0) - (right[i] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
 export type HostState = HostStatus["state"] | "unreachable";
 
 /**
  * A host's state for its dot: what its gateway reports, `ready` once cc's
- * own connection is up, `unreachable` while its gateway is.
+ * own connection is up, `unreachable` while its gateway is, `restarting`
+ * while either cc or the gateway says so.
  */
 export function hostState(state: Pick<State, "gateways" | "daemons">, id: string): HostState {
   const found = findHost(state.gateways, id);
   if (!found) return "unknown";
   if (found.gateway.status.kind !== "connected") return "unreachable";
   const daemon = state.daemons[id];
+  // Before cc's own connection drops with 4004, every client follows the gateway.
+  if (daemon?.kind === "restarting" || found.host.status.state === "restarting") {
+    return "restarting";
+  }
   if (daemon?.kind === "connected") return "ready";
-  if (daemon?.kind === "restarting") return "restarting";
   return found.host.status.state;
 }
 

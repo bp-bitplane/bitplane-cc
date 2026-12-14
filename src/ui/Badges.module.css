@@ -42,3 +42,8 @@
   composes: badge;
   color: var(--accent);
 }
+
+.behind {
+  color: var(--faint);
+  font-size: 11px;
+}
