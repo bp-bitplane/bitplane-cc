@@ -22,14 +22,13 @@ use specta::Type;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
+use crate::backoff::Backoff;
 use crate::gateway::{self, ClientError, Handle, Streams};
 use crate::gateway_link::{GatewayLink, GatewayState};
 
 /// The client name cc gives in `hello`.
 pub const CLIENT_NAME: &str = "bitplane-cc";
 
-const RETRY_MIN: Duration = Duration::from_millis(250);
-const RETRY_MAX: Duration = Duration::from_secs(5);
 /// A daemon restart's only timer: a shutdown left unanswered this long leaves
 /// cc on the old instance.
 const SHUTDOWN_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -141,6 +140,9 @@ pub trait Subscriber: Send + Sync {
     /// A new connection, after a blip or to a new instance alike: whatever
     /// lived on the previous one (attachments) is gone.
     fn connected(&self, handle: Handle);
+    /// The connection dropped; nothing sent until the next
+    /// [`Subscriber::connected`] reaches the daemon.
+    fn disconnected(&self) {}
     fn event(&self, event: Notification);
     fn frame(&self, frame: Frame);
 }
@@ -357,12 +359,12 @@ impl DaemonLink {
     /// connection included.
     pub fn retry(&self) {
         self.gateway.retry();
-        self.retry.notify_one();
+        self.retry.notify_waiters();
     }
 
     async fn supervise(self: Arc<Self>) {
         let mut previous: Option<String> = None;
-        let mut delay = RETRY_MIN;
+        let mut backoff = Backoff::new();
         // Until a connection succeeds, a failure is the restart's.
         let mut daemon_restart_failed = false;
         loop {
@@ -390,7 +392,7 @@ impl DaemonLink {
                     let instance = hello.daemon.instance.clone();
                     let restarted = previous.as_ref().is_some_and(|last| *last != instance);
                     previous = Some(instance);
-                    delay = RETRY_MIN;
+                    backoff.reset();
                     *self.handle.lock().unwrap() = Some(handle.clone());
                     *self.hello.lock().unwrap() = Some(hello.clone());
                     self.set_status(connected(hello, restarted));
@@ -415,9 +417,15 @@ impl DaemonLink {
                     }
                     handle.close();
                     self.handle.lock().unwrap().take();
-                    if self.restarting.lock().unwrap().is_none() {
-                        self.set_status(DaemonStatus::Connecting);
+                    for subscriber in self.subscribers() {
+                        subscriber.disconnected();
                     }
+                    // A restart's new instance is expected at once.
+                    if self.restarting.lock().unwrap().is_some() {
+                        continue;
+                    }
+                    self.set_status(DaemonStatus::Connecting);
+                    backoff.wait(&self.retry).await;
                 }
                 // Stays failed while retrying, so the banner doesn't flicker.
                 Err(failed) => {
@@ -428,13 +436,23 @@ impl DaemonLink {
                         daemon_restart: daemon_restart_failed,
                         gateway: failed.gateway,
                     });
-                    tokio::select! {
-                        () = tokio::time::sleep(delay) => {}
-                        () = self.retry.notified() => {}
+                    if failed.gateway {
+                        self.wait_for_gateway().await;
+                    } else {
+                        backoff.wait(&self.retry).await;
                     }
-                    delay = (delay * 2).min(RETRY_MAX);
                 }
             }
+        }
+    }
+
+    /// While the gateway itself is down its own backoff paces the retries,
+    /// so a host doesn't stack a second one on top.
+    async fn wait_for_gateway(&self) {
+        let mut gateway = self.gateway.subscribe();
+        tokio::select! {
+            _ = gateway.wait_for(|state| matches!(state, GatewayState::Connected { .. })) => {}
+            () = self.retry.notified() => {}
         }
     }
 

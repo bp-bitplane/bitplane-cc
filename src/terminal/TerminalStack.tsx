@@ -3,7 +3,7 @@ import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { commands, type SessionInfo } from "../ipc";
-import { daemonOf } from "../store/hosts";
+import { daemonOf, hostId, hostLabel, hostOfPlane, isReconnecting } from "../store/hosts";
 import { findPlane, shownHostId } from "../store/selectors";
 import { closeSession, restartSession, sendInput, useStore } from "../store/store";
 import { AgentOverlay, agentOverlaid } from "./AgentOverlay";
@@ -67,12 +67,27 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
           onError={(error) => console.error(`terminal ${id}:`, error)}
         />
       )}
+      <ReconnectingOverlay planeId={session.planeId} />
       {session.agent !== null ? (
         <AgentOverlay session={session} visible={visible} />
       ) : (
         session.status.kind !== "running" && <ExitedBar session={session} />
       )}
     </section>
+  );
+}
+
+/** Over a session whose host connection dropped; input is dropped meanwhile. */
+function ReconnectingOverlay({ planeId }: { planeId: string }) {
+  const host = hostOfPlane(planeId);
+  const label = useStore((s) =>
+    host && isReconnecting(s, hostId(host)) ? hostLabel(s.gateways, host) : null,
+  );
+  if (label === null) return null;
+  return (
+    <div className={styles.reconnecting} role="status">
+      Reconnecting to {label}…
+    </div>
   );
 }
 

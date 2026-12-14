@@ -3,18 +3,15 @@
 //! drops; only cc's own local gateway is ever started.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use bitplane_protocol::gateway::{GatewayHelloResult, GatewayHost, GatewayHosts};
 use bitplane_protocol::method;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
+use crate::backoff::Backoff;
 use crate::daemon::{GatewayConfig, params};
 use crate::gateway::{self, Handle};
-
-const RETRY_MIN: Duration = Duration::from_millis(250);
-const RETRY_MAX: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum GatewayState {
@@ -94,17 +91,26 @@ impl GatewayLink {
 
     /// Tries again at once instead of waiting out the backoff.
     pub fn retry(&self) {
-        self.retry.notify_one();
+        self.retry.notify_waiters();
     }
 
     async fn supervise(self: Arc<Self>) {
         let mut generation = 0;
-        let mut delay = RETRY_MIN;
+        let mut backoff = Backoff::new();
+        let mut instance: Option<String> = None;
         loop {
             match gateway::open_or_start_gateway(&self.config).await {
                 Ok(mut connection) => {
                     generation += 1;
-                    delay = RETRY_MIN;
+                    backoff.reset();
+                    let current = &connection.hello.gateway.instance;
+                    if instance.as_ref().is_some_and(|last| last != current) {
+                        eprintln!(
+                            "bitplane-cc: the gateway at {} is a new instance ({current})",
+                            self.config.url
+                        );
+                    }
+                    instance = Some(current.clone());
                     *self.handle.lock().unwrap() = Some(connection.handle.clone());
                     self.state.send_replace(GatewayState::Connected {
                         generation,
@@ -124,7 +130,9 @@ impl GatewayLink {
                             }
                         });
                     }
-                    self.handle.lock().unwrap().take();
+                    if let Some(handle) = self.handle.lock().unwrap().take() {
+                        handle.close();
+                    }
                     self.state.send_replace(GatewayState::Connecting);
                 }
                 Err((message, log)) => {
@@ -132,13 +140,9 @@ impl GatewayLink {
                         message,
                         log: log.map(|log| log.display().to_string()),
                     });
-                    tokio::select! {
-                        () = tokio::time::sleep(delay) => {}
-                        () = self.retry.notified() => {}
-                    }
-                    delay = (delay * 2).min(RETRY_MAX);
                 }
             }
+            backoff.wait(&self.retry).await;
         }
     }
 }

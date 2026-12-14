@@ -45,6 +45,18 @@
   flex: 1;
 }
 
+.reconnecting {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--dim);
+  font: 13px var(--mono);
+}
+
 .exited {
   display: flex;
   align-items: center;

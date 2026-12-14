@@ -324,6 +324,7 @@ dependencies = [
  "base64 0.22.1",
  "bitplane-protocol",
  "bitplane-sessiond",
+ "fastrand",
  "futures-util",
  "libc",
  "serde",

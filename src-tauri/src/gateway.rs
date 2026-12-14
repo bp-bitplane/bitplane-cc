@@ -27,8 +27,10 @@ use crate::daemon::GatewayConfig;
 pub const LOCAL_GATEWAY_URL: &str = "http://127.0.0.1:7420";
 /// How long an on-demand gateway cc started may take to answer.
 pub const START_TIMEOUT: Duration = Duration::from_secs(5);
-/// Keeps a silent drop from looking alive.
+/// Keeps a silent drop from looking alive: the peer answers each ping.
 const PING_INTERVAL: Duration = Duration::from_secs(15);
+/// A connection that received nothing for this long has dropped.
+const SILENCE_LIMIT: Duration = Duration::from_secs(45);
 
 /// `None` once the connection is gone, so later requests fail at once.
 type Pending = Arc<Mutex<Option<HashMap<Id, oneshot::Sender<Response>>>>>;
@@ -330,8 +332,10 @@ impl Handle {
         let _ = self.outgoing.send(message);
     }
 
-    /// Closes the connection; the streams then end.
+    /// Closes the connection; calls still waiting fail with
+    /// [`ClientError::Closed`] at once, and the streams then end.
     pub fn close(&self) {
+        self.pending.lock().unwrap().take();
         let _ = self.outgoing.send(WsMessage::Close(None));
     }
 
@@ -482,7 +486,7 @@ async fn read_messages(
     frames: mpsc::UnboundedSender<Frame>,
     close: Arc<Mutex<Option<(u16, String)>>>,
 ) {
-    while let Some(Ok(message)) = stream.next().await {
+    while let Ok(Some(Ok(message))) = tokio::time::timeout(SILENCE_LIMIT, stream.next()).await {
         match message {
             WsMessage::Text(text) => match serde_json::from_str::<Message>(&text) {
                 Ok(Message::Response(response)) => {

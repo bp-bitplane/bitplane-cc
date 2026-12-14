@@ -332,7 +332,8 @@ impl Sessions {
         Ok(())
     }
 
-    /// Input for the tab's attachment, held while it is still opening.
+    /// Input for the tab's attachment, held while it is still opening and
+    /// dropped while disconnected, so it never lands in a restarted shell.
     pub fn write(&self, id: SessionId, bytes: &[u8]) -> Result<(), SessionError> {
         let mut state = self.state.lock().unwrap();
         let handle = state.handle.clone();
@@ -346,7 +347,8 @@ impl Sessions {
                 attachment,
                 data: bytes.to_vec(),
             }),
-            _ => binding.input.extend_from_slice(bytes),
+            (None, Some(_)) => binding.input.extend_from_slice(bytes),
+            (_, None) => {}
         }
         Ok(())
     }
@@ -498,17 +500,18 @@ impl Sessions {
         }
     }
 
+    fn disconnected(&self) {
+        let mut state = self.state.lock().unwrap();
+        forget_connection(&mut state);
+        state.handle = None;
+    }
+
     fn connected(&self, handle: Handle) {
         let connection = {
             let mut state = self.state.lock().unwrap();
-            state.connection += 1;
+            forget_connection(&mut state);
             state.handle = Some(handle.clone());
-            state.attachments.clear();
-            state.early.clear();
             state.listing = Some(Touched::default());
-            for binding in state.tabs.values_mut().filter_map(|t| t.binding.as_mut()) {
-                binding.attachment = None;
-            }
             state.connection
         };
         let me = self.me.clone();
@@ -714,6 +717,12 @@ impl Subscriber for Subscription {
         }
     }
 
+    fn disconnected(&self) {
+        if let Some(sessions) = self.0.upgrade() {
+            sessions.disconnected();
+        }
+    }
+
     fn event(&self, event: Notification) {
         if let Some(sessions) = self.0.upgrade() {
             sessions.event(event);
@@ -730,6 +739,17 @@ impl Subscriber for Subscription {
 impl From<Failure> for SessionError {
     fn from(failure: Failure) -> Self {
         SessionError::Daemon(failure.to_string())
+    }
+}
+
+/// Drops what lived on the previous connection, input typed for it included.
+fn forget_connection(state: &mut State) {
+    state.connection += 1;
+    state.attachments.clear();
+    state.early.clear();
+    for binding in state.tabs.values_mut().filter_map(|t| t.binding.as_mut()) {
+        binding.attachment = None;
+        binding.input.clear();
     }
 }
 

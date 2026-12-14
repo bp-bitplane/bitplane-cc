@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod app;
+pub mod backoff;
 pub mod cc_settings;
 pub mod contract;
 pub mod daemon;

@@ -105,6 +105,12 @@ export function isStale(state: Pick<State, "daemons">, id: string): boolean {
   return daemon !== undefined && daemon.kind !== "connected";
 }
 
+/** A known host whose connection dropped and is being retried; unknown ones aren't. */
+export function isReconnecting(state: Pick<State, "daemons">, id: string): boolean {
+  const kind = state.daemons[id]?.kind;
+  return kind === "connecting" || kind === "failed";
+}
+
 /** The host a plane is on, as a host id. */
 export function planeHostId(planeKey: string): string | null {
   const host = hostOfPlane(planeKey);
