@@ -49,7 +49,7 @@ export function DaemonCard({
   return (
     <section
       aria-label="Session daemon"
-      className="my-1 mb-4 rounded-lg border bg-accent px-3 py-2 text-base"
+      className="rounded-lg border bg-accent px-3 py-2 text-base"
     >
       <div className="flex items-center gap-2">
         <span className={cn("size-2 rounded-full", DOT[status])} data-state={status} />
@@ -131,10 +131,7 @@ export function GatewayCard({
   onRetry?: () => void;
 }) {
   return (
-    <section
-      aria-label="Gateway"
-      className="my-1 mb-4 rounded-lg border bg-accent px-3 py-2 text-base"
-    >
+    <section aria-label="Gateway" className="rounded-lg border bg-accent px-3 py-2 text-base">
       <div className="flex min-h-7 items-center gap-2">
         <span className={cn("size-2 rounded-full", DOT[status])} data-state={status} />
         <b>Gateway</b>

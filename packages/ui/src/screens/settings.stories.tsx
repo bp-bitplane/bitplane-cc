@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { DEFAULT_ACCENT } from "../accent";
-import { Button, Checkbox, Dialog, DialogContent, Input } from "../index";
+import { Button, Dialog, DialogContent, Input } from "../index";
 import {
   AccentPicker,
   ADD_GATEWAY_PAGE,
@@ -13,11 +13,14 @@ import {
   EnvTableRow,
   type FilterGateway,
   GatewayCard,
+  SettingsAction,
+  SettingsCheckbox,
   SettingsField,
   type SettingsHost,
   SettingsLayout,
   SettingsNotice,
-  SettingsPageTitle,
+  SettingsPage,
+  SettingsSaveBar,
   SettingsSection,
   StatusDot,
 } from "../patterns";
@@ -202,40 +205,48 @@ function Settings({
 
 function CcPage({ locked = false }: { locked?: boolean }) {
   return (
-    <>
-      <SettingsPageTitle title="cc" path={CC_FILE} />
-      {locked && (
-        <SettingsNotice tone="destructive">
-          <b>Line 3: expected a string</b>. cc is using its defaults; fix the file by hand. Editing
-          is locked.
-        </SettingsNotice>
-      )}
+    <SettingsPage
+      title="cc"
+      path={CC_FILE}
+      locked={locked}
+      notices={
+        locked && (
+          <SettingsNotice tone="destructive">
+            <b>Line 3: expected a string</b>. cc is using its defaults; fix the file by hand.
+            Editing is locked.
+          </SettingsNotice>
+        )
+      }
+    >
       <SettingsField
         label="Accent colour"
         settingKey="accent"
-        locked={locked}
+        width="full"
         warnings={locked ? ["accent must be a colour"] : undefined}
-        help="Applied and saved at once. Edits made to the file by hand apply the next time cc starts."
+        description="Applied and saved at once. Edits made to the file by hand apply the next time cc starts."
       >
         <AccentPicker value={locked ? DEFAULT_ACCENT : "#7c8cff"} disabled={locked} />
       </SettingsField>
       <SettingsField
         label="Branch prefix"
         settingKey="branch-prefix"
-        locked={locked}
-        help="Create plane fills the branch in as this prefix followed by the plane id."
+        width="sm"
+        description="Create plane fills the branch in as this prefix followed by the plane id."
       >
         <Input
-          aria-label="Branch prefix"
           defaultValue={BRANCH_PREFIX}
           placeholder="e.g. alfonz/"
-          disabled={locked}
           spellCheck={false}
-          className="w-60 font-mono"
+          className="font-mono"
         />
       </SettingsField>
-      <OtherKeys>experimental.graph = true</OtherKeys>
-    </>
+      <SettingsSection
+        title="Other keys"
+        description="Set in the file, not editable here: this cc doesn't know them."
+      >
+        <div className="font-mono text-sm text-muted-foreground">experimental.graph = true</div>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
@@ -253,37 +264,44 @@ function HostPage({
     ? DAEMON_FACTS
     : DAEMON_FACTS.filter((fact) => fact.label !== "Settings");
   return (
-    <>
-      <SettingsPageTitle title={title} path={HOST_FILE} />
-      {failed ? (
-        <DaemonCard
-          status="failed"
-          summary="Restart failed"
-          facts={facts}
-          error="Restart failed: socket in use. Log: ~/Library/Logs/bitplane/sessiond.log"
-        />
-      ) : (
-        <DaemonCard
-          status="connected"
-          summary={`v0.9.2 · up 3h 12m · ${SUMMARY_WHERE[daemon] ?? "local"}`}
-          facts={facts}
-          update={daemon === "update" ? "0.10.0" : undefined}
-          userRun={
-            daemon === "user-run" ? "This daemon is run on the host; restart it there" : undefined
-          }
-          restartAttention={pending}
-          restartTitle={pending ? "Restart the daemon to apply saved settings" : undefined}
-        />
-      )}
-      {pending && (
-        <SettingsNotice tone="pending">
-          Saved, not in effect yet — restart the daemon (↻ above) to apply.
-        </SettingsNotice>
-      )}
+    <SettingsPage
+      title={title}
+      path={HOST_FILE}
+      status={
+        failed ? (
+          <DaemonCard
+            status="failed"
+            summary="Restart failed"
+            facts={facts}
+            error="Restart failed: socket in use. Log: ~/Library/Logs/bitplane/sessiond.log"
+          />
+        ) : (
+          <DaemonCard
+            status="connected"
+            summary={`v0.9.2 · up 3h 12m · ${SUMMARY_WHERE[daemon] ?? "local"}`}
+            facts={facts}
+            update={daemon === "update" ? "0.10.0" : undefined}
+            userRun={
+              daemon === "user-run" ? "This daemon is run on the host; restart it there" : undefined
+            }
+            restartAttention={pending}
+            restartTitle={pending ? "Restart the daemon to apply saved settings" : undefined}
+          />
+        )
+      }
+      notices={
+        pending && (
+          <SettingsNotice tone="pending">
+            Saved, not in effect yet — restart the daemon (↻ above) to apply.
+          </SettingsNotice>
+        )
+      }
+      footer={<SettingsSaveBar dirty={pending ? 0 : 1} />}
+    >
       <SettingsSection
         title="Environment"
-        settingKey="[env]"
-        help={
+        settingKey="env"
+        description={
           <>
             Added to every session's environment and to what the daemon runs itself (<Code>bp</Code>
             , <Code>git</Code>), on top of the login-shell environment. <Code>{VAR_REF}</Code> reads
@@ -318,8 +336,8 @@ function HostPage({
       </SettingsSection>
       <SettingsSection
         title="Terminal"
-        settingKey="[terminal]"
-        help={
+        settingKey="terminal"
+        description={
           <>
             Regular terminals start as login shells (<Code>-l</Code>); the login-shell capture uses
             the same shell. Claude terminals don't use a shell.
@@ -329,55 +347,50 @@ function HostPage({
         <SettingsField
           label="Shell"
           settingKey="shell"
-          help="An absolute path; leave empty for the default."
+          edited={!pending}
+          description="An absolute path; leave empty for the default."
         >
           <Input
-            aria-label="Shell"
             placeholder="Default: $SHELL, else your account's shell, else /bin/sh"
-            className="w-100 font-mono"
+            className="font-mono"
           />
         </SettingsField>
       </SettingsSection>
-      <SettingsSection title="Login-shell environment" settingKey="[capture]">
-        <SettingsField
-          label="Capture"
-          settingKey="enabled · timeout_secs"
-          help={
-            <>
-              The daemon runs your shell once at startup and copies its environment (
-              <Code>PATH</Code> from your profile, nvm, …). Off, or when it fails or times out,
-              sessions start from the daemon's own environment. <Code>[env]</Code> applies on top
-              either way.
-            </>
-          }
+      <SettingsSection
+        title="Login-shell environment"
+        settingKey="capture"
+        description={
+          <>
+            The daemon runs your shell once at startup and copies its environment (<Code>PATH</Code>{" "}
+            from your profile, nvm, …). Off, or when it fails or times out, sessions start from the
+            daemon's own environment. <Code>[env]</Code> applies on top either way.
+          </>
+        }
+      >
+        <SettingsCheckbox
+          label="Start sessions from my login shell's environment"
+          settingKey={["enabled", "timeout_secs"]}
+          defaultChecked
         >
-          <label className="flex items-center gap-1.5">
-            <Checkbox defaultChecked />
-            Start sessions from my login shell's environment
-          </label>
-          <div className="flex items-center gap-1.5 pl-4">
+          <div className="flex items-center gap-1.5">
             Give up after
             <Input aria-label="Capture timeout in seconds" defaultValue="10" className="w-16" />
             seconds
           </div>
-        </SettingsField>
+        </SettingsCheckbox>
       </SettingsSection>
-      <SettingsSection title="Claude terminals" settingKey="[agent.claude]">
+      <SettingsSection title="Claude terminals" settingKey="agent.claude">
         <SettingsField
           label="Claude binary"
           settingKey="command"
-          help="Must be an absolute path, or claude is looked up on PATH instead. ${VAR} works, e.g. ${HOME}/.local/bin/claude."
+          description="Must be an absolute path, or claude is looked up on PATH instead. ${VAR} works, e.g. ${HOME}/.local/bin/claude."
         >
-          <Input
-            aria-label="Claude binary"
-            placeholder="claude (from PATH)"
-            className="w-100 font-mono"
-          />
+          <Input placeholder="claude (from PATH)" className="font-mono" />
         </SettingsField>
         <SettingsSection
-          sub
+          nested
           title="Environment for Claude terminals, on top of [env]"
-          settingKey="[agent.claude.env]"
+          settingKey="env"
         >
           <EnvTable label="[agent.claude.env]" onAdd={noop}>
             <EnvTableRow
@@ -388,9 +401,15 @@ function HostPage({
           </EnvTable>
         </SettingsSection>
       </SettingsSection>
-      <OtherKeys>modules.graph = {"{ enabled = true }"}</OtherKeys>
-      <SaveBar dirty={pending ? 0 : 1} />
-    </>
+      <SettingsSection
+        title="Other keys"
+        description="Set in the file, not editable here: this cc doesn't know them."
+      >
+        <div className="font-mono text-sm text-muted-foreground">
+          modules.graph = {"{ enabled = true }"}
+        </div>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
@@ -398,48 +417,47 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
   const failed = gateway.status === "failed";
   const planes = gateway.hosts.reduce((sum, h) => sum + (h.planes ?? 0), 0);
   return (
-    <>
-      <SettingsPageTitle title={gateway.name} />
-      <GatewayCard
-        status={gateway.status}
-        summary={
-          failed ? "Unreachable" : `bpg-server 0.10.0 · ${local ? "started by cc" : "remote"}`
-        }
-        facts={
-          failed
-            ? []
-            : [
-                { label: "Hosts", value: String(gateway.hosts.length) },
-                { label: "Planes", value: String(planes) },
-              ]
-        }
-        error={failed ? `error sending request for url (${gateway.url}/hello)` : undefined}
-      />
+    <SettingsPage
+      title={gateway.name}
+      status={
+        <GatewayCard
+          status={gateway.status}
+          summary={
+            failed ? "Unreachable" : `bpg-server 0.10.0 · ${local ? "started by cc" : "remote"}`
+          }
+          facts={
+            failed
+              ? []
+              : [
+                  { label: "Hosts", value: String(gateway.hosts.length) },
+                  { label: "Planes", value: String(planes) },
+                ]
+          }
+          error={failed ? `error sending request for url (${gateway.url}/hello)` : undefined}
+        />
+      }
+    >
       <SettingsField
         label="Name"
-        help="Shown in the host filter and in host titles (gpu-1 · via build). Saved at once."
+        width="sm"
+        description="Shown in the host filter and in host titles (gpu-1 · via build). Saved at once."
       >
-        <Input aria-label="Gateway name" defaultValue={gateway.name} className="w-60" />
+        <Input defaultValue={gateway.name} />
       </SettingsField>
       <SettingsField
         label="URL"
-        help={
+        locked={local}
+        description={
           local
             ? "cc starts this gateway itself, on this address."
             : "Where the gateway listens. Saved at once; cc reconnects to the new address."
         }
       >
-        <Input
-          aria-label="Gateway URL"
-          defaultValue={gateway.url}
-          disabled={local}
-          spellCheck={false}
-          className="w-100 font-mono"
-        />
+        <Input defaultValue={gateway.url} spellCheck={false} className="font-mono" />
       </SettingsField>
       <SettingsSection
         title="Hosts"
-        help={
+        description={
           <>
             Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
             {local && (
@@ -459,9 +477,9 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
             None listed: cc can't reach the gateway to ask.
           </p>
         ) : (
-          <ul aria-label="Hosts" className="m-0 flex list-none flex-col p-0">
+          <ul aria-label="Hosts" className="m-0 flex list-none flex-col gap-1.5 p-0">
             {gateway.hosts.map((host) => (
-              <li key={host.id} className="flex items-center gap-2 py-1">
+              <li key={host.id} className="flex items-center gap-2">
                 <StatusDot state={host.state} />
                 <Button variant="link" title={host.title}>
                   {host.label}
@@ -476,74 +494,50 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
         )}
       </SettingsSection>
       <SettingsSection title="Remove gateway">
-        {local ? (
-          <p className="m-0 text-sm text-faint-foreground">
-            cc starts this gateway itself, so it can't be removed.
-          </p>
-        ) : (
-          <div className="flex items-center gap-3">
-            <Button variant="danger">Remove gateway</Button>
-            <span className="text-sm text-faint-foreground">
-              Its hosts and their planes disappear from cc; nothing on the server changes.
-            </span>
-          </div>
-        )}
+        <SettingsAction
+          action="Remove gateway"
+          tone="destructive"
+          disabled={local}
+          description={
+            local
+              ? "cc starts this gateway itself, so it can't be removed."
+              : "Its hosts and their planes disappear from cc; nothing on the server changes."
+          }
+        />
       </SettingsSection>
-    </>
+    </SettingsPage>
   );
 }
 
 function AddGatewayPage({ url = "", error }: { url?: string; error?: string }) {
   return (
-    <>
-      <SettingsPageTitle title="Add gateway" />
-      <SettingsField label="URL" error={error} help="Where the gateway listens.">
+    <SettingsPage title="Add gateway">
+      <SettingsField label="URL" error={error} description="Where the gateway listens.">
         <Input
-          aria-label="Gateway URL"
           placeholder="http://server:7420"
           defaultValue={url}
-          aria-invalid={error ? true : undefined}
           spellCheck={false}
-          className="w-100 font-mono"
+          className="font-mono"
         />
       </SettingsField>
-      <SettingsField label="Name" help="Shown in the host filter and in host titles.">
-        <Input aria-label="Gateway name" placeholder="e.g. build" className="w-60" />
+      <SettingsField
+        label="Name"
+        width="sm"
+        description="Shown in the host filter and in host titles."
+      >
+        <Input placeholder="e.g. build" />
       </SettingsField>
-      <div className="py-2 pl-3.5">
-        <Button variant="primary" disabled={url === ""}>
-          Add gateway
-        </Button>
-      </div>
-      <p className="m-0 mt-2 pl-3.5 text-sm text-faint-foreground">
-        Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
-      </p>
-    </>
-  );
-}
-
-function SaveBar({ dirty }: { dirty: number }) {
-  return (
-    <div className="sticky bottom-0 -mx-6 mt-auto flex items-center justify-end gap-2 border-t bg-panel px-6 py-3">
-      <span className="text-muted-foreground">
-        {dirty === 0 ? "No unsaved changes" : `${dirty} unsaved change${dirty === 1 ? "" : "s"}`}
-      </span>
-      <Button disabled={dirty === 0}>Discard</Button>
-      <Button variant="primary" disabled={dirty === 0}>
-        Save
-      </Button>
-    </div>
-  );
-}
-
-function OtherKeys({ children }: { children: ReactNode }) {
-  return (
-    <SettingsSection
-      title="Other keys"
-      help="Set in the file, not editable here: this cc doesn't know them."
-    >
-      <div className="font-mono text-sm text-muted-foreground">{children}</div>
-    </SettingsSection>
+      <SettingsAction
+        action="Add gateway"
+        tone="primary"
+        disabled={url === ""}
+        description={
+          <>
+            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
+          </>
+        }
+      />
+    </SettingsPage>
   );
 }
 

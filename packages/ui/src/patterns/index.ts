@@ -14,7 +14,7 @@ export * from "./plane-row";
 export * from "./project-picker";
 export * from "./session-end";
 export * from "./session-slot";
-export * from "./settings-layout";
+export * from "./settings";
 export * from "./sidebar";
 export * from "./source-control";
 export * from "./tab";

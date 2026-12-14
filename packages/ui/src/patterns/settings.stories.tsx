@@ -8,7 +8,7 @@ export default meta;
 
 export const DaemonCards: StoryObj = {
   render: () => (
-    <div className="flex w-150 flex-col">
+    <div className="flex w-150 flex-col gap-3">
       <DaemonCard
         status="connected"
         summary="v0.9.2 · up 3h 12m · local"
