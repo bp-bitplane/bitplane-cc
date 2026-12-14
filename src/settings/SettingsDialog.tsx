@@ -52,10 +52,11 @@ export function SettingsDialog({ children }: { children?: ReactNode }) {
     long: hostLongLabel(gateways, host.key),
   }));
   const host = hosts.find((h) => h.id === page);
+  const shownHost = host?.id;
   // Read on open, and again from the new instance a daemon restart brings.
   useEffect(() => {
-    if (host && instance !== null) void loadHost(host.id);
-  }, [host?.id, instance]);
+    if (shownHost !== undefined && instance !== null) void loadHost(shownHost);
+  }, [shownHost, instance]);
 
   const gateway = page !== null ? gatewayOfPage(page) : null;
   const shown =
