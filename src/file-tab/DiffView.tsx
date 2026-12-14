@@ -1,3 +1,4 @@
+import { cn } from "@bitplane/ui";
 /**
  * The only place that touches `@pierre/diffs` (ADR 0009): swapping the
  * library means rewriting this file, not its callers. Loaded lazily with the
@@ -15,7 +16,6 @@ import { useMemo } from "react";
 import type { FileContents } from "../ipc";
 import type { DiffStyle } from "../store/store";
 import theme from "../ui/pierreTheme.module.css";
-import styles from "./DiffView.module.css";
 
 export type DiffViewProps =
   | {
@@ -45,7 +45,7 @@ export default function DiffView(props: DiffViewProps) {
     <File
       file={{ name: props.name, contents: props.contents }}
       options={COMMON}
-      className={`${styles.view} ${theme.diffs}`}
+      className={cn(VIEW, theme.diffs)}
     />
   );
 }
@@ -81,10 +81,13 @@ function PatchView({ patch, diffStyle, loadContents }: Extract<DiffViewProps, { 
     }),
     [diffStyle, loadContents],
   );
-  if (!fileDiff) return <pre className={styles.raw}>{patch}</pre>;
-  return (
-    <FileDiff fileDiff={fileDiff} options={options} className={`${styles.view} ${theme.diffs}`} />
-  );
+  if (!fileDiff)
+    return (
+      <pre className="m-0 min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-sm text-foreground select-text">
+        {patch}
+      </pre>
+    );
+  return <FileDiff fileDiff={fileDiff} options={options} className={cn(VIEW, theme.diffs)} />;
 }
 
 /** `null` when the patch doesn't parse, so the raw text shows instead. */
@@ -95,3 +98,6 @@ function parse(patch: string): FileDiffMetadata | null {
     return null;
   }
 }
+
+/** User-select is inherited into Pierre's shadow DOM; its gutters keep their own `none`. */
+const VIEW = "min-h-0 flex-1 overflow-auto select-text";

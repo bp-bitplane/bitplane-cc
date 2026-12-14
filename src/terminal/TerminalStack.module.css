@@ -1,35 +1,11 @@
-.stack {
-  position: absolute;
-  inset: 0;
-}
-
-.dimmed {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.pane {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  visibility: hidden;
-  background: var(--bg);
-}
-
-.visible {
-  visibility: visible;
-  z-index: 1;
-}
-
 .pane :global(.wterm) {
   /* wterm sets these on .wterm itself, so they can't be inherited. */
-  --term-font-family: var(--mono);
+  --term-font-family: var(--font-mono);
   --term-font-size: var(--cc-font-size);
   --term-row-height: round(calc(var(--cc-font-size) * 1.2), 1px);
   --term-bg: #000;
   --term-fg: #f5f5f5;
-  --term-cursor: var(--accent);
+  --term-cursor: var(--primary);
   --term-color-0: #000;
   flex: 1;
   min-height: 0;
@@ -39,36 +15,4 @@
   padding: 8px 12px;
   -webkit-user-select: text;
   user-select: text;
-}
-
-.terminal {
-  flex: 1;
-}
-
-.reconnecting {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  color: var(--dim);
-  font: 13px var(--mono);
-}
-
-.exited {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  font: 12px var(--mono);
-}
-
-.exitText {
-  flex: 1;
-  color: var(--dim);
-  overflow-wrap: anywhere;
 }

@@ -1,4 +1,5 @@
-import { ExternalLink } from "lucide-react";
+import { Button } from "@bitplane/ui";
+import { EmptyState, FileTabHeader } from "@bitplane/ui/patterns";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { commands, type FileContents, type FileDiff, type FileText } from "../ipc";
 import { planeName } from "../store/hosts";
@@ -12,8 +13,6 @@ import {
   useStore,
 } from "../store/store";
 import { type FileTab, fileTabKey, fileTabTitle } from "../tabs/fileTabs";
-import { Centered } from "../ui/Centered";
-import styles from "./FileTabView.module.css";
 import { changedLines, firstChangedLine, MAX_CHANGED_LINES, renameOf } from "./patch";
 
 const DiffView = lazy(() => import("./DiffView"));
@@ -97,58 +96,24 @@ export function FileTabView({ tab }: { tab: FileTab }) {
   const setPreview = (on: boolean) => setFileTabPreview(planeId, fileTabKey(tab), on);
   const open = () => void openFile(planeId, path, line);
   const openButton = (
-    <button
-      type="button"
-      onClick={open}
-      disabled={!local}
-      title={local ? undefined : NOT_ON_THIS_MACHINE}
-    >
+    <Button onClick={open} disabled={!local} title={local ? undefined : NOT_ON_THIS_MACHINE}>
       Open in VS Code
-    </button>
+    </Button>
   );
 
   return (
-    <div className={styles.view}>
-      <header className={styles.header}>
-        <span className={styles.path} title={path}>
-          {rename ? `${rename.from} → ${rename.to}` : path}
-        </span>
-        {previewable && (
-          <fieldset className={styles.toggle} aria-label="Markdown view">
-            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-              Source
-            </button>
-            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-              Preview
-            </button>
-          </fieldset>
-        )}
-        {patch && (
-          <fieldset className={styles.toggle} aria-label="Diff layout">
-            {(["unified", "split"] as const).map((style) => (
-              <button
-                key={style}
-                type="button"
-                aria-pressed={diffStyle === style}
-                onClick={() => setDiffStyle(style)}
-              >
-                {style === "unified" ? "Unified" : "Split"}
-              </button>
-            ))}
-          </fieldset>
-        )}
-        <button
-          type="button"
-          className={styles.icon}
-          title={local ? "Open in VS Code" : NOT_ON_THIS_MACHINE}
-          aria-label="Open in VS Code"
-          disabled={!local}
-          onClick={open}
-        >
-          <ExternalLink size={14} />
-        </button>
-      </header>
-      <div className={styles.body}>
+    <div className="absolute inset-0 flex flex-col bg-background">
+      <FileTabHeader
+        path={rename ? rename.to : path}
+        renamedFrom={rename?.from}
+        view={previewable ? (preview ? "preview" : "source") : undefined}
+        onViewChange={(view) => setPreview(view === "preview")}
+        diffLayout={patch ? diffStyle : undefined}
+        onDiffLayoutChange={setDiffStyle}
+        onOpenInVsCode={open}
+        vscodeDisabled={local ? undefined : NOT_ON_THIS_MACHINE}
+      />
+      <div className="relative flex min-h-0 flex-1">
         {preview ? (
           <Suspense fallback={null}>
             {markdown !== null ? (
@@ -181,13 +146,13 @@ function PreviewSides({ tab, sides }: { tab: FileTab; sides: Sides }) {
       return null;
     case "error":
       return (
-        <Centered title={`Couldn't open ${fileTabTitle(tab)}`}>
-          <p>{sides.message}</p>
-        </Centered>
+        <EmptyState tone="error" title={`Couldn't open ${fileTabTitle(tab)}`}>
+          {sides.message}
+        </EmptyState>
       );
     case "ready":
       return (
-        <div className={styles.split}>
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] [&>*+*]:border-l">
           <MarkdownView
             planeId={tab.planeId}
             path={tab.path}
@@ -232,9 +197,9 @@ function Body({
       return null;
     case "error":
       return (
-        <Centered title={`Couldn't open ${title}`}>
-          <p>{content.message}</p>
-        </Centered>
+        <EmptyState tone="error" title={`Couldn't open ${title}`}>
+          {content.message}
+        </EmptyState>
       );
     case "plain":
       switch (content.text.kind) {
@@ -246,15 +211,15 @@ function Body({
           );
         case "binary":
           return (
-            <Centered title="Binary file" actions={openButton}>
-              <p>{formatSize(content.text.size)}</p>
-            </Centered>
+            <EmptyState title="Binary file" actions={openButton}>
+              {formatSize(content.text.size)}
+            </EmptyState>
           );
         case "tooLarge":
           return (
-            <Centered title="Too large to show" actions={openButton}>
-              <p>{formatSize(content.text.size)}</p>
-            </Centered>
+            <EmptyState title="Too large to show" actions={openButton}>
+              {formatSize(content.text.size)}
+            </EmptyState>
           );
       }
       return null;
@@ -263,19 +228,15 @@ function Body({
       switch (diff.kind) {
         case "none":
           return (
-            <Centered title="No changes">
-              <p>
-                {tab.path} has no {tab.mode === "index" ? "staged" : "unstaged"} changes anymore.
-              </p>
-            </Centered>
+            <EmptyState title="No changes">
+              {tab.path} has no {tab.mode === "index" ? "staged" : "unstaged"} changes anymore.
+            </EmptyState>
           );
         case "binary":
           return (
-            <Centered title="Binary file" actions={openButton}>
-              <p>
-                {formatSize(diff.oldSize)} → {formatSize(diff.newSize)}
-              </p>
-            </Centered>
+            <EmptyState title="Binary file" actions={openButton}>
+              {formatSize(diff.oldSize)} → {formatSize(diff.newSize)}
+            </EmptyState>
           );
         case "tooLarge":
           return (
@@ -318,32 +279,30 @@ function TooLarge({
   onShowAnyway: () => void;
 }) {
   return (
-    <Centered
+    <EmptyState
       title="Too large to show"
       actions={
         <>
           {openButton}
-          <button type="button" onClick={onShowAnyway}>
-            Show anyway
-          </button>
+          <Button onClick={onShowAnyway}>Show anyway</Button>
         </>
       }
     >
-      <p>{children}</p>
-    </Centered>
+      {children}
+    </EmptyState>
   );
 }
 
 /** The Tool panel's notices, for a plane the File tab can't read. */
 function PlaneNotice({ planeId, creating }: { planeId: string; creating: boolean }) {
   return creating ? (
-    <Centered title={`${planeName(planeId)} is being created`}>
-      <p>Files are available once it's ready.</p>
-    </Centered>
+    <EmptyState title={`${planeName(planeId)} is being created`}>
+      Files are available once it's ready.
+    </EmptyState>
   ) : (
-    <Centered title={`${planeName(planeId)} is gone`}>
-      <p>Its plane root no longer exists.</p>
-    </Centered>
+    <EmptyState title={`${planeName(planeId)} is gone`}>
+      Its plane root no longer exists.
+    </EmptyState>
   );
 }
 

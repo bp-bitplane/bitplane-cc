@@ -18,7 +18,8 @@ vi.mock("../terminal/TerminalStack", () => ({ TerminalStack: () => null }));
 
 const options = () => screen.getAllByRole("option");
 const labels = () => options().map((o) => o.textContent);
-const selected = () => screen.getByRole("option", { selected: true }).textContent;
+// Base UI marks the highlighted option, the one Enter picks, with data-highlighted.
+const selected = () => options().find((o) => o.hasAttribute("data-highlighted"))?.textContent;
 
 describe("Launcher", () => {
   beforeEach(() => {
@@ -75,8 +76,10 @@ describe("Launcher", () => {
     expect(codex).toHaveAttribute("aria-disabled", "true");
     expect(codex).toHaveAttribute("title", "codex not found on PATH");
     await userEvent.click(codex);
+    // Arrows reach it, so its reason is read out, but Enter doesn't start it.
+    await userEvent.keyboard("{Enter}");
     expect(backend.called("session_open")).toHaveLength(0);
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await userEvent.keyboard("{ArrowDown}");
     expect(selected()).toBe("Resume here");
   });
 
@@ -93,7 +96,10 @@ describe("Launcher", () => {
       }),
     );
     expect(screen.getByRole("option", { name: /Claude/ })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("option", { name: /codex/ })).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByRole("option", { name: /codex/ })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("resumes an agent session of this plane in its cwd", async () => {

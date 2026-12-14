@@ -1,7 +1,26 @@
+import {
+  Button,
+  Checkbox,
+  DialogFooter,
+  IconButton,
+  Input,
+  RadioGroup,
+  RadioGroupItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@bitplane/ui";
+import { LogView } from "@bitplane/ui/patterns";
 import { open as openFolderPicker } from "@tauri-apps/plugin-dialog";
 import { X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
-import { DialogActions, Modal } from "../dialogs/Modal";
+import { StoreDialog } from "../dialogs/StoreDialog";
 import {
   type BranchIntent,
   type CreateArgs,
@@ -27,8 +46,7 @@ import {
   useStore,
 } from "../store/store";
 import { allowsNoFetch, DEFAULT_BRANCH_INTENT } from "./branchIntent";
-import styles from "./CreatePlaneDialog.module.css";
-import { EnvelopeDetails, Log } from "./CreateProgress";
+import { EnvelopeDetails } from "./CreateProgress";
 import { idFromBranch, planeIdProblem } from "./planeId";
 
 type Tab = "empty" | "projects";
@@ -49,33 +67,28 @@ export function CreatePlaneDialog({
   const [host, setHost] = useState<HostKey | null>(initialHost);
   const title = duplicateOf === null ? "Create plane" : `Duplicate ${planeName(duplicateOf)}`;
   return (
-    <Modal label={title} onClose={closeDialog} wide>
-      <div className={styles.dialog}>
-        <h3>{title}</h3>
-        <HostPicker host={host} onPick={setHost} />
-        {duplicateOf === null && (
-          <div className={styles.tabs} role="tablist">
-            <TabButton tab="empty" current={tab} onSelect={setTab}>
-              Empty
-            </TabButton>
-            <TabButton tab="projects" current={tab} onSelect={setTab}>
-              From projects
-            </TabButton>
-          </div>
-        )}
-        {tab === "empty" ? (
-          <EmptyForm host={host} />
-        ) : (
-          <ProjectsForm
-            key={host ? hostId(host) : ""}
-            host={host}
-            initial={initial}
-            failure={failure}
-            duplicateOf={duplicateOf}
-          />
-        )}
-      </div>
-    </Modal>
+    <StoreDialog title={title} wide>
+      <HostPicker host={host} onPick={setHost} />
+      {duplicateOf === null && (
+        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+          <TabsList className="mb-0">
+            <TabsTrigger value="empty">Empty</TabsTrigger>
+            <TabsTrigger value="projects">From projects</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+      {tab === "empty" ? (
+        <EmptyForm host={host} />
+      ) : (
+        <ProjectsForm
+          key={host ? hostId(host) : ""}
+          host={host}
+          initial={initial}
+          failure={failure}
+          duplicateOf={duplicateOf}
+        />
+      )}
+    </StoreDialog>
   );
 }
 
@@ -102,25 +115,32 @@ function HostPicker({ host, onPick }: { host: HostKey | null; onPick: (host: Hos
   return (
     <Field label="Host" problem={host ? null : "Pick a host"}>
       {(inputId) => (
-        <select
-          id={inputId}
-          value={current}
-          onChange={(e) => {
-            const picked = hostKeyOf(e.target.value);
+        <Select<string>
+          value={current === "" ? null : current}
+          items={shown.map((option) => ({ value: option.id, label: optionLabel(option) }))}
+          onValueChange={(id) => {
+            const picked = id ? hostKeyOf(id) : null;
             if (picked) onPick(picked);
           }}
         >
-          {!host && <option value="">Pick a host…</option>}
-          {shown.map((option) => (
-            <option key={option.id} value={option.id} disabled={!pickable(option.state)}>
-              {option.label}
-              {option.state !== "ready" && ` (${option.state})`}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id={inputId}>
+            <SelectValue placeholder="Pick a host…" />
+          </SelectTrigger>
+          <SelectContent>
+            {shown.map((option) => (
+              <SelectItem key={option.id} value={option.id} disabled={!pickable(option.state)}>
+                <SelectItemText>{optionLabel(option)}</SelectItemText>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </Field>
   );
+}
+
+function optionLabel(option: { label: string; state: HostState }): string {
+  return option.state === "ready" ? option.label : `${option.label} (${option.state})`;
 }
 
 function pickable(state: HostState): boolean {
@@ -149,17 +169,17 @@ function EmptyForm({ host }: { host: HostKey | null }) {
   };
 
   return (
-    <form onSubmit={submit} className={styles.form}>
-      <p className="muted">
+    <form onSubmit={submit} className={FORM}>
+      <p className="m-0 text-muted-foreground">
         Makes an empty folder in the planes directory and opens a session in it. Turn it into a
-        plane later with <code>bp create --here</code>.
+        plane later with <code className="font-mono">bp create --here</code>.
       </p>
       <Field label="Id" problem={touched || id ? problem : null}>
         {(inputId) => (
-          <input
+          <Input
             id={inputId}
-            // biome-ignore lint/a11y/noAutofocus: the first field of a dialog the user just opened
             autoFocus
+            className="font-mono"
             value={id}
             spellCheck={false}
             autoCapitalize="off"
@@ -170,15 +190,13 @@ function EmptyForm({ host }: { host: HostKey | null }) {
           />
         )}
       </Field>
-      {error && <p className={styles.error}>{error}</p>}
-      <DialogActions>
-        <button type="button" onClick={closeDialog}>
-          Cancel
-        </button>
-        <button type="submit" className="primary" disabled={busy || problem !== null || !host}>
+      {error && <p className={ERROR}>{error}</p>}
+      <DialogFooter>
+        <Button onClick={closeDialog}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy || problem !== null || !host}>
           Create
-        </button>
-      </DialogActions>
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -267,14 +285,14 @@ function ProjectsForm({
       : [];
 
   return (
-    <form onSubmit={submit} className={styles.form}>
+    <form onSubmit={submit} className={FORM}>
       {failure && <FailureDetails failure={failure} />}
       <Field label="Branch" problem={submitted ? branchProblem : null}>
         {(inputId) => (
-          <input
+          <Input
             id={inputId}
-            // biome-ignore lint/a11y/noAutofocus: the first field of a dialog the user just opened
             autoFocus={!failure}
+            className="font-mono"
             value={branch}
             placeholder="feat/login"
             spellCheck={false}
@@ -284,17 +302,20 @@ function ProjectsForm({
         )}
       </Field>
 
-      <fieldset className={styles.fieldset}>
-        <legend>Projects</legend>
+      <fieldset className={FIELDSET}>
+        <legend className={LABEL}>Projects</legend>
         {members.length > 0 && (
-          <ul className={styles.chips} aria-label="Members">
+          <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Members">
             {members.map((member) => (
-              <li key={member.spec} className={styles.chip}>
-                <span className={styles.chipName} title={member.spec}>
+              <li
+                key={member.spec}
+                className="flex items-center gap-2 rounded-md border bg-card py-0.5 pr-0.5 pl-2"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-sm" title={member.spec}>
                   {member.spec}
                 </span>
-                <input
-                  className={styles.chipBranch}
+                <Input
+                  className="h-6 w-44 font-mono text-sm"
                   placeholder={branch || "branch"}
                   aria-label={`Branch for ${member.spec}`}
                   value={member.branch}
@@ -307,58 +328,60 @@ function ProjectsForm({
                     )
                   }
                 />
-                <button
-                  type="button"
-                  aria-label={`Remove ${member.spec}`}
+                <IconButton
+                  size="icon-xs"
+                  label={`Remove ${member.spec}`}
                   onClick={() =>
                     setMembers((current) => current.filter((m) => m.spec !== member.spec))
                   }
                 >
-                  <X size={12} />
-                </button>
+                  <X />
+                </IconButton>
               </li>
             ))}
           </ul>
         )}
-        <input
+        <Input
           placeholder="Search projects…"
           aria-label="Search projects"
           value={search}
           spellCheck={false}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className={styles.projects}>
-          {projects.kind === "loading" && <p className="muted">Loading projects…</p>}
-          {projects.kind === "failed" && <p className={styles.error}>{projects.error}</p>}
+        <div className="flex max-h-40 min-h-16 flex-col gap-1 overflow-auto rounded-md border px-2 py-1.5">
+          {projects.kind === "loading" && (
+            <p className="m-0 text-muted-foreground">Loading projects…</p>
+          )}
+          {projects.kind === "failed" && <p className={ERROR}>{projects.error}</p>}
           {projects.kind === "loaded" && visibleProjects.length === 0 && (
-            <p className="muted">No projects match</p>
+            <p className="m-0 text-muted-foreground">No projects match</p>
           )}
           {visibleProjects.map((project) => (
             <label
               key={project.name}
-              className={styles.project}
+              className={CHECK}
               title={project.sourceRepoPresent ? undefined : "Its source repo is missing"}
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={!project.sourceRepoPresent}
                 checked={chosen.has(`@${project.name}`)}
-                onChange={() => toggleProject(project)}
+                onCheckedChange={() => toggleProject(project)}
               />
               {project.name}
             </label>
           ))}
         </div>
-        <button type="button" className={styles.addPath} onClick={() => void addPath()}>
+        <Button size="sm" className="self-start" onClick={() => void addPath()}>
           Add path…
-        </button>
-        {submitted && membersProblem && <p className={styles.error}>{membersProblem}</p>}
+        </Button>
+        {submitted && membersProblem && <p className={ERROR}>{membersProblem}</p>}
       </fieldset>
 
       <Field label="Id" problem={submitted || idEdited || branch ? idProblem : null}>
         {(inputId) => (
-          <input
+          <Input
             id={inputId}
+            className="font-mono"
             value={effectiveId}
             spellCheck={false}
             autoCapitalize="off"
@@ -370,9 +393,9 @@ function ProjectsForm({
         )}
       </Field>
 
-      <fieldset className={styles.fieldset}>
-        <legend>Branch</legend>
-        <div className={styles.radios}>
+      <fieldset className={FIELDSET}>
+        <legend className={LABEL}>Branch</legend>
+        <RadioGroup value={intent} onValueChange={(value) => setIntent(value as BranchIntent)}>
           {(
             [
               ["resolve", "Auto", "Check it out if it exists, else create it"],
@@ -380,50 +403,42 @@ function ProjectsForm({
               ["require_existing", "Existing", "--existing-branch"],
             ] as const
           ).map(([value, label, title]) => (
-            <label key={value} title={title}>
-              <input
-                type="radio"
-                name="intent"
-                value={value}
-                checked={intent === value}
-                onChange={() => setIntent(value)}
-              />
+            <label key={value} title={title} className={CHECK}>
+              <RadioGroupItem value={value} />
               {label}
             </label>
           ))}
-        </div>
+        </RadioGroup>
       </fieldset>
 
-      <details className={styles.advanced}>
-        <summary>Advanced</summary>
-        <label title={allowsNoFetch(intent) ? undefined : "Needs New or Existing"}>
-          <input
-            type="checkbox"
-            disabled={!allowsNoFetch(intent)}
-            checked={allowsNoFetch(intent) && noFetch}
-            onChange={(e) => setNoFetch(e.target.checked)}
-          />
-          Skip fetch
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={noScripts}
-            onChange={(e) => setNoScripts(e.target.checked)}
-          />
-          Skip post-create scripts
-        </label>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground select-none">Advanced</summary>
+        <div className="flex flex-col gap-1.5 pt-2 pl-3">
+          <label
+            className={CHECK}
+            title={allowsNoFetch(intent) ? undefined : "Needs New or Existing"}
+          >
+            <Checkbox
+              disabled={!allowsNoFetch(intent)}
+              checked={allowsNoFetch(intent) && noFetch}
+              onCheckedChange={setNoFetch}
+            />
+            Skip fetch
+          </label>
+          <label className={CHECK}>
+            <Checkbox checked={noScripts} onCheckedChange={setNoScripts} />
+            Skip post-create scripts
+          </label>
+        </div>
       </details>
 
-      {error && <p className={styles.error}>{error}</p>}
-      <DialogActions>
-        <button type="button" onClick={closeDialog}>
-          Cancel
-        </button>
-        <button type="submit" className="primary" disabled={busy}>
+      {error && <p className={ERROR}>{error}</p>}
+      <DialogFooter>
+        <Button onClick={closeDialog}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy}>
           {failure?.retryable ? "Retry" : "Create plane"}
-        </button>
-      </DialogActions>
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -434,14 +449,10 @@ function FailureDetails({ failure }: { failure: CreateFailure }) {
       ? "git can't ask for credentials here. Set up an ssh-agent or a credential helper, then retry."
       : null;
   return (
-    <div className={styles.failure} role="alert">
-      <EnvelopeDetails envelope={failure.envelope} />
-      {hint && <p className="muted">{hint}</p>}
-      {failure.log && (
-        <div className={styles.failureLog}>
-          <Log text={failure.log} />
-        </div>
-      )}
+    <div className="flex flex-col gap-2">
+      <EnvelopeDetails envelope={failure.envelope} boxed />
+      {hint && <p className="m-0 text-muted-foreground">{hint}</p>}
+      {failure.log && <LogView text={failure.log} className="max-h-40 flex-none" />}
     </div>
   );
 }
@@ -457,39 +468,21 @@ function Field({
 }) {
   const id = useId();
   return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>
+    <div className="flex flex-col gap-1">
+      <label className={LABEL} htmlFor={id}>
         {label}
       </label>
       {children(id)}
-      {problem && <span className={styles.error}>{problem}</span>}
+      {problem && <span className={ERROR}>{problem}</span>}
     </div>
   );
 }
 
-function TabButton({
-  tab,
-  current,
-  onSelect,
-  children,
-}: {
-  tab: Tab;
-  current: Tab;
-  onSelect: (tab: Tab) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === current}
-      className={tab === current ? styles.activeTab : styles.tab}
-      onClick={() => onSelect(tab)}
-    >
-      {children}
-    </button>
-  );
-}
+const FORM = "flex flex-col gap-3";
+const FIELDSET = "m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0";
+const LABEL = "p-0 text-sm font-semibold text-muted-foreground";
+const ERROR = "m-0 text-sm text-destructive";
+const CHECK = "flex items-center gap-1.5";
 
 /** Every folder name in the host's planes directory, as far as the sidebar knows. */
 function useExistingIds(host: HostKey | null): string[] {

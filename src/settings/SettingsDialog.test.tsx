@@ -111,7 +111,8 @@ describe("Settings dialog", () => {
     expect(await screen.findByRole("dialog", { name: "Session daemon" })).toHaveTextContent(
       "/run/sessiond.sock",
     );
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    // Still open underneath; Base UI hides a dialog with one nested over it from assistive tech.
+    expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeInTheDocument();
   });
 
   it("marks the host amber for saved changes not in effect", async () => {
@@ -364,7 +365,7 @@ describe("Settings dialog", () => {
         agent: { codex: { command: "x" } },
       }),
     );
-    const other = screen.getByRole("region", { name: "Other keys" });
+    const other = screen.getByRole("group", { name: "Other keys" });
     expect(other).toHaveTextContent("scrollback.max_bytes = 10");
     expect(other).toHaveTextContent('agent.codex.command = "x"');
     expect(within(other).queryByRole("textbox")).toBeNull();
@@ -641,8 +642,8 @@ describe("cc page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Accent #ff8a4c" }));
 
     const style = document.documentElement.style;
-    expect(style.getPropertyValue("--accent")).toBe("#ff8a4c");
-    expect(style.getPropertyValue("--accent-soft")).toBe("rgba(255, 138, 76, 0.14)");
+    expect(style.getPropertyValue("--custom-primary-dark")).toBe("#ff8a4c");
+    expect(style.getPropertyValue("--custom-primary-soft-dark")).toBe("rgba(255, 138, 76, 0.14)");
     expect(mock.called("cc_settings_set_accent")[0]?.args).toEqual({ accent: "#ff8a4c" });
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Accent #ff8a4c" })).toHaveAttribute(
@@ -654,7 +655,7 @@ describe("cc page", () => {
     const hex = screen.getByRole("textbox", { name: "Accent hex" });
     await userEvent.clear(hex);
     await userEvent.type(hex, "#123456{Enter}");
-    expect(style.getPropertyValue("--accent")).toBe("#123456");
+    expect(style.getPropertyValue("--custom-primary-dark")).toBe("#123456");
   });
 
   it("locks a cc file that doesn't load, keeping unknown keys read-only", async () => {
@@ -671,9 +672,7 @@ describe("cc page", () => {
     render(<Dialogs />);
     expect(screen.getByRole("note")).toHaveTextContent("written by a newer cc (version 3)");
     expect(screen.getByRole("button", { name: "Accent #ff8a4c" })).toBeDisabled();
-    expect(screen.getByRole("region", { name: "Other keys" })).toHaveTextContent(
-      'font = "Iosevka"',
-    );
+    expect(screen.getByRole("group", { name: "Other keys" })).toHaveTextContent('font = "Iosevka"');
   });
 
   it("locks a cc file it can't read", () => {

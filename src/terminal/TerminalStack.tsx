@@ -1,3 +1,8 @@
+import { cn } from "@bitplane/ui";
+import {
+  ReconnectingOverlay as Reconnecting,
+  ExitedBar as SessionEnd,
+} from "@bitplane/ui/patterns";
 import type { GhosttyCore } from "@wterm/ghostty";
 import { Terminal, type TerminalHandle } from "@wterm/react";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +35,7 @@ export function TerminalStack({ visibleId }: { visibleId: number | null }) {
 
   return (
     <div
-      className={`${styles.stack} ${restarting ? styles.dimmed : ""}`}
+      className={cn("absolute inset-0", restarting && "pointer-events-none opacity-40")}
       data-dimmed={restarting || undefined}
       style={{ "--cc-font-size": `${fontSize}px` } as React.CSSProperties}
     >
@@ -53,7 +58,11 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
 
   return (
     <section
-      className={`${styles.pane} ${visible ? styles.visible : ""}`}
+      className={cn(
+        "absolute inset-0 flex flex-col bg-background",
+        visible ? "visible z-1" : "invisible",
+        styles.pane,
+      )}
       aria-hidden={!visible}
       data-session={id}
       onClickCapture={(event) => openClickedLink(event, core)}
@@ -64,7 +73,7 @@ function TerminalPane({ session, visible }: { session: SessionInfo; visible: boo
           core={core}
           autoResize
           renderingPaused={!visible}
-          className={styles.terminal}
+          className="flex-1"
           onData={(data) => sendInput(id, data)}
           onResize={(cols, rows) => void commands.ptyResize(id, cols, rows).catch(() => undefined)}
           onReady={(term) => {
@@ -99,36 +108,26 @@ function ReconnectingOverlay({ planeId }: { planeId: string }) {
     return isReconnecting(s, id) ? `Reconnecting to ${hostLabel(s.gateways, host)}…` : null;
   });
   if (text === null) return null;
-  return (
-    <div className={styles.reconnecting} role="status">
-      {text}
-    </div>
-  );
+  return <Reconnecting>{text}</Reconnecting>;
 }
 
 function ExitedBar({ session }: { session: SessionInfo }) {
   const planeGone = useStore((s) => findPlane(s, session.planeId)?.kind === "gone");
-  const gone = planeGone || session.rootGone;
-  const failed = session.status.kind === "spawnFailed";
+  const { status } = session;
   return (
-    <div className={styles.exited} role="status">
-      <span className={styles.exitText}>
-        {session.status.kind === "exited" && `[process exited with code ${session.status.code}]`}
-        {session.status.kind === "spawnFailed" && session.status.error}
-      </span>
-      <button
-        type="button"
-        className="primary"
-        disabled={gone}
-        title={gone ? "The plane is gone" : undefined}
-        onClick={() => void restartSession(session.id)}
-      >
-        {failed ? "Retry" : "Restart"}
-      </button>
-      <button type="button" onClick={() => void closeSession(session.id)}>
-        Close
-      </button>
-    </div>
+    <SessionEnd
+      message={
+        status.kind === "exited"
+          ? `[process exited with code ${status.code}]`
+          : status.kind === "spawnFailed"
+            ? status.error
+            : ""
+      }
+      failed={status.kind === "spawnFailed"}
+      gone={planeGone || session.rootGone}
+      onRestart={() => void restartSession(session.id)}
+      onClose={() => void closeSession(session.id)}
+    />
   );
 }
 

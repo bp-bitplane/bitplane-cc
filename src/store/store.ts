@@ -2,6 +2,8 @@
  * The frontend store (spec §7.1): a mirror of the backend's state, kept
  * current by full-state events, plus UI state that lives only here.
  */
+
+import { applyAccent } from "@bitplane/ui/accent";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { create } from "zustand";
 import { DEFAULT_BRANCH_INTENT } from "../create-plane/branchIntent";
@@ -40,7 +42,6 @@ import {
   type SourceControlEvent,
 } from "../ipc";
 import { detectPlatform, type Platform } from "../keymap";
-import { applyAccent } from "../settings/accent";
 import type { Edits } from "../settings/draft";
 import { type FileTab, type FileTabKey, type FileTabMode, fileTabKey } from "../tabs/fileTabs";
 import { toolPanelView } from "../tool-bar/toolPanelView";
@@ -83,8 +84,7 @@ export type Dialog =
   | { kind: "createLog"; planeId: string }
   | { kind: "confirmClose"; sessionId: number; processName: string }
   | { kind: "daemonInfo"; host: string; info: DaemonInfo | null }
-  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean }
-  | { kind: "gateways" };
+  | { kind: "confirmRestart"; host: string; sessions: RestartSession[]; update: boolean };
 
 /** A sidebar row: the plane with its host, greyed while the host isn't ready. */
 export interface ShownPlane extends PlaneRow {
@@ -684,10 +684,6 @@ export function openDuplicateDialog(plane: ShownPlane): void {
   });
 }
 
-export function openGatewaysDialog(): void {
-  set({ dialog: { kind: "gateways" } });
-}
-
 /** Adds a gateway by URL, or renames one; cc connects to it at once. */
 export async function setGateway(url: string, name: string | null): Promise<void> {
   const cc = await commands.gatewaySet(url, name);
@@ -724,7 +720,7 @@ export async function openDaemonInfo(host: string): Promise<void> {
 
 export function applyCcSettings(cc: CcSettings): void {
   set({ cc });
-  applyAccent(cc.accent, cc.defaultAccent);
+  applyAccent(cc.accent, { defaultAccent: cc.defaultAccent });
 }
 
 /** Terminal input; dropped while its host isn't connected, as a restart may be under way. */

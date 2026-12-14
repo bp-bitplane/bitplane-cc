@@ -3,8 +3,9 @@
  * daemon (`settings.get` / `settings.set`), cc's own settings file, and the
  * confirmation a restart asks for.
  */
+
+import { applyAccent } from "@bitplane/ui/accent";
 import { commands, type SettingsError } from "../ipc";
-import { applyAccent } from "../settings/accent";
 import { type Edits, rebase, toOps } from "../settings/draft";
 import { hostKeyOf } from "./hosts";
 import { hostIdOfPlane, shownHostId } from "./selectors";
@@ -16,6 +17,17 @@ const set = useStore.setState;
 /** Opens on `page`, else the last one, else the shown plane's host. */
 export function openSettings(page?: string): void {
   set({ settingsPage: page ?? get().settingsPage ?? shownHostId(get()) ?? "cc" });
+}
+
+const GATEWAY_PAGE = "gateway:";
+
+/** A gateway's Settings page; host ids never start with it. */
+export function gatewayPage(url: string): string {
+  return GATEWAY_PAGE + url;
+}
+
+export function gatewayOfPage(page: string): string | null {
+  return page.startsWith(GATEWAY_PAGE) ? page.slice(GATEWAY_PAGE.length) : null;
 }
 
 export function closeSettings(): void {
@@ -92,12 +104,12 @@ export function dismissRestartError(): void {
 export async function pickAccent(accent: string): Promise<void> {
   const before = get().cc;
   if (!before) return;
-  applyAccent(accent, before.defaultAccent);
+  applyAccent(accent, { defaultAccent: before.defaultAccent });
   try {
     const cc = await commands.ccSettingsSetAccent(accent);
     set({ cc, ccError: null });
   } catch (error) {
-    applyAccent(before.accent, before.defaultAccent);
+    applyAccent(before.accent, { defaultAccent: before.defaultAccent });
     set({ ccError: String(error) });
   }
 }

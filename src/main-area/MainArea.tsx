@@ -1,4 +1,5 @@
-import { X } from "lucide-react";
+import { Button } from "@bitplane/ui";
+import { Banner, EmptyState, MainArea as Main } from "@bitplane/ui/patterns";
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { CreateProgress } from "../create-plane/CreateProgress";
@@ -29,8 +30,6 @@ import {
 import { fileTabKey } from "../tabs/fileTabs";
 import { TabBar } from "../tabs/TabBar";
 import { TerminalStack } from "../terminal/TerminalStack";
-import { Centered } from "../ui/Centered";
-import styles from "./MainArea.module.css";
 
 /**
  * Tab bar, banners, and the active Tab (a terminal or a File tab) or a screen
@@ -46,29 +45,28 @@ export function MainArea() {
     view.screen === null ? activeFileTab(s, s.selectedPlaneId) : undefined,
   );
   return (
-    <main className={styles.main}>
-      {view.tabs ? (
-        <TabBar planeId={view.tabs} />
-      ) : (
-        mac && <div className={styles.dragStrip} data-tauri-drag-region />
+    <Main
+      tabBar={view.tabs ? <TabBar planeId={view.tabs} /> : undefined}
+      dragStrip={mac}
+      banners={<Banners />}
+    >
+      <TerminalStack visibleId={visibleId} />
+      {fileTab && (
+        <div className={SCREEN}>
+          <FileTabView key={`${fileTab.planeId}/${fileTabKey(fileTab)}`} tab={fileTab} />
+        </div>
       )}
-      <Banners />
-      <div className={styles.content}>
-        <TerminalStack visibleId={visibleId} />
-        {fileTab && (
-          <div className={styles.screen}>
-            <FileTabView key={`${fileTab.planeId}/${fileTabKey(fileTab)}`} tab={fileTab} />
-          </div>
-        )}
-        {view.screen !== null && (
-          <div className={styles.screen}>
-            <Screen view={view} />
-          </div>
-        )}
-      </div>
-    </main>
+      {view.screen !== null && (
+        <div className={SCREEN}>
+          <Screen view={view} />
+        </div>
+      )}
+    </Main>
   );
 }
+
+/** Over the terminals, which stay mounted behind it. */
+const SCREEN = "absolute inset-0 z-2 flex bg-background";
 
 type Screen = "status" | "noPlanes" | "hint" | "gone" | "creating" | "noSessions";
 
@@ -109,9 +107,9 @@ export function mainView(state: State): MainView {
 function Screen({ view }: { view: MainView }) {
   const platform = useStore((s) => s.platform);
   const createButton = (
-    <button type="button" className="primary" onClick={openCreateDialog}>
+    <Button variant="primary" onClick={openCreateDialog}>
       Create plane ({labelFor(platform, "createPlane")})
-    </button>
+    </Button>
   );
   const planeId = view.planeId ?? "";
   switch (view.screen) {
@@ -119,48 +117,42 @@ function Screen({ view }: { view: MainView }) {
       return <StatusScreen status={view.status} />;
     case "noPlanes":
       return view.dirExists ? (
-        <Centered title="No planes yet" actions={createButton}>
-          <p>
-            Nothing in {view.planesDir}. Create your first plane, or create one with bp in a
-            terminal; it appears here automatically.
-          </p>
-        </Centered>
+        <EmptyState title="No planes yet" actions={createButton}>
+          Nothing in {view.planesDir}. Create your first plane, or create one with bp in a terminal;
+          it appears here automatically.
+        </EmptyState>
       ) : (
-        <Centered title="Planes directory not found" actions={createButton}>
-          <p>
-            {view.planesDir} doesn't exist. Create a plane to create it, or set planes_dir in
-            bitplane config.
-          </p>
-        </Centered>
+        <EmptyState title="Planes directory not found" actions={createButton}>
+          {view.planesDir} doesn't exist. Create a plane to create it, or set planes_dir in bitplane
+          config.
+        </EmptyState>
       );
     case "hint":
       return (
-        <Centered title="Select a plane">
-          <p>
-            Pick a plane in the sidebar, or press {labelFor(platform, "palette")} to switch to one.
-          </p>
-        </Centered>
+        <EmptyState title="Select a plane">
+          Pick a plane in the sidebar, or press {labelFor(platform, "palette")} to switch to one.
+        </EmptyState>
       );
     case "gone":
       return (
-        <Centered title={`${planeName(planeId)} is gone`}>
-          <p>Its plane root no longer exists and it has no running sessions.</p>
-        </Centered>
+        <EmptyState title={`${planeName(planeId)} is gone`}>
+          Its plane root no longer exists and it has no running sessions.
+        </EmptyState>
       );
     case "creating":
       return <CreateProgress planeId={planeId} />;
     case "noSessions":
       return (
-        <Centered
+        <EmptyState
           title={`No sessions in ${planeName(planeId)}`}
           actions={
-            <button type="button" className="primary" onClick={() => openLauncher(planeId)}>
+            <Button variant="primary" onClick={() => openLauncher(planeId)}>
               New session
-            </button>
+            </Button>
           }
         >
-          <p>Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.</p>
-        </Centered>
+          Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.
+        </EmptyState>
       );
     default:
       return null;
@@ -168,30 +160,22 @@ function Screen({ view }: { view: MainView }) {
 }
 
 function StatusScreen({ status }: { status: AppStatus }) {
-  const retry = (
-    <button type="button" onClick={() => void refresh()}>
-      Retry
-    </button>
-  );
+  const retry = <Button onClick={() => void refresh()}>Retry</Button>;
   switch (status.kind) {
     case "unavailable":
-      return (
-        <Centered title="bp isn't available">
-          <p>{status.reason}</p>
-        </Centered>
-      );
+      return <EmptyState title="bp isn't available">{status.reason}</EmptyState>;
     case "gitMissing":
       return (
-        <Centered title="git is missing or too old" actions={retry}>
-          <p>{status.message}</p>
-          <p>bp needs git 2.36 or newer.</p>
-        </Centered>
+        <EmptyState title="git is missing or too old" actions={retry}>
+          <p className="m-0">{status.message}</p>
+          <p className="m-0">bp needs git 2.36 or newer.</p>
+        </EmptyState>
       );
     case "listFailed":
       return (
-        <Centered title="Couldn't list planes" actions={retry}>
-          <p>{status.message}</p>
-        </Centered>
+        <EmptyState tone="error" title="Couldn't list planes" actions={retry}>
+          {status.message}
+        </EmptyState>
       );
     default:
       return null;
@@ -215,119 +199,93 @@ function Banners(): ReactNode[] {
   const banners: ReactNode[] = [];
   if (daemon.kind === "restarting") {
     banners.push(
-      <div key="daemon" className={styles.warning} role="alert">
-        <span>Restarting the session daemon…</span>
-      </div>,
+      <Banner key="daemon" tone="warning">
+        Restarting the session daemon…
+      </Banner>,
     );
   }
   if (daemon.kind === "failed") {
     banners.push(
-      <div key="daemon" className={styles.danger} role="alert">
-        <span>
-          {daemon.daemonRestart
-            ? "Restart failed: "
-            : daemon.gateway
-              ? `Couldn't reach ${found?.gateway.own ? "the local gateway" : `the gateway ${found?.gateway.name ?? ""}`}: `
-              : "Couldn't reach the session daemon: "}
-          {daemon.message}
-          {daemon.log && <> Log: {daemon.log}</>}
-        </span>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => host !== null && void retryDaemon(host)}
-        >
-          Retry
-        </button>
-      </div>,
+      <Banner
+        key="daemon"
+        tone="destructive"
+        actions={[{ label: "Retry", onClick: () => host !== null && void retryDaemon(host) }]}
+      >
+        {daemon.daemonRestart
+          ? "Restart failed: "
+          : daemon.gateway
+            ? `Couldn't reach ${found?.gateway.own ? "the local gateway" : `the gateway ${found?.gateway.name ?? ""}`}: `
+            : "Couldn't reach the session daemon: "}
+        {daemon.message}
+        {daemon.log && <> Log: {daemon.log}</>}
+      </Banner>,
     );
   }
   if (daemon.kind === "connected") {
     for (const module of daemon.modules.filter((m) => !m.available)) {
       banners.push(
-        <div key={`module:${module.module}`} className={styles.warning} role="alert">
-          <span>
-            <strong>{module.module}</strong> unavailable: {module.reason ?? "no reason given"}
-          </span>
-          {userRun ? (
-            <span className={styles.hint}>{USER_RUN_HINT}</span>
-          ) : (
-            <button
-              type="button"
-              className={styles.link}
-              onClick={() => host !== null && void requestDaemonRestart(host)}
-            >
-              Restart daemon
-            </button>
-          )}
-        </div>,
+        <Banner
+          key={`module:${module.module}`}
+          tone="warning"
+          hint={userRun ? USER_RUN_HINT : undefined}
+          actions={
+            userRun
+              ? []
+              : [
+                  {
+                    label: "Restart daemon",
+                    onClick: () => host !== null && void requestDaemonRestart(host),
+                  },
+                ]
+          }
+        >
+          <strong>{module.module}</strong> unavailable: {module.reason ?? "no reason given"}
+        </Banner>,
       );
     }
   }
   if (planeId && gone) {
     banners.push(
-      <div key="gone" className={styles.danger} role="alert">
+      <Banner key="gone" tone="destructive">
         <strong>{planeName(planeId)}</strong>'s plane root no longer exists. Its sessions keep
         running; new sessions are disabled.
-      </div>,
+      </Banner>,
     );
   }
   if (planeId && scriptFailed) {
     banners.push(
-      <div key="script" className={styles.warning} role="alert">
-        <span>Post-create script failed.</span>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => openDialog({ kind: "createLog", planeId })}
-        >
-          View log
-        </button>
-        <button
-          type="button"
-          className={styles.dismiss}
-          aria-label="Dismiss"
-          onClick={() => void dismissCreate(planeId)}
-        >
-          <X size={13} />
-        </button>
-      </div>,
+      <Banner
+        key="script"
+        tone="warning"
+        actions={[{ label: "View log", onClick: () => openDialog({ kind: "createLog", planeId }) }]}
+        onDismiss={() => void dismissCreate(planeId)}
+      >
+        Post-create script failed.
+      </Banner>,
     );
   }
   if (agent?.polled && agent.state.kind !== "exited") {
     banners.push(
-      <div key="agentPolled" className={styles.danger} role="alert">
-        <span>
-          Claude Code's hooks are blocked by its settings (<code>disableAllHooks</code> or{" "}
-          <code>allowManagedHooksOnly</code>), so this agent's state is polled and may lag a few
-          seconds.
-        </span>
-      </div>,
+      <Banner key="agentPolled" tone="destructive">
+        Claude Code's hooks are blocked by its settings (<code>disableAllHooks</code> or{" "}
+        <code>allowManagedHooksOnly</code>), so this agent's state is polled and may lag a few
+        seconds.
+      </Banner>,
     );
   }
   if (agent?.lastError) {
     const { error, message } = agent.lastError;
     banners.push(
-      <div key="agentError" className={styles.danger} role="alert">
-        <span>
-          The agent's last turn failed ({error}){message && <>: {message}</>}
-        </span>
-      </div>,
+      <Banner key="agentError" tone="destructive">
+        The agent's last turn failed ({error}){message && <>: {message}</>}
+      </Banner>,
     );
   }
   if (notice) {
     banners.push(
-      <div key="notice" className={styles.danger} role="alert">
-        <span>{notice}</span>
-        <button
-          type="button"
-          className={styles.dismiss}
-          aria-label="Dismiss"
-          onClick={dismissNotice}
-        >
-          <X size={13} />
-        </button>
-      </div>,
+      <Banner key="notice" tone="destructive" onDismiss={dismissNotice}>
+        {notice}
+      </Banner>,
     );
   }
   return banners;

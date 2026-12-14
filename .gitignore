@@ -27,3 +27,6 @@ dist-ssr
 /src-tauri/binaries
 # A local [patch] onto sibling checkouts; see AGENTS.md
 /.cargo/config.toml
+
+# Storybook build output
+storybook-static

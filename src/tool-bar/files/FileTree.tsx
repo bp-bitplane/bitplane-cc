@@ -2,19 +2,12 @@
  * The only place that touches `@pierre/trees` (ADR 0007): swapping the
  * library means rewriting this file, not its callers.
  */
+import { cn, type MenuEntry, MenuPanel } from "@bitplane/ui";
 import type { ContextMenuItem, FileTreeBatchOperation } from "@pierre/trees";
 import { FileTree as PierreTree, useFileTree } from "@pierre/trees/react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
 import theme from "../../ui/pierreTheme.module.css";
-import styles from "./FileTree.module.css";
 import type { FileStatusEntry } from "./filesTree";
-
-export interface MenuAction {
-  label: string;
-  run: () => void;
-}
-
-export type MenuEntry = MenuAction | "separator";
 
 export interface FileTreeProps {
   /** Folders end with "/". */
@@ -107,34 +100,18 @@ export function FileTree({
   return (
     <PierreTree
       model={model}
-      className={`${styles.tree} ${theme.trees}`}
+      className={cn("block min-h-0 flex-1", theme.trees)}
       onClick={onClick}
       onKeyDown={onKeyDown}
       renderContextMenu={(item: ContextMenuItem, context) => {
         const actions = menu(item.path);
         if (actions.length === 0) return null;
         return (
-          <div className={styles.menu} role="menu" data-file-tree-context-menu-root="true">
-            {actions.map((action, index) =>
-              action === "separator" ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: separators have nothing else to key on
-                <hr key={index} className={styles.menuSeparator} />
-              ) : (
-                <button
-                  key={action.label}
-                  type="button"
-                  role="menuitem"
-                  className={styles.menuItem}
-                  onClick={() => {
-                    action.run();
-                    context.close();
-                  }}
-                >
-                  {action.label}
-                </button>
-              ),
-            )}
-          </div>
+          <MenuPanel
+            entries={actions}
+            onDone={context.close}
+            data-file-tree-context-menu-root="true"
+          />
         );
       }}
     />

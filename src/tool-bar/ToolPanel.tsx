@@ -1,3 +1,4 @@
+import { EmptyState, PanelHeader } from "@bitplane/ui/patterns";
 import { useShallow } from "zustand/react/shallow";
 import { planeName } from "../store/hosts";
 import {
@@ -6,11 +7,9 @@ import {
   setToolPanelWidth,
   useStore,
 } from "../store/store";
-import { Centered } from "../ui/Centered";
 import { ResizeHandle } from "../ui/ResizeHandle";
 import { Files, FilesActions } from "./files/Files";
 import { SourceControl, SourceControlActions } from "./SourceControl";
-import styles from "./ToolPanel.module.css";
 import { type ToolPanelView, toolPanelView } from "./toolPanelView";
 import { TOOL_LABELS, type Tool } from "./tools";
 
@@ -21,7 +20,11 @@ export function ToolPanel() {
   const view = useStore(useShallow(toolPanelView));
   if (!open) return null;
   return (
-    <aside className={styles.panel} style={{ width }} aria-label={TOOL_LABELS[tool]}>
+    <aside
+      className="relative flex min-h-0 shrink-0 flex-col border-l bg-panel"
+      style={{ width }}
+      aria-label={TOOL_LABELS[tool]}
+    >
       <ResizeHandle
         edge="left"
         label="Resize tool panel"
@@ -30,11 +33,13 @@ export function ToolPanel() {
         max={MAX_TOOL_PANEL_WIDTH}
         onResize={setToolPanelWidth}
       />
-      <header className={styles.head} data-tauri-drag-region>
-        <span>{TOOL_LABELS[tool]}</span>
-        {view.screen === null && view.planeId && <ToolActions tool={tool} planeId={view.planeId} />}
-      </header>
-      <div className={styles.body}>
+      <PanelHeader
+        title={TOOL_LABELS[tool]}
+        actions={
+          view.screen === null && view.planeId && <ToolActions tool={tool} planeId={view.planeId} />
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         {view.screen === null && view.planeId ? (
           <ToolContent tool={tool} planeId={view.planeId} />
         ) : (
@@ -66,22 +71,18 @@ function ToolActions({ tool, planeId }: { tool: Tool; planeId: string }) {
 function Notice({ view }: { view: ToolPanelView }) {
   switch (view.screen) {
     case "empty":
-      return (
-        <Centered title="No plane">
-          <p>Select a plane in the sidebar.</p>
-        </Centered>
-      );
+      return <EmptyState title="No plane">Select a plane in the sidebar.</EmptyState>;
     case "gone":
       return (
-        <Centered title={`${planeName(view.planeId ?? "")} is gone`}>
-          <p>Its plane root no longer exists.</p>
-        </Centered>
+        <EmptyState title={`${planeName(view.planeId ?? "")} is gone`}>
+          Its plane root no longer exists.
+        </EmptyState>
       );
     case "creating":
       return (
-        <Centered title={`${planeName(view.planeId ?? "")} is being created`}>
-          <p>Tools are available once it's ready.</p>
-        </Centered>
+        <EmptyState title={`${planeName(view.planeId ?? "")} is being created`}>
+          Tools are available once it's ready.
+        </EmptyState>
       );
     default:
       return null;

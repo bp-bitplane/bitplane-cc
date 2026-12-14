@@ -54,7 +54,7 @@ describe("TabBar", () => {
       agents: { now: agent("now", "key-2", { state: { kind: "busy" } }) },
     });
     const { container } = render(<TabBar planeId="a" />);
-    const slots = () => screen.getAllByRole("tab").map((tab) => tab.previousElementSibling);
+    const slots = () => screen.getAllByRole("tab").map((tab) => tab.firstElementChild);
     const before = slots();
     expect(before.map((slot) => slot?.textContent)).toEqual(["", ""]);
 

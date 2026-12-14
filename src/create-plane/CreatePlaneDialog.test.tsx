@@ -68,7 +68,10 @@ describe("CreatePlaneDialog", () => {
 
       await userEvent.click(await screen.findByRole("checkbox", { name: "sos/api" }));
       await userEvent.click(screen.getByRole("checkbox", { name: "sos/web" }));
-      expect(screen.getByRole("checkbox", { name: "lost" })).toBeDisabled();
+      expect(screen.getByRole("checkbox", { name: "lost" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       await userEvent.type(screen.getByRole("textbox", { name: "Branch for @sos/web" }), "main");
 
       await userEvent.click(screen.getByRole("radio", { name: "New" }));
@@ -110,9 +113,10 @@ describe("CreatePlaneDialog", () => {
       render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
       await userEvent.click(screen.getByRole("tab", { name: "From projects" }));
       await userEvent.click(screen.getByText("Advanced"));
-      expect(screen.getByRole("checkbox", { name: "Skip fetch" })).toBeDisabled();
+      const skipFetch = () => screen.getByRole("checkbox", { name: "Skip fetch" });
+      expect(skipFetch()).toHaveAttribute("aria-disabled", "true");
       await userEvent.click(screen.getByRole("radio", { name: "Existing" }));
-      expect(screen.getByRole("checkbox", { name: "Skip fetch" })).toBeEnabled();
+      expect(skipFetch()).not.toHaveAttribute("aria-disabled", "true");
     });
 
     it("requires a branch and a member", async () => {
@@ -221,14 +225,19 @@ describe("CreatePlaneDialog", () => {
       });
     });
 
-    it("starts on the given host, disables failing ones and shows a not-ready one's status", () => {
+    it("starts on the given host, disables failing ones and shows a not-ready one's status", async () => {
       mockBackend();
       render(<CreatePlaneDialog initial={null} failure={null} host={box} />);
       const picker = screen.getByRole("combobox", { name: "Host" });
-      expect(picker).toHaveDisplayValue("box · via server");
-      expect(screen.getByRole("option", { name: "lab · via server (error)" })).toBeDisabled();
-      expect(screen.getByRole("option", { name: "slow · via server (connecting)" })).toBeEnabled();
-      expect(screen.getByRole("option", { name: "studio · via studio" })).toBeEnabled();
+      expect(picker).toHaveTextContent("box · via server");
+      await userEvent.click(picker);
+      const option = (name: string) => screen.findByRole("option", { name });
+      expect(await option("lab · via server (error)")).toHaveAttribute("aria-disabled", "true");
+      expect(await option("slow · via server (connecting)")).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(await option("studio · via studio")).not.toHaveAttribute("aria-disabled", "true");
     });
 
     it("is required", () => {
@@ -241,10 +250,8 @@ describe("CreatePlaneDialog", () => {
     it("creates on the picked host, where the id need only be free", async () => {
       const backend = mockBackend();
       render(<CreatePlaneDialog initial={null} failure={null} host={LOCAL} />);
-      await userEvent.selectOptions(
-        screen.getByRole("combobox", { name: "Host" }),
-        "box · via server",
-      );
+      await userEvent.click(screen.getByRole("combobox", { name: "Host" }));
+      await userEvent.click(await screen.findByRole("option", { name: "box · via server" }));
       await userEvent.type(screen.getByRole("textbox", { name: /Id/ }), "taken");
       expect(screen.queryByText("taken already exists")).toBeNull();
       await userEvent.click(screen.getByRole("button", { name: "Create" }));
