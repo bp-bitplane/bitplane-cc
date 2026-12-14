@@ -36,7 +36,7 @@ export function FailureEnvelope({
   children,
 }: {
   message: string;
-  details?: string[];
+  details?: ReactNode[];
   remedy?: string;
   boxed?: boolean;
   children?: ReactNode;
@@ -52,8 +52,9 @@ export function FailureEnvelope({
       <p className="m-0">{message}</p>
       {details.length > 0 && (
         <ul className="my-1 pl-4">
-          {details.map((detail) => (
-            <li key={detail}>{detail}</li>
+          {details.map((detail, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: details have no identity of their own
+            <li key={index}>{detail}</li>
           ))}
         </ul>
       )}

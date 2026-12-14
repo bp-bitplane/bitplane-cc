@@ -1,14 +1,6 @@
-import {
-  Button,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-  Dialog as UiDialog,
-} from "@bitplane/ui";
+import { Button, DialogDescription, DialogFooter } from "@bitplane/ui";
 import { LogView } from "@bitplane/ui/patterns";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { useRef } from "react";
 import { CreatePlaneDialog } from "../create-plane/CreatePlaneDialog";
 import type { DaemonInfo } from "../ipc";
 import { toOps } from "../settings/draft";
@@ -19,6 +11,7 @@ import { restartDaemon } from "../store/settings";
 import { closeDialog, closeSession, type RestartSession, useStore } from "../store/store";
 import { Launcher } from "./Launcher";
 import { Palette } from "./Palette";
+import { StoreDialog } from "./StoreDialog";
 
 /** Settings when open, and whichever dialog the store has open: nested in Settings when it is. */
 export function Dialogs() {
@@ -70,30 +63,6 @@ function Dialog() {
   }
 }
 
-/** A store dialog: open while it is the store's, closed by Escape, the backdrop or `closeDialog`. */
-function Modal({
-  title,
-  wide = false,
-  initialFocus,
-  children,
-}: {
-  title: string;
-  wide?: boolean;
-  initialFocus?: RefObject<HTMLElement | null>;
-  children: ReactNode;
-}) {
-  return (
-    <UiDialog open onOpenChange={(open) => !open && closeDialog()}>
-      <DialogContent size={wide ? "wide" : "default"} initialFocus={initialFocus}>
-        <DialogBody className="select-text">
-          <DialogTitle>{title}</DialogTitle>
-          {children}
-        </DialogBody>
-      </DialogContent>
-    </UiDialog>
-  );
-}
-
 function ConfirmCloseDialog({
   sessionId,
   processName,
@@ -104,7 +73,7 @@ function ConfirmCloseDialog({
   // Enter confirms, like a native sheet.
   const close = useRef<HTMLButtonElement>(null);
   return (
-    <Modal title="Close session?" initialFocus={close}>
+    <StoreDialog title="Close session?" initialFocus={close}>
       <DialogDescription>
         <code className="font-mono">{processName}</code> is still running.
       </DialogDescription>
@@ -114,7 +83,7 @@ function ConfirmCloseDialog({
           Close
         </Button>
       </DialogFooter>
-    </Modal>
+    </StoreDialog>
   );
 }
 
@@ -132,7 +101,7 @@ function ConfirmRestartDialog({
   const count = sessions.length === 1 ? "1 session" : `${sessions.length} sessions`;
   const title = update ? `Update restarts ${count}` : "Restart the session daemon?";
   return (
-    <Modal title={title}>
+    <StoreDialog title={title}>
       <DialogDescription>
         Every session's processes end. Sessions come back as fresh shells in their planes, and
         agents resume their conversations.
@@ -172,19 +141,19 @@ function ConfirmRestartDialog({
           {update ? "Update" : `Restart ${count}`}
         </Button>
       </DialogFooter>
-    </Modal>
+    </StoreDialog>
   );
 }
 
 function CreateLogDialog({ planeId }: { planeId: string }) {
   const log = useStore((s) => s.creates[planeId]?.log ?? "");
   return (
-    <Modal title={`Post-create log for ${planeName(planeId)}`} wide>
+    <StoreDialog title={`Post-create log for ${planeName(planeId)}`} wide>
       <LogView text={log} className="h-[50vh] flex-none" />
       <DialogFooter>
         <Button onClick={closeDialog}>Close</Button>
       </DialogFooter>
-    </Modal>
+    </StoreDialog>
   );
 }
 
@@ -199,7 +168,7 @@ function DaemonInfoDialog({ host, info }: { host: string; info: DaemonInfo | nul
     ["Log", info?.log],
   ];
   return (
-    <Modal title="Session daemon" wide>
+    <StoreDialog title="Session daemon" wide>
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
@@ -220,6 +189,6 @@ function DaemonInfoDialog({ host, info }: { host: string; info: DaemonInfo | nul
       <DialogFooter>
         <Button onClick={closeDialog}>Close</Button>
       </DialogFooter>
-    </Modal>
+    </StoreDialog>
   );
 }
