@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type FilterGateway, HostErrorBox, ReconnectingOverlay } from "../patterns";
+import { type FilterGateway, ReconnectingOverlay } from "../patterns";
 import { GATEWAYS, PLANES, UNREACHABLE_GATEWAY } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
 import { FakeTerminal } from "./stand-ins/FakeTerminal";
@@ -23,7 +23,16 @@ export const All: StoryObj = {
 export const FilterOpen: StoryObj = {
   name: "Host filter open",
   render: () => (
-    <AppShell gateways={FAILING} hostFilterOpen hostErrors={ERRORS} activeTab="s1">
+    <AppShell gateways={FAILING} hostFilterOpen activeTab="s1">
+      <FakeTerminal />
+    </AppShell>
+  ),
+};
+
+export const Recent: StoryObj = {
+  name: "Recent sessions",
+  render: () => (
+    <AppShell gateways={FAILING} planes={STALE} view="recent" activeTab="s2">
       <FakeTerminal />
     </AppShell>
   ),
@@ -41,7 +50,7 @@ export const Filtered: StoryObj = {
 export const Errors: StoryObj = {
   name: "Failing host and unreachable gateway",
   render: () => (
-    <AppShell gateways={FAILING} hostErrors={ERRORS} planes={STALE} activeTab="s1">
+    <AppShell gateways={FAILING} planes={STALE} activeTab="s1">
       <FakeTerminal />
     </AppShell>
   ),
@@ -74,24 +83,17 @@ export const Restarting: StoryObj = {
 const FAILING: FilterGateway[] = [
   ...GATEWAYS.map((g) => ({
     ...g,
-    hosts: g.hosts.map((h) => (h.id === "gpu-1" ? { ...h, state: "error" as const } : h)),
+    hosts: g.hosts.map((h) =>
+      h.id === "gpu-1"
+        ? {
+            ...h,
+            state: "error" as const,
+            error: { phase: "connect", message: "connection refused (os error 111)" },
+          }
+        : h,
+    ),
   })),
   UNREACHABLE_GATEWAY,
 ];
 
 const STALE = PLANES.map((p) => (p.host === "gpu-1" ? { ...p, stale: true } : p));
-
-const ERRORS = (
-  <>
-    <HostErrorBox
-      title="gpu-1 · via build"
-      phase="connect"
-      message="connection refused (os error 111)"
-    />
-    <HostErrorBox
-      title="lab"
-      phase="gateway"
-      message="error sending request for url (http://lab.example.com:7420/hello)"
-    />
-  </>
-);

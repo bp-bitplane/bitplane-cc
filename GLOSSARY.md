@@ -48,6 +48,14 @@ _Avoid_: Dead plane, orphan
 A folder in the planes directory that has no plane file yet; the app shows it and opens sessions in it like a plane, until `bp create --here` turns it into one.
 _Avoid_: Empty plane, pending plane
 
+**Recent sessions**:
+The sidebar tab listing every open session ungrouped, the one whose agent last finished a turn first.
+_Avoid_: History, activity feed
+
+**Host icon**:
+The icon a host is shown by, on a chip in its host colour; its `[hosts.<id>]` config names it, else its transport picks one.
+_Avoid_: Host mark, host badge
+
 **Busy session**:
 A session whose terminal is running something other than its idle shell (e.g. Claude Code, an editor, a build); closing it asks first.
 _Avoid_: Active session, running session

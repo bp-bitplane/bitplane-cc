@@ -21,6 +21,7 @@ export type Action =
   | "palette"
   | "createPlane"
   | "refresh"
+  | "sidebarView"
   | "toolPanel"
   | "sourceControl"
   | "files"
@@ -55,6 +56,7 @@ export const KEYMAP: Record<Platform, Shortcut[]> = {
     { action: "palette", combos: ["Meta+KeyP"], label: "⌘P" },
     { action: "createPlane", combos: ["Shift+Meta+KeyN"], label: "⌘⇧N" },
     { action: "refresh", combos: ["Shift+Meta+KeyR"], label: "⌘⇧R" },
+    { action: "sidebarView", combos: ["Shift+Meta+KeyH"], label: "⌘⇧H" },
     { action: "toolPanel", combos: ["Meta+KeyD"], label: "⌘D" },
     { action: "sourceControl", combos: ["Shift+Meta+KeyS"], label: "⌘⇧S" },
     { action: "files", combos: ["Shift+Meta+KeyE"], label: "⌘⇧E" },
@@ -76,6 +78,7 @@ export const KEYMAP: Record<Platform, Shortcut[]> = {
     { action: "palette", combos: ["Ctrl+Shift+KeyP"], label: "Ctrl+Shift+P" },
     { action: "createPlane", combos: ["Ctrl+Shift+KeyN"], label: "Ctrl+Shift+N" },
     { action: "refresh", combos: ["Ctrl+Shift+KeyR"], label: "Ctrl+Shift+R" },
+    { action: "sidebarView", combos: ["Ctrl+Shift+KeyH"], label: "Ctrl+Shift+H" },
     { action: "toolPanel", combos: ["Ctrl+Shift+KeyD"], label: "Ctrl+Shift+D" },
     { action: "sourceControl", combos: ["Ctrl+Shift+KeyS"], label: "Ctrl+Shift+S" },
     { action: "files", combos: ["Ctrl+Shift+KeyE"], label: "Ctrl+Shift+E" },

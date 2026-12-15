@@ -548,6 +548,8 @@ export type HostView = {
 	status: HostStatus,
 	/**  Its planes are on this disk, so the editor hand-off is offered. */
 	onThisMachine: boolean,
+	/**  The icon its `[hosts.<id>]` config names; the frontend defaults it. */
+	icon: string | null,
 };
 
 /**  Everything the frontend mirrors, for `snapshot`. */
@@ -663,6 +665,11 @@ export type SessionInfo = {
 	planeId: string,
 	/**  Creation order on this host; a plane's tabs are sorted by it. */
 	seq: number,
+	/**
+	 *  Unix ms: its agent's last finished turn, else its creation; `0` from a
+	 *  daemon that predates it.
+	 */
+	lastActiveAt: number,
 	status: SessionStatus,
 	/**  Set by the program via OSC 0/2. */
 	title: string | null,

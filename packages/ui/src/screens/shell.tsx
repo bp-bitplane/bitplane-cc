@@ -3,19 +3,27 @@ import { type ReactNode, useState } from "react";
 import { PortalContainer } from "#lib/portal";
 import {
   type FilterGateway,
+  HostAlert,
+  HostChip,
   HostCrumb,
   HostFilter,
+  HostSection,
   MainArea,
   PanelHeader,
   PlaneRow,
   type PlaneTab,
+  RECENT_GROUPS,
+  RecentGroupLabel,
+  RecentRow,
+  recentGroup,
   SessionSlot,
   Sidebar,
+  type SidebarView,
   Tab,
   TabBar,
   ToolBar,
 } from "../patterns";
-import { GATEWAYS, PLANES } from "../patterns/fixtures";
+import { ago, GATEWAYS, PLANES, RECENT_NOW, recentTabs } from "../patterns/fixtures";
 
 export type Plane = (typeof PLANES)[number];
 export type ToolId = "source-control" | "files";
@@ -35,7 +43,7 @@ export function AppShell({
   gateways = GATEWAYS,
   hostFilter = null,
   hostFilterOpen,
-  hostErrors,
+  view = "planes",
   plane = planes[0]?.id ?? null,
   activeTab,
   fileTabs = [],
@@ -56,7 +64,7 @@ export function AppShell({
   /** The host the sidebar is filtered to. */
   hostFilter?: string | null;
   hostFilterOpen?: boolean;
-  hostErrors?: ReactNode;
+  view?: SidebarView;
   plane?: string | null;
   activeTab?: string;
   fileTabs?: FileTab[];
@@ -77,6 +85,9 @@ export function AppShell({
   const hosts = gateways.flatMap((g) => g.hosts);
   const hostOf = (p: Plane) => hosts.find((h) => h.id === p.host);
   const shown = hostFilter === null ? planes : planes.filter((p) => p.host === hostFilter);
+  const shownHosts = hosts.filter((h) => shown.some((p) => p.host === h.id));
+  const grouped = shownHosts.length > 1;
+  const failing = hosts.find((h) => h.error && (hostFilter === null || hostFilter === h.id));
   const selected = planes.find((p) => p.id === plane);
   const selectedHost = selected && hostOf(selected);
   const local = selected === undefined || selected.host === LOCAL_HOST;
@@ -93,6 +104,7 @@ export function AppShell({
             <HostCrumb
               plane={selected.id}
               host={selectedHost.title ?? selectedHost.label}
+              icon={selectedHost.icon}
               colour={selectedHost.colour}
             />
           )
@@ -102,39 +114,92 @@ export function AppShell({
       (tabBar ?? undefined)
     );
 
+  const planeRow = (p: Plane) => (
+    <PlaneRow
+      key={p.id}
+      id={p.id}
+      kind={p.kind}
+      hostTitle={hostOf(p)?.title}
+      stale={p.stale}
+      findings={p.findings}
+      tabs={p.tabs}
+      selected={p.id === plane}
+      expanded={p.id === plane}
+      currentTabId={p.id === plane ? current : undefined}
+      numbered={numbered && p.id === plane}
+    />
+  );
+
   return (
     <>
       <Sidebar
         titlebarInset
-        planesDir="~/planes"
-        refreshedAt="14:02:11"
+        view={view}
+        refreshTitle="~/planes · refreshed 14:02:11"
         envWarning={envWarning}
-        shortcuts={{ refresh: "⌘R", createPlane: "⌘N", settings: "⌘," }}
+        shortcuts={{ refresh: "⌘⇧R", createPlane: "⌘⇧N", settings: "⌘,", view: "⌘⇧H" }}
         hostFilter={
           <HostFilter
             gateways={gateways}
             selected={hostFilter}
             open={hostFilterOpen}
-            errors={hostErrors}
+            alert={
+              failing?.error &&
+              (view === "recent" || !grouped) && (
+                <HostAlert host={failing.label} error={failing.error} onRetry={noop} />
+              )
+            }
           />
         }
       >
-        {shown.map((p) => (
-          <PlaneRow
-            key={p.id}
-            id={p.id}
-            kind={p.kind}
-            hostColour={hostOf(p)?.colour}
-            hostTitle={hostOf(p)?.title}
-            stale={p.stale}
-            findings={p.findings}
-            tabs={p.tabs}
-            selected={p.id === plane}
-            expanded={p.id === plane}
-            currentTabId={p.id === plane ? current : undefined}
-            numbered={numbered && p.id === plane}
-          />
-        ))}
+        {view === "recent"
+          ? RECENT_GROUPS.flatMap(({ id, label }) => {
+              const rows = recentTabs(shown).filter(({ at }) => recentGroup(at, RECENT_NOW) === id);
+              if (rows.length === 0) return [];
+              return [
+                <RecentGroupLabel key={id}>{label}</RecentGroupLabel>,
+                ...rows.map(({ plane: p, tab, at }) => {
+                  const host = hostOf(p);
+                  return (
+                    <RecentRow
+                      key={`${p.id}/${tab.id}`}
+                      slot={<SessionSlot kind={tab.kind} agentState={tab.agentState} />}
+                      label={tab.label}
+                      plane={p.id}
+                      chip={
+                        grouped &&
+                        host && (
+                          <HostChip icon={host.icon} colour={host.colour} title={host.title} />
+                        )
+                      }
+                      time={ago(at)}
+                      current={p.id === plane && tab.id === current}
+                      onClose={noop}
+                    />
+                  );
+                }),
+              ];
+            })
+          : grouped
+            ? shownHosts.map((host) => {
+                const own = shown.filter((p) => p.host === host.id);
+                return (
+                  <HostSection
+                    key={host.id}
+                    label={host.label}
+                    title={host.title}
+                    icon={host.icon}
+                    colour={host.colour}
+                    state={host.state}
+                    error={host.error}
+                    planes={own.length}
+                    onRetry={noop}
+                  >
+                    {own.map((p) => planeRow(p))}
+                  </HostSection>
+                );
+              })
+            : shown.map((p) => planeRow(p))}
       </Sidebar>
       <MainArea tabBar={tabs} banners={banners} className="min-w-0 flex-1">
         {children}

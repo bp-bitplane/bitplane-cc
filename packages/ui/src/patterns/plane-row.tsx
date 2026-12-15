@@ -1,9 +1,7 @@
 import { ChevronRight, X } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { Badge } from "#components/badge";
 import { IconButton } from "#components/button";
 import { cn } from "#lib/cn";
-import { HostMark } from "./host";
 import type { SessionKind } from "./kind-icon";
 import { PlaneBadges, type PlaneKind } from "./plane-badges";
 import { type AgentState, SessionSlot } from "./session-slot";
@@ -23,14 +21,13 @@ export interface PlaneTab {
 }
 
 /**
- * A plane in the Sidebar, marked with its host colour, with its Tabs listed under it while
+ * A plane in the Sidebar, with its Tabs listed under it while
  * expanded. A `stale` plane is the last one known on a host that isn't connected. Its buttons are
  * out of the tab order, like the rest of the window chrome.
  */
 export function PlaneRow({
   id,
   kind = "ready",
-  hostColour,
   hostTitle,
   stale = false,
   findings,
@@ -47,7 +44,6 @@ export function PlaneRow({
 }: {
   id: string;
   kind?: PlaneKind;
-  hostColour?: string;
   /** `<host> · via <gateway>`. */
   hostTitle?: string;
   stale?: boolean;
@@ -91,7 +87,6 @@ export function PlaneRow({
           tabIndex={-1}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pr-2 pl-0.5 text-left"
         >
-          {hostColour && <HostMark colour={hostColour} />}
           <span
             className={cn(
               "flex-1 truncate",
@@ -102,8 +97,12 @@ export function PlaneRow({
           >
             {id}
           </span>
-          {stale && <Badge>stale</Badge>}
-          <PlaneBadges kind={kind} findings={findings} sessionCount={expanded ? 0 : tabs.length} />
+          <PlaneBadges
+            kind={kind}
+            stale={stale}
+            findings={findings}
+            sessionCount={expanded ? 0 : tabs.length}
+          />
         </button>
       </div>
       {expanded && tabs.length > 0 && (

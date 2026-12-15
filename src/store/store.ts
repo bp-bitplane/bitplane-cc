@@ -46,7 +46,16 @@ import type { Edits } from "../settings/draft";
 import { type FileTab, type FileTabKey, type FileTabMode, fileTabKey } from "../tabs/fileTabs";
 import { toolPanelView } from "../tool-bar/toolPanelView";
 import type { Tool } from "../tool-bar/tools";
-import { allHosts, hostId, hostOfPlane, isStale, ownLocalHost, planeKey, planeName } from "./hosts";
+import {
+  allHosts,
+  hostId,
+  hostOfPlane,
+  isStale,
+  ownLocalHost,
+  planeHostId,
+  planeKey,
+  planeName,
+} from "./hosts";
 import {
   activeSession,
   activeTabId,
@@ -127,6 +136,9 @@ export type TabId = number | FileTabKey;
 
 export type DiffStyle = "unified" | "split";
 
+/** The sidebar's tab: planes grouped by host, or every session by its last reply. */
+export type SidebarView = "planes" | "recent";
+
 export interface CreateFailure {
   envelope: ErrorEnvelope | null;
   /** bp's log, shown for `create_aborted`. */
@@ -160,6 +172,9 @@ export interface State {
   fileTabs: Record<string, FileTab[]>;
   /** Planes the user collapsed; a plane with sessions starts expanded. */
   collapsed: Record<string, boolean>;
+  /** Host id → its section collapsed in the sidebar; saved. */
+  hostCollapsed: Record<string, boolean>;
+  sidebarView: SidebarView;
   dialog: Dialog | null;
   fontSize: number;
   /** Planes showing the dismissible "Post-create script failed" banner. */
@@ -213,6 +228,8 @@ export const initialState = (): State => ({
   activeTab: {},
   fileTabs: {},
   collapsed: {},
+  hostCollapsed: {},
+  sidebarView: "planes",
   dialog: null,
   fontSize: DEFAULT_FONT_SIZE,
   scriptFailed: {},
@@ -639,6 +656,29 @@ export function toggleCollapsed(planeId: string, collapsed: boolean): void {
 export function setAllCollapsed(collapsed: boolean): void {
   const rows = visiblePlanes(get());
   set({ collapsed: Object.fromEntries(rows.map((p) => [p.id, collapsed])) });
+}
+
+export function toggleHostCollapsed(id: string): void {
+  set((state) => ({ hostCollapsed: { ...state.hostCollapsed, [id]: !state.hostCollapsed[id] } }));
+}
+
+export function setSidebarView(view: SidebarView): void {
+  set({ sidebarView: view });
+}
+
+export function toggleSidebarView(): void {
+  set((state) => ({ sidebarView: state.sidebarView === "planes" ? "recent" : "planes" }));
+}
+
+/**
+ * Every open session the host filter shows, the latest reply first. A
+ * session from a daemon without `lastActiveAt` (0) ranks after the rest.
+ */
+export function recentSessions(state: Pick<State, "sessions" | "hostFilter">): SessionInfo[] {
+  const filter = state.hostFilter;
+  return Object.values(state.sessions)
+    .filter((session) => filter === null || planeHostId(session.planeId) === filter)
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt || b.seq - a.seq);
 }
 
 export function openDialog(dialog: Dialog): void {

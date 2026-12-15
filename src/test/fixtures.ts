@@ -85,6 +85,7 @@ export function gateway(
       transport: "local",
       status: { state: "ready" },
       onThisMachine: false,
+      icon: null,
       ...host,
     })),
   };
@@ -100,6 +101,7 @@ export function session(
     key: `key-${id}`,
     planeId,
     seq: id,
+    lastActiveAt: id * 1000,
     status: { kind: "running" },
     title: null,
     name: null,

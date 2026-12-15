@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useStore } from "../store/store";
+import { applySession, useStore } from "../store/store";
 import {
   agent,
   flush,
@@ -114,11 +114,14 @@ describe("Sidebar", () => {
     expect(within(screen.getByRole("banner")).queryByText("Planes")).not.toBeInTheDocument();
   });
 
-  it("labels the header on Linux", () => {
+  it("switches between the Planes and Recent tabs, hiding Expand and Collapse all on Recent", async () => {
     mockBackend();
-    useStore.setState({ platform: "linux" });
     render(<Sidebar />);
-    expect(within(screen.getByRole("banner")).getByText("Planes")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Planes" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: "Recent" }));
+    expect(useStore.getState().sidebarView).toBe("recent");
+    expect(screen.getByRole("navigation", { name: "Recent sessions" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
   });
 
   it("refreshes from the header button", async () => {
@@ -128,15 +131,17 @@ describe("Sidebar", () => {
     expect(backend.called("refresh")).toHaveLength(1);
   });
 
-  it("shows the planes directory and the environment warning", () => {
+  it("puts the planes directory in Refresh's tooltip and shows the environment warning", () => {
     mockBackend();
     seed({ planes: planesModel([], { envWarning: "Couldn't read your shell environment" }) });
     render(<Sidebar />);
-    expect(screen.getByText(/\/planes/)).toBeInTheDocument();
-    expect(screen.getByText("Couldn't read your shell environment")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh/ }).getAttribute("title")).toMatch(
+      /\/planes/,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't read your shell environment");
   });
 
-  it("opens Settings from the footer gear, where the daemon info moved", async () => {
+  it("opens Settings from the header gear", async () => {
     mockBackend();
     seed({ planes: planesModel([]), ...onLocal() });
     render(<Sidebar />);
@@ -219,5 +224,121 @@ describe("Sidebar sessions", () => {
 
     fireEvent.keyUp(window, { key: "Meta", code: "MetaLeft", metaKey: false });
     expect(kinds()).toEqual(["terminal", "claude", "claude"]);
+  });
+});
+
+describe("Sidebar recent sessions", () => {
+  const now = Date.now();
+  const titles = () =>
+    within(screen.getByRole("navigation", { name: "Recent sessions" }))
+      .getAllByRole("button", { name: /^[a-z]+$/ })
+      .map((row) => row.textContent);
+
+  beforeEach(() => {
+    seed({
+      planes: planesModel([plane("a"), plane("b")]),
+      sessions: sessionsById(
+        session(1, "a", { name: "older", lastActiveAt: now - 3 * 3_600_000 }),
+        session(2, "b", { name: "latest", lastActiveAt: now - 5 * 60_000 }),
+        session(3, "a", { name: "unknown", lastActiveAt: 0 }),
+      ),
+      selectedPlaneId: "a",
+      activeTab: { a: 1 },
+      sidebarView: "recent",
+    });
+  });
+
+  it("lists every session by its last reply, with its plane and how long ago; an unknown time last", () => {
+    mockBackend();
+    render(<Sidebar />);
+    expect(titles()).toEqual(["blatest", "aolder", "aunknown"]);
+    const nav = screen.getByRole("navigation", { name: "Recent sessions" });
+    expect(within(nav).getByText("5m")).toBeInTheDocument();
+    expect(within(nav).getByText("3h")).toBeInTheDocument();
+  });
+
+  it("selects the session and its plane", async () => {
+    mockBackend();
+    render(<Sidebar />);
+    await userEvent.click(screen.getByRole("button", { name: "latest" }));
+    expect(useStore.getState().selectedPlaneId).toBe("b");
+    expect(useStore.getState().activeTab.b).toBe(2);
+  });
+
+  it("holds its order while the pointer is over it", () => {
+    mockBackend();
+    render(<Sidebar />);
+    const nav = screen.getByRole("navigation", { name: "Recent sessions" });
+    const list = nav.firstElementChild as HTMLElement;
+    fireEvent.pointerEnter(list);
+    act(() =>
+      applySession({ id: 1, session: session(1, "a", { name: "older", lastActiveAt: now }) }),
+    );
+    expect(titles()).toEqual(["blatest", "aolder", "aunknown"]);
+    fireEvent.pointerLeave(list);
+    expect(titles()).toEqual(["aolder", "blatest", "aunknown"]);
+  });
+});
+
+describe("Sidebar recent session groups", () => {
+  const now = new Date(2026, 11, 15, 14, 30).getTime();
+  const minutes = (n: number) => now - n * 60_000;
+  const outline = () =>
+    Array.from(
+      screen
+        .getByRole("navigation", { name: "Recent sessions" })
+        .querySelectorAll("h3, button[aria-label]"),
+    )
+      .filter((el) => el.tagName === "H3" || /^[a-z]+$/.test(el.getAttribute("aria-label") ?? ""))
+      .map((el) => (el.tagName === "H3" ? `# ${el.textContent}` : el.getAttribute("aria-label")));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    seed({
+      planes: planesModel([plane("a")]),
+      sessions: sessionsById(
+        session(1, "a", { name: "fresh", lastActiveAt: minutes(5) }),
+        session(2, "a", { name: "morning", lastActiveAt: minutes(5 * 60) }),
+        session(3, "a", { name: "monday", lastActiveAt: minutes(24 * 60) }),
+        session(4, "a", { name: "older", lastActiveAt: minutes(9 * 24 * 60) }),
+        session(5, "a", { name: "unknown", lastActiveAt: 0 }),
+      ),
+      sidebarView: "recent",
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("labels each group of sessions by when they replied, leaving out empty groups", () => {
+    mockBackend();
+    render(<Sidebar />);
+    expect(outline()).toEqual([
+      "# This hour",
+      "fresh",
+      "# Today",
+      "morning",
+      "# Yesterday",
+      "monday",
+      "# Older",
+      "older",
+      "# No reply yet",
+      "unknown",
+    ]);
+  });
+
+  it("keeps each row in its group while the pointer is over the list", () => {
+    mockBackend();
+    render(<Sidebar />);
+    const list = screen.getByRole("navigation", { name: "Recent sessions" })
+      .firstElementChild as HTMLElement;
+    fireEvent.pointerEnter(list);
+    act(() =>
+      applySession({ id: 4, session: session(4, "a", { name: "older", lastActiveAt: now }) }),
+    );
+    expect(outline()).toContain("# Older");
+    fireEvent.pointerLeave(list);
+    expect(outline().slice(0, 3)).toEqual(["# This hour", "older", "fresh"]);
+    expect(outline()).not.toContain("# Older");
   });
 });

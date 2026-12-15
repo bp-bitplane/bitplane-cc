@@ -41,6 +41,9 @@ pub struct SessionInfo {
     pub plane_id: String,
     /// Creation order on this host; a plane's tabs are sorted by it.
     pub seq: u32,
+    /// Unix ms: its agent's last finished turn, else its creation; `0` from a
+    /// daemon that predates it.
+    pub last_active_at: u64,
     pub status: SessionStatus,
     /// Set by the program via OSC 0/2.
     pub title: Option<String>,
@@ -443,6 +446,7 @@ impl Sessions {
                 .unwrap_or_else(|| session.root.clone()),
             key: session.id,
             seq: session.seq,
+            last_active_at: session.last_active_at,
             status: status(session.status),
             title: session.title.filter(|title| !title.trim().is_empty()),
             name: session.name,
