@@ -7,7 +7,7 @@
 import { applyAccent } from "@bitplane/ui/accent";
 import { commands, type SettingsError } from "../ipc";
 import { type Edits, rebase, toOps } from "../settings/draft";
-import { hostKeyOf } from "./hosts";
+import { hostId, hostKeyOf } from "./hosts";
 import { hostIdOfPlane, shownHostId } from "./selectors";
 import { type HostPage, type RestartSession, useStore } from "./store";
 
@@ -146,6 +146,37 @@ export async function restartDaemon(host: string, update = false): Promise<void>
 }
 
 /** The running sessions' ids on `host`. */
+/**
+ * Saves a host's icon to its gateway's config, for the gateway's next start; `null` removes it.
+ */
+export async function setHostIcon(host: string, icon: string | null): Promise<void> {
+  const key = hostKeyOf(host);
+  if (key) await commands.hostSetIcon(key, icon);
+}
+
+/** Restarts a gateway cc started, first asking when its local hosts run sessions. */
+export async function requestGatewayRestart(url: string): Promise<void> {
+  const gateway = get().gateways.find((g) => g.url === url);
+  const local = (gateway?.hosts ?? [])
+    .filter((host) => host.transport === "local")
+    .map((host) => hostId(host.key));
+  const sessions = await busySessions(local.flatMap(runningSessions));
+  if (sessions.length === 0) {
+    await restartGateway(url);
+    return;
+  }
+  set({ dialog: { kind: "confirmGatewayRestart", url, sessions } });
+}
+
+export async function restartGateway(url: string): Promise<void> {
+  if (get().dialog?.kind === "confirmGatewayRestart") set({ dialog: null });
+  try {
+    await commands.gatewayRestart(url);
+  } catch (error) {
+    set({ notice: `Couldn't restart the gateway: ${String(error)}` });
+  }
+}
+
 export function runningSessions(host: string): number[] {
   const state = get();
   return Object.values(state.sessions)

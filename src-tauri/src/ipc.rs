@@ -133,6 +133,8 @@ pub fn builder() -> Builder<Wry> {
             gateway_remove,
             gateway_retry,
             gateway_reveal_config,
+            gateway_restart,
+            host_set_icon,
             host_settings_get,
             host_settings_set,
             host_claude_lookup,
@@ -270,6 +272,25 @@ fn fixed_gateways(hub: &Hub) -> Result<(), String> {
 #[specta::specta]
 fn gateway_retry(hub: State<'_, AppState>, url: String) {
     hub.retry_gateway(&url);
+}
+
+/// Restarts a gateway cc started, so it applies its saved config.
+#[tauri::command]
+#[specta::specta]
+async fn gateway_restart(hub: State<'_, AppState>, url: String) -> Result<(), String> {
+    hub.restart_gateway(&url).await
+}
+
+/// Saves a host's icon to its gateway's config; `None` removes it. It applies when the gateway
+/// restarts.
+#[tauri::command]
+#[specta::specta]
+async fn host_set_icon(
+    hub: State<'_, AppState>,
+    host: HostKey,
+    icon: Option<String>,
+) -> Result<(), String> {
+    hub.set_host_icon(&host, icon).await
 }
 
 /// Shows cc's own gateway's `config.toml` in the file manager.

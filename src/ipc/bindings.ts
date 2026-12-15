@@ -88,6 +88,13 @@ export const commands = {
 	gatewayRetry: (url: string) => __TAURI_INVOKE<void>("gateway_retry", { url }),
 	/**  Shows cc's own gateway's `config.toml` in the file manager. */
 	gatewayRevealConfig: () => __TAURI_INVOKE<null>("gateway_reveal_config"),
+	/**  Restarts a gateway cc started, so it applies its saved config. */
+	gatewayRestart: (url: string) => __TAURI_INVOKE<null>("gateway_restart", { url }),
+	/**
+	 *  Saves a host's icon to its gateway's config; `None` removes it. It applies when the gateway
+	 *  restarts.
+	 */
+	hostSetIcon: (host: HostKey, icon: string | null) => __TAURI_INVOKE<null>("host_set_icon", { host, icon }),
 	/**
 	 *  The host's sessiond settings: the file now, what is in effect, and what
 	 *  the next start would resolve.
@@ -456,6 +463,13 @@ export type GatewayView = {
 	hosts: HostView[],
 	/**  Its `config.toml`, when it is cc's own and so on this machine. */
 	configPath: string | null,
+	/**
+	 *  Its config file holds changes it doesn't use until it restarts; `None` while it is
+	 *  unreachable, or from a gateway too old to save them.
+	 */
+	pendingRestart: boolean | null,
+	/**  cc started it and can restart it. */
+	restartable: boolean,
 };
 
 export type GatewaysChanged = GatewayView[];
@@ -550,6 +564,11 @@ export type HostView = {
 	onThisMachine: boolean,
 	/**  The icon its `[hosts.<id>]` config names; the frontend defaults it. */
 	icon: string | null,
+	/**
+	 *  The icon saved to the config for the gateway's next start, while it differs from `icon`;
+	 *  `""` when it was removed.
+	 */
+	savedIcon: string | null,
 };
 
 /**  Everything the frontend mirrors, for `snapshot`. */

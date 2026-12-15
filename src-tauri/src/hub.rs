@@ -71,6 +71,11 @@ pub struct GatewayView {
     pub hosts: Vec<HostView>,
     /// Its `config.toml`, when it is cc's own and so on this machine.
     pub config_path: Option<String>,
+    /// Its config file holds changes it doesn't use until it restarts; `None` while it is
+    /// unreachable, or from a gateway too old to save them.
+    pub pending_restart: Option<bool>,
+    /// cc started it and can restart it.
+    pub restartable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -105,6 +110,9 @@ pub struct HostView {
     pub on_this_machine: bool,
     /// The icon its `[hosts.<id>]` config names; the frontend defaults it.
     pub icon: Option<String>,
+    /// The icon saved to the config for the gateway's next start, while it differs from `icon`;
+    /// `""` when it was removed.
+    pub saved_icon: Option<String>,
 }
 
 /// `daemon_changed`: one host's link.
@@ -360,6 +368,20 @@ impl Hub {
             .iter()
             .map(|gateway| self.view(gateway, &state.hosts))
             .collect()
+    }
+
+    pub async fn set_host_icon(&self, host: &HostKey, icon: Option<String>) -> Result<(), String> {
+        let link = self
+            .gateway_link(&host.gateway)
+            .ok_or_else(|| format!("no gateway {}", host.gateway))?;
+        link.set_host_icon(&host.host, icon).await
+    }
+
+    pub async fn restart_gateway(&self, url: &str) -> Result<(), String> {
+        let link = self
+            .gateway_link(url)
+            .ok_or_else(|| format!("no gateway {url}"))?;
+        link.restart().await
     }
 
     /// Tries `url`'s gateway connection again at once.
@@ -810,6 +832,7 @@ impl Hub {
                         transport: host.transport,
                         status: host.status.clone(),
                         icon: host.icon.clone(),
+                        saved_icon: host.saved_icon.clone(),
                     }
                 })
                 .collect(),
@@ -824,6 +847,7 @@ impl Hub {
                     status: HostStatus::Idle,
                     on_this_machine: host.link.is_on_this_machine(),
                     icon: host.link.icon(),
+                    saved_icon: None,
                 })
                 .collect(),
         };
@@ -842,6 +866,14 @@ impl Hub {
                     .display()
                     .to_string()
             }),
+            pending_restart: match &state {
+                GatewayState::Connected {
+                    pending_restart, ..
+                } => *pending_restart,
+                _ => None,
+            },
+            restartable: gateway.link.config().start.is_some()
+                && matches!(&state, GatewayState::Connected { hello, .. } if hello.gateway.mode == GatewayMode::OnDemand),
             status,
             hosts: listed,
             url,

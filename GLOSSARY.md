@@ -53,7 +53,7 @@ The sidebar tab listing every open session ungrouped, the one whose agent last f
 _Avoid_: History, activity feed
 
 **Host icon**:
-The icon a host is shown by, on a chip in its host colour; its `[hosts.<id>]` config names it, else its transport picks one.
+The icon a host is shown by, on a chip in its host colour; its `[hosts.<id>]` config names it, else its transport picks one. Picked on its gateway's Settings page, it is saved to that config and shows once the gateway restarts.
 _Avoid_: Host mark, host badge
 
 **Busy session**:

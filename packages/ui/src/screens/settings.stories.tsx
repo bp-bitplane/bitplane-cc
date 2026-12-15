@@ -13,6 +13,8 @@ import {
   EnvTableRow,
   type FilterGateway,
   GatewayCard,
+  HostIconPicker,
+  PendingDot,
   SettingsAction,
   SettingsCheckbox,
   SettingsField,
@@ -127,6 +129,51 @@ export const GatewayUnreachable: StoryObj = {
   render: () => (
     <Settings current={gatewayId(UNREACHABLE_GATEWAY)} gateways={WITH_UNREACHABLE}>
       <GatewayPage gateway={UNREACHABLE_GATEWAY} />
+    </Settings>
+  ),
+};
+
+export const GatewayIconPicker: StoryObj = {
+  name: "Gateway page, host icon picker",
+  render: () => (
+    <Settings current={gatewayId(BUILD)}>
+      <GatewayPage gateway={BUILD} pickerOpen="gpu-1" />
+    </Settings>
+  ),
+};
+
+export const GatewayRestartPending: StoryObj = {
+  name: "Gateway page, icon saved, restart pending",
+  render: () => (
+    <Settings current={gatewayId(LOCAL)}>
+      <GatewayPage gateway={LOCAL} local saved={{ mac: "house" }} />
+    </Settings>
+  ),
+};
+
+export const GatewayStartedOutsideCc: StoryObj = {
+  name: "Gateway page, restart pending, started outside cc",
+  render: () => (
+    <Settings current={gatewayId(BUILD)}>
+      <GatewayPage gateway={BUILD} saved={{ "gpu-1": "bug" }} />
+    </Settings>
+  ),
+};
+
+export const GatewayIconFailed: StoryObj = {
+  name: "Gateway page, icon not saved",
+  render: () => (
+    <Settings current={gatewayId(BUILD)}>
+      <GatewayPage gateway={BUILD} iconError="host `gpu-1` isn't in config.toml any more" />
+    </Settings>
+  ),
+};
+
+export const GatewayTooOld: StoryObj = {
+  name: "Gateway page, too old to save icons",
+  render: () => (
+    <Settings current={gatewayId(BUILD)}>
+      <GatewayPage gateway={BUILD} old />
     </Settings>
   ),
 };
@@ -419,8 +466,26 @@ function HostPage({
   );
 }
 
-function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local?: boolean }) {
+function GatewayPage({
+  gateway,
+  local = false,
+  pickerOpen,
+  saved = {},
+  old = false,
+  iconError,
+}: {
+  gateway: FilterGateway;
+  local?: boolean;
+  /** The host whose icon picker is open. */
+  pickerOpen?: string;
+  /** Icons saved to config.toml but not in effect yet, by host. */
+  saved?: Record<string, string>;
+  /** A gateway too old to save icons. */
+  old?: boolean;
+  iconError?: string;
+}) {
   const failed = gateway.status === "failed";
+  const pending = Object.keys(saved).length > 0;
   const planes = gateway.hosts.reduce((sum, h) => sum + (h.planes ?? 0), 0);
   return (
     <SettingsPage
@@ -440,6 +505,12 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
                 ]
           }
           error={failed ? `error sending request for url (${gateway.url}/hello)` : undefined}
+          restartAttention={pending}
+          restartTitle={
+            pending ? "Restart the gateway to apply saved settings" : "Restart the gateway"
+          }
+          outside={!local && pending ? OUTSIDE_CC : undefined}
+          onRestart={local ? noop : undefined}
         />
       }
     >
@@ -465,7 +536,8 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
         title="Hosts"
         description={
           <>
-            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
+            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts. A
+            host's icon is saved there at once and shows once the gateway restarts.
             {local && (
               <>
                 {" "}
@@ -487,9 +559,19 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
             {gateway.hosts.map((host) => (
               <li key={host.id} className="flex items-center gap-2">
                 <StatusDot state={host.state} />
+                <HostIconPicker
+                  value={saved[host.id] ?? host.icon}
+                  defaultIcon={host.id === "mac" ? "laptop" : "server"}
+                  colour={host.colour}
+                  host={host.label}
+                  open={pickerOpen === host.id}
+                  disabled={old}
+                  disabledTitle="Update the gateway to change icons"
+                />
                 <Button variant="link" title={host.title}>
                   {host.label}
                 </Button>
+                {saved[host.id] && <PendingDot title="Applies after the gateway restarts" />}
                 {host.behind && <BehindMark version={host.behind} />}
                 <span className="text-sm text-faint-foreground">
                   {host.planes ?? 0} {host.planes === 1 ? "plane" : "planes"}
@@ -497,6 +579,9 @@ function GatewayPage({ gateway, local = false }: { gateway: FilterGateway; local
               </li>
             ))}
           </ul>
+        )}
+        {iconError && (
+          <p className="m-0 mt-2 text-sm text-destructive">Couldn't save: {iconError}</p>
         )}
       </SettingsSection>
       <SettingsSection title="Remove gateway">
@@ -568,6 +653,7 @@ const LOCAL = GATEWAYS[0] as FilterGateway;
 const BUILD = GATEWAYS[1] as FilterGateway;
 const WITH_UNREACHABLE = [...GATEWAYS, UNREACHABLE_GATEWAY];
 
+const OUTSIDE_CC = "Started outside cc: restart bpg-server on its machine.";
 const LOCAL_GATEWAY_FILE = "~/.config/bitplane/gateway/config.toml";
 const CC_FILE = "~/.config/bitplane/cc.toml";
 const HOST_FILE = "~/.config/bitplane/sessiond.toml";

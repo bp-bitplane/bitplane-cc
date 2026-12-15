@@ -117,19 +117,32 @@ export function DaemonCard({
 
 export type GatewayStatus = "connected" | "connecting" | "failed";
 
-/** A gateway's status at the top of its Settings page; a failed one shows its error and Retry. */
+/**
+ * A gateway's status at the top of its Settings page; a failed one shows its error and Retry.
+ * `onRestart` offers Restart; `outside` says why a gateway cc didn't start can't be restarted here.
+ */
 export function GatewayCard({
   status,
   summary,
   facts = [],
   error,
+  outside,
+  restartAttention = false,
+  restartDisabled = false,
+  restartTitle = "Restart the gateway",
   onRetry,
+  onRestart,
 }: {
   status: GatewayStatus;
   summary: string;
   facts?: DaemonFact[];
   error?: string;
+  outside?: string;
+  restartAttention?: boolean;
+  restartDisabled?: boolean;
+  restartTitle?: string;
   onRetry?: () => void;
+  onRestart?: () => void;
 }) {
   return (
     <section aria-label="Gateway" className="rounded-lg border bg-accent px-3 py-2 text-base">
@@ -143,7 +156,24 @@ export function GatewayCard({
             Retry
           </Button>
         )}
+        {status !== "failed" && (onRestart || outside) && (
+          <IconButton
+            label="Restart gateway"
+            title={outside ?? restartTitle}
+            data-attention={restartAttention}
+            disabled={restartDisabled || outside !== undefined}
+            onClick={onRestart}
+            className={cn(
+              "size-7 hover:not-disabled:bg-panel",
+              restartAttention &&
+                "not-disabled:bg-primary-soft not-disabled:text-primary-text not-disabled:shadow-[inset_0_0_0_1px_var(--primary)]",
+            )}
+          >
+            <RotateCw />
+          </IconButton>
+        )}
       </div>
+      {outside && <p className="m-0 mt-2 text-sm text-muted-foreground">{outside}</p>}
       <Facts facts={facts} />
       {error && <p className="m-0 mt-2 text-sm text-destructive">{error}</p>}
     </section>
