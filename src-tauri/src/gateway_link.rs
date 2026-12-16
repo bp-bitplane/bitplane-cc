@@ -4,13 +4,16 @@
 
 use std::sync::{Arc, Mutex};
 
-use bitplane_protocol::gateway::{GatewayHelloResult, GatewayHost, GatewayHosts, GatewayMode};
+use bitplane_protocol::gateway::{
+    GatewayHelloResult, GatewayHost, GatewayHosts, GatewayHostsSetIconParams, GatewayMode,
+};
 use bitplane_protocol::method;
+use serde_json::Value;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backoff::Backoff;
-use crate::daemon::{GatewayConfig, params};
+use crate::daemon::{GatewayConfig, call, params};
 use crate::gateway::{self, Handle};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +25,8 @@ pub enum GatewayState {
         generation: u64,
         hello: GatewayHelloResult,
         hosts: Vec<GatewayHost>,
+        /// `None` from a gateway too old to save host settings.
+        pending_restart: Option<bool>,
     },
     Failed {
         message: String,
@@ -99,6 +104,30 @@ impl GatewayLink {
         self.retry.notify_waiters();
     }
 
+    /// Saves host `host`'s icon to the gateway's config file; `None` removes it.
+    pub async fn set_host_icon(&self, host: &str, icon: Option<String>) -> Result<(), String> {
+        let handle = self.handle().ok_or("the gateway isn't connected")?;
+        let params = GatewayHostsSetIconParams {
+            id: host.to_string(),
+            icon,
+        };
+        call::<Value>(&handle, method::GATEWAY_HOSTS_SET_ICON, params)
+            .await
+            .map(drop)
+            .map_err(|failure| failure.to_string())
+    }
+
+    /// Stops an on-demand gateway cc can start, then starts it again at once.
+    pub async fn restart(&self) -> Result<(), String> {
+        if self.config.start.is_none() {
+            return Err("cc didn't start this gateway; restart bpg-server on its machine".into());
+        }
+        let handle = self.handle().ok_or("the gateway isn't connected")?;
+        gateway::shut_down_gateway(&handle, &self.config.url).await?;
+        self.retry();
+        Ok(())
+    }
+
     async fn supervise(self: Arc<Self>) {
         let mut generation = 0;
         let mut backoff = Backoff::new();
@@ -138,17 +167,28 @@ impl GatewayLink {
                         generation,
                         hello: connection.hello,
                         hosts: connection.hosts.hosts,
+                        pending_restart: connection.hosts.pending_restart,
                     });
                     while let Some(event) = connection.streams.next_event().await {
                         if event.method != method::GATEWAY_HOSTS_CHANGED {
                             continue;
                         }
-                        let Some(GatewayHosts { hosts }) = params(event.params) else {
+                        let Some(GatewayHosts {
+                            hosts,
+                            pending_restart,
+                        }) = params(event.params)
+                        else {
                             continue;
                         };
                         self.state.send_modify(|state| {
-                            if let GatewayState::Connected { hosts: current, .. } = state {
+                            if let GatewayState::Connected {
+                                hosts: current,
+                                pending_restart: pending,
+                                ..
+                            } = state
+                            {
                                 *current = hosts;
+                                *pending = pending_restart;
                             }
                         });
                     }

@@ -78,6 +78,8 @@ export function gateway(
     own: false,
     status: { kind: "connected", version: "0.1.0", daemonVersion: "0.1.0", mode: "explicit" },
     configPath: null,
+    pendingRestart: false,
+    restartable: false,
     ...overrides,
     hosts: hosts.map((host) => ({
       key: { gateway: url, host: "local" },
@@ -86,6 +88,7 @@ export function gateway(
       status: { state: "ready" },
       onThisMachine: false,
       icon: null,
+      savedIcon: null,
       ...host,
     })),
   };

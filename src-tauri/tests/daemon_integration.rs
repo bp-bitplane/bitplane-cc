@@ -9,7 +9,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bitplane_cc_lib::daemon::{DaemonLink, DaemonStatus, GatewayConfig, HostKey, ModuleStatus};
+use bitplane_cc_lib::gateway_link::{GatewayLink, GatewayState};
 use bitplane_protocol::RpcError;
+use bitplane_protocol::gateway::GatewayHost;
 use bitplane_sessiond::env::EnvMap;
 use bitplane_sessiond::module::{Availability, BoxFuture, Call, Module};
 use bitplane_sessiond::paths::Dirs;
@@ -358,6 +360,58 @@ async fn an_explicit_local_gateway_is_never_replaced() {
     wait_for(&mut statuses, is_connected).await;
     assert!(found.child.try_wait().unwrap().is_none());
     assert!(link.info().gateway_hello.unwrap().contains("\"explicit\""));
+}
+
+#[tokio::test]
+async fn a_saved_host_icon_is_pending_until_cc_restarts_its_gateway() {
+    let host = Host::new();
+    let _daemon = InProcess::serve(&host.dirs, vec![]).await;
+    let gateway = GatewayLink::new(host.own_gateway());
+    let mut states = gateway.subscribe();
+    gateway.start();
+    let first = connected(&mut states, |_, _| true).await;
+
+    gateway
+        .set_host_icon("local", Some("bug".into()))
+        .await
+        .unwrap();
+
+    connected(&mut states, |hosts, pending| {
+        pending == Some(true)
+            && hosts[0].icon.is_none()
+            && hosts[0].saved_icon.as_deref() == Some("bug")
+    })
+    .await;
+    gateway.restart().await.unwrap();
+    let restarted = connected(&mut states, |hosts, pending| {
+        pending == Some(false)
+            && hosts[0].icon.as_deref() == Some("bug")
+            && hosts[0].saved_icon.is_none()
+    })
+    .await;
+    assert_ne!(restarted, first, "a new gateway instance");
+    gateway.stop();
+}
+
+/// The gateway instance once `matches` holds for its host list and pending restart.
+async fn connected(
+    states: &mut tokio::sync::watch::Receiver<GatewayState>,
+    matches: impl Fn(&[GatewayHost], Option<bool>) -> bool,
+) -> String {
+    let state = tokio::time::timeout(
+        Duration::from_secs(20),
+        states.wait_for(|state| {
+            matches!(state, GatewayState::Connected { hosts, pending_restart, .. } if matches(hosts, *pending_restart))
+        }),
+    )
+    .await
+    .expect("the gateway never got there")
+    .unwrap()
+    .clone();
+    match state {
+        GatewayState::Connected { hello, .. } => hello.gateway.instance,
+        _ => unreachable!(),
+    }
 }
 
 fn link(config: GatewayConfig) -> (Arc<DaemonLink>, mpsc::UnboundedReceiver<DaemonStatus>) {

@@ -2,6 +2,8 @@ import { Button, Input } from "@bitplane/ui";
 import {
   BehindMark,
   GatewayCard,
+  HostIconPicker,
+  PendingDot,
   SettingsAction,
   SettingsField,
   SettingsPage,
@@ -11,8 +13,16 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { GatewayView } from "../ipc";
-import { hostId, hostLabel, hostLongLabel, hostState, updateAvailable } from "../store/hosts";
-import { gatewayPage, openSettings } from "../store/settings";
+import {
+  defaultHostIcon,
+  hostColour,
+  hostId,
+  hostLabel,
+  hostLongLabel,
+  hostState,
+  updateAvailable,
+} from "../store/hosts";
+import { gatewayPage, openSettings, requestGatewayRestart, setHostIcon } from "../store/settings";
 import {
   removeGateway,
   retryGateway,
@@ -52,7 +62,15 @@ export function GatewayPage({ url }: { url: string }) {
               : []
           }
           error={status.kind === "failed" ? status.message : undefined}
+          outside={!gateway.restartable && gateway.pendingRestart === true ? OUTSIDE_CC : undefined}
+          restartAttention={gateway.pendingRestart === true}
+          restartTitle={
+            gateway.pendingRestart
+              ? "Restart the gateway to apply saved settings"
+              : "Restart the gateway"
+          }
           onRetry={() => void retryGateway(url)}
+          onRestart={gateway.restartable ? () => void requestGatewayRestart(url) : undefined}
         />
       }
     >
@@ -76,7 +94,8 @@ export function GatewayPage({ url }: { url: string }) {
         title="Hosts"
         description={
           <>
-            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts.
+            Hosts come from the gateway's <Code>config.toml</Code>, read when the gateway starts. A
+            host's icon is saved there at once and shows once the gateway restarts.
             {gateway.own && gateway.configPath && (
               <>
                 {" "}
@@ -202,6 +221,15 @@ function Hosts({ gateway, planes }: { gateway: GatewayView; planes: Record<strin
     ),
   );
   const gateways = useStore((s) => s.gateways);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (id: string, icon: string | null) => {
+    try {
+      await setHostIcon(id, icon);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
   if (gateway.status.kind === "failed") {
     return (
       <p className="m-0 text-muted-foreground">None listed: cc can't reach the gateway to ask.</p>
@@ -211,28 +239,42 @@ function Hosts({ gateway, planes }: { gateway: GatewayView; planes: Record<strin
     return <p className="m-0 text-muted-foreground">None listed.</p>;
   }
   return (
-    <ul aria-label="Hosts" className="m-0 flex list-none flex-col gap-1.5 p-0">
-      {gateway.hosts.map((host) => {
-        const id = hostId(host.key);
-        const count = planes[id] ?? 0;
-        return (
-          <li key={id} className="flex items-center gap-2">
-            <StatusDot state={states[id] ?? "unknown"} />
-            <Button
-              variant="link"
-              title={hostLongLabel(gateways, host.key)}
-              onClick={() => openSettings(id)}
-            >
-              {hostLabel(gateways, host.key)}
-            </Button>
-            {updates[id] && <BehindMark version={updates[id]} />}
-            <span className="text-sm text-faint-foreground">
-              {count} {count === 1 ? "plane" : "planes"}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul aria-label="Hosts" className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {gateway.hosts.map((host) => {
+          const id = hostId(host.key);
+          const count = planes[id] ?? 0;
+          const saved = host.savedIcon;
+          return (
+            <li key={id} className="flex items-center gap-2">
+              <StatusDot state={states[id] ?? "unknown"} />
+              <HostIconPicker
+                value={saved === null ? host.icon : saved || null}
+                defaultIcon={defaultHostIcon(host)}
+                colour={hostColour(gateways, id)}
+                host={hostLabel(gateways, host.key)}
+                disabled={gateway.pendingRestart === null}
+                disabledTitle="Update the gateway to change icons"
+                onChange={(icon) => void save(id, icon)}
+              />
+              <Button
+                variant="link"
+                title={hostLongLabel(gateways, host.key)}
+                onClick={() => openSettings(id)}
+              >
+                {hostLabel(gateways, host.key)}
+              </Button>
+              {saved !== null && <PendingDot title="Applies after the gateway restarts" />}
+              {updates[id] && <BehindMark version={updates[id]} />}
+              <span className="text-sm text-faint-foreground">
+                {count} {count === 1 ? "plane" : "planes"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="m-0 mt-2 text-sm text-destructive">Couldn't save: {error}</p>}
+    </>
   );
 }
 
@@ -278,6 +320,8 @@ function usePlaneCounts(gateway: GatewayView | undefined): Record<string, number
     }),
   );
 }
+
+const OUTSIDE_CC = "Started outside cc: restart bpg-server on its machine.";
 
 function Code({ children }: { children: ReactNode }) {
   return <code className="font-mono">{children}</code>;

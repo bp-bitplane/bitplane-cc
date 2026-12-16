@@ -5,6 +5,7 @@ export * from "./empty-state";
 export * from "./env-table";
 export * from "./file-tab-header";
 export * from "./host";
+export * from "./host-icon-picker";
 export * from "./host-section";
 export * from "./kind-icon";
 export * from "./log-view";
