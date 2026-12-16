@@ -154,3 +154,9 @@ export function ownLocalHost(gateways: GatewayView[]): HostKey | null {
   const own = gateways.find((gateway) => gateway.own);
   return own ? { gateway: own.url, host: "local" } : null;
 }
+
+/** A host's icon: what its config names, else its transport's default. */
+export function hostIcon(gateways: GatewayView[], key: HostKey): string {
+  const host = gatewayOf(gateways, key)?.hosts.find((h) => h.key.host === key.host);
+  return host?.icon ?? (host?.transport === "local" ? "laptop" : "server");
+}

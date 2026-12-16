@@ -34,7 +34,7 @@
     "@wterm/dom": "0.5.4",
     "@wterm/ghostty": "0.5.4",
     "@wterm/react": "0.5.4",
-    "lucide-react": "1.52.0",
+    "lucide-react": "1.77.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-markdown": "10.1.0",

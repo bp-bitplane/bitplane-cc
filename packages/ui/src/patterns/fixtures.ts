@@ -33,6 +33,7 @@ export const GATEWAYS: FilterGateway[] = [
         label: "This Mac",
         title: "This Mac · via This Mac",
         colour: hostColour(0),
+        icon: "laptop",
         state: "ready",
         planes: 5,
       },
@@ -48,6 +49,7 @@ export const GATEWAYS: FilterGateway[] = [
         label: "build",
         title: "build · via build",
         colour: hostColour(1),
+        icon: "server",
         state: "ready",
         planes: 1,
         behind: "0.10.0",
@@ -57,6 +59,7 @@ export const GATEWAYS: FilterGateway[] = [
         label: "gpu-1",
         title: "gpu-1 · via build",
         colour: hostColour(2),
+        icon: "cpu",
         state: "ready",
         planes: 1,
       },
@@ -159,3 +162,31 @@ export const PROJECTS: { spec: string; missing?: boolean }[] = [
 
 /** The cc setting `branch-prefix`; Create plane fills the branch in as prefix + id. */
 export const BRANCH_PREFIX = "alfonz/";
+
+/** The clock the Recent fixtures are read at: a Tuesday afternoon. */
+export const RECENT_NOW = new Date(2026, 11, 15, 14, 30).getTime();
+
+/** Minutes since each tab of `PLANES` last replied, in list order; `null` never has. */
+const RECENT_MINUTES = [0, 12, 130, 600, 1500, 4400, 12_000, null];
+
+/** Every tab of `planes`, latest reply first, with when it last replied (`0` for never). */
+export function recentTabs(
+  planes: FixturePlane[],
+): { plane: FixturePlane; tab: PlaneTab; at: number }[] {
+  return planes
+    .flatMap((plane) => plane.tabs.map((tab) => ({ plane, tab })))
+    .map((entry, i) => {
+      const minutes = RECENT_MINUTES[i] ?? null;
+      return { ...entry, at: minutes === null ? 0 : RECENT_NOW - minutes * 60_000 };
+    });
+}
+
+/** `now`, `3m`, `2h`, `4d`, as cc shows a last reply. */
+export function ago(at: number): string {
+  if (at <= 0) return "";
+  const minutes = Math.floor((RECENT_NOW - at) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / 1440)}d`;
+}

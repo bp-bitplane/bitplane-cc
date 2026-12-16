@@ -222,8 +222,8 @@ importers:
         specifier: 0.5.4
         version: 0.5.4(@wterm/dom@0.5.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react:
-        specifier: 1.52.0
-        version: 1.52.0(@types/react@19.2.2)(react@19.2.8)
+        specifier: 1.77.0
+        version: 1.77.0(@types/react@19.2.2)(react@19.2.8)
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -301,8 +301,8 @@ importers:
         specifier: 2.1.1
         version: 2.1.1
       lucide-react:
-        specifier: 1.52.0
-        version: 1.52.0(@types/react@19.2.2)(react@19.2.8)
+        specifier: 1.77.0
+        version: 1.77.0(@types/react@19.2.2)(react@19.2.8)
       react-resizable-panels:
         specifier: 4.27.3
         version: 4.27.3(@types/react@19.2.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -2046,8 +2046,8 @@ packages:
   lru_map@0.4.1:
     resolution: {integrity: sha512-I+lBvqMMFfqaV8CJCISjI3wbjmwVu/VyOoU7+qtu9d7ioW5klMgsTTiUOUp+DJvfTTzKXoPbyC6YfgkNcyPSOg==}
 
-  lucide-react@1.52.0:
-    resolution: {integrity: sha512-TUgPtl5ZI9WgxOcbu4ckaC5B3l1qxPQrCMgb6OfUB9owx/OvSJfcf93SMgUWAxRw5/1XDfh9uI5F5iNGXCcGDQ==}
+  lucide-react@1.77.0:
+    resolution: {integrity: sha512-VS6sOi8ZUH1qm6swBL/tpI4xAhB6pFTdHvw3pfCJD+DaTJwpyynVzfOS6mdyMZ+OCdY/GMSQbqinOMOPbNSrQA==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -4021,7 +4021,7 @@ snapshots:
 
   lru_map@0.4.1: {}
 
-  lucide-react@1.52.0(@types/react@19.2.2)(react@19.2.8):
+  lucide-react@1.77.0(@types/react@19.2.2)(react@19.2.8):
     dependencies:
       react: 19.2.8
     optionalDependencies:

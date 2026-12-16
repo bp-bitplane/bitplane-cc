@@ -13,13 +13,13 @@ import { Tab, TabBar } from "./tab";
 const meta: Meta = { title: "Patterns/Shell", parameters: { layout: "fullscreen" } };
 export default meta;
 
-const SHORTCUTS = { refresh: "⌘R", createPlane: "⌘N", settings: "⌘," };
+const SHORTCUTS = { refresh: "⌘⇧R", createPlane: "⌘⇧N", settings: "⌘,", view: "⌘⇧H" };
 
 export const SidebarFrame: StoryObj = {
   name: "Sidebar",
   render: () => (
     <div className="flex h-screen">
-      <Sidebar planesDir="~/planes" refreshedAt="14:02:11" shortcuts={SHORTCUTS}>
+      <Sidebar refreshTitle="~/planes · refreshed 14:02:11" shortcuts={SHORTCUTS}>
         {PLANES.map((plane, i) => (
           <PlaneRow
             key={plane.id}
@@ -41,11 +41,7 @@ export const SidebarMacWithWarning: StoryObj = {
   name: "Sidebar (macOS title bar, env warning)",
   render: () => (
     <div className="flex h-screen">
-      <Sidebar
-        titlebarInset
-        planesDir="~/planes"
-        envWarning="Login-shell environment timed out; using cc's own."
-      >
+      <Sidebar titlebarInset envWarning="Login-shell environment timed out; using cc's own.">
         <PlaneRow id="bitplane-cc-refactor" kind="ready" tabs={[]} />
       </Sidebar>
     </div>

@@ -6,20 +6,18 @@ export type PlaneKind = "ready" | "gone" | "draft" | "creating";
 
 export function PlaneBadges({
   kind,
+  stale = false,
   findings = [],
   sessionCount = 0,
 }: {
   kind: PlaneKind;
+  stale?: boolean;
   findings?: string[];
   sessionCount?: number;
 }) {
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      {sessionCount > 0 && (
-        <Badge variant="count" title={`${sessionCount} open sessions`}>
-          {sessionCount}
-        </Badge>
-      )}
+      {stale && <Badge>stale</Badge>}
       {findings.length > 0 && (
         <span
           role="img"
@@ -35,6 +33,7 @@ export function PlaneBadges({
         <Badge title="No plane.toml yet: run bp create --here inside it">draft</Badge>
       )}
       {kind === "creating" && <Badge variant="primary">creating…</Badge>}
+      {sessionCount > 0 && <Badge title={`${sessionCount} open sessions`}>{sessionCount}</Badge>}
     </span>
   );
 }

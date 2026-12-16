@@ -103,6 +103,8 @@ pub struct HostView {
     pub status: HostStatus,
     /// Its planes are on this disk, so the editor hand-off is offered.
     pub on_this_machine: bool,
+    /// The icon its `[hosts.<id>]` config names; the frontend defaults it.
+    pub icon: Option<String>,
 }
 
 /// `daemon_changed`: one host's link.
@@ -807,6 +809,7 @@ impl Hub {
                         run: host.run,
                         transport: host.transport,
                         status: host.status.clone(),
+                        icon: host.icon.clone(),
                     }
                 })
                 .collect(),
@@ -820,6 +823,7 @@ impl Hub {
                     transport: host.link.transport().unwrap_or(HostTransport::Unknown),
                     status: HostStatus::Idle,
                     on_this_machine: host.link.is_on_this_machine(),
+                    icon: host.link.icon(),
                 })
                 .collect(),
         };

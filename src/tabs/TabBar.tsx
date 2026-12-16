@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SessionInfo } from "../ipc";
 import { labelFor } from "../keymap";
-import { findHost, hostColour, hostLongLabel, planeName } from "../store/hosts";
+import { findHost, hostColour, hostIcon, hostLongLabel, planeName } from "../store/hosts";
 import {
   activeTabId,
   fileTabsOf,
@@ -94,6 +94,7 @@ function HostCrumb({ planeId }: { planeId: string }) {
     <Crumb
       plane={planeName(planeId)}
       host={hostLongLabel(gateways, found.host.key)}
+      icon={hostIcon(gateways, found.host.key)}
       colour={hostColour(gateways, host)}
     />
   );

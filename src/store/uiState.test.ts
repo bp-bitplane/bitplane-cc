@@ -14,11 +14,21 @@ describe("UI state", () => {
       selectedPlaneId: "alpha",
       activeTab: { alpha: "k1" },
       collapsed: {},
+      hostCollapsed: {},
       fontSize: 12,
       toolPanel: { open: false, tool: "sourceControl", width: 320 },
-      sidebar: { width: 270 },
+      sidebar: { width: 270, view: "planes" },
       fileTab: { diffStyle: "unified" },
     });
+  });
+
+  it("restores the sidebar's tab and collapsed hosts, ignoring an unknown tab", () => {
+    seed();
+    loadUiState(JSON.stringify({ sidebar: { view: "recent" }, hostCollapsed: { h: true, x: 1 } }));
+    expect(useStore.getState().sidebarView).toBe("recent");
+    expect(useStore.getState().hostCollapsed).toEqual({ h: true });
+    loadUiState(JSON.stringify({ sidebar: { view: "later" } }));
+    expect(useStore.getState().sidebarView).toBe("recent");
   });
 
   it("restores the tool panel and clamps its width", () => {

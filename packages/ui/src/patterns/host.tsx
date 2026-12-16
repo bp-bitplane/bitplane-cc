@@ -1,3 +1,25 @@
+import {
+  Bot,
+  Boxes,
+  Bug,
+  BuildingComplex,
+  CircleAlert,
+  Cloud,
+  Container,
+  Cpu,
+  Database,
+  FolderNetwork,
+  Ghost,
+  House,
+  Laptop,
+  Layers,
+  ListFilter,
+  type LucideIcon,
+  Monitor,
+  PiggyBank,
+  Server,
+  Terminal,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Select,
@@ -7,7 +29,6 @@ import {
   SelectItem,
   SelectItemText,
   SelectTrigger,
-  SelectValue,
 } from "#components/select";
 import { cn } from "#lib/cn";
 
@@ -28,15 +49,121 @@ export function hostColour(index: number): string {
   return HOST_COLOURS[index % HOST_COLOURS.length] ?? "var(--faint-foreground)";
 }
 
-/** The thin colour bar that ties a plane to its host. */
-export function HostMark({ colour, className }: { colour: string; className?: string }) {
+/** The icons a host's `icon` setting can name, besides `letter-a` … `letter-z`. */
+export const HOST_ICONS: Record<string, LucideIcon> = {
+  laptop: Laptop,
+  monitor: Monitor,
+  server: Server,
+  boxes: Boxes,
+  container: Container,
+  cloud: Cloud,
+  cpu: Cpu,
+  database: Database,
+  house: House,
+  terminal: Terminal,
+  bug: Bug,
+  "building-complex": BuildingComplex,
+  bot: Bot,
+  "folder-network": FolderNetwork,
+  "piggy-bank": PiggyBank,
+  ghost: Ghost,
+  layers: Layers,
+};
+
+/** An unknown name, from a newer config, falls back to a server. */
+export function hostIconFor(name: string): LucideIcon {
+  return HOST_ICONS[name] ?? Server;
+}
+
+/** A host's icon on a tint of its colour; it stands for the host wherever one is named. */
+export function HostChip({
+  icon,
+  colour,
+  title,
+  className,
+}: {
+  icon: string;
+  colour: string;
+  title?: string;
+  className?: string;
+}) {
+  const letter = /^letter-([a-z])$/.exec(icon)?.[1];
+  const Icon = hostIconFor(icon);
   return (
     <span
-      aria-hidden
-      data-host-mark
-      className={cn("h-3 w-0.5 shrink-0 rounded-full opacity-50", className)}
-      style={{ background: colour }}
-    />
+      role="img"
+      aria-label={title}
+      title={title}
+      className={cn("grid h-4 w-5 shrink-0 place-items-center rounded-sm border", className)}
+      style={{
+        color: colour,
+        background: `color-mix(in oklab, ${colour} 14%, transparent)`,
+        borderColor: `color-mix(in oklab, ${colour} 45%, transparent)`,
+      }}
+    >
+      {letter ? (
+        <span className="font-mono text-[11px] leading-none font-bold uppercase">{letter}</span>
+      ) : (
+        <Icon className="size-3" strokeWidth={2} />
+      )}
+    </span>
+  );
+}
+
+export interface HostError {
+  phase: string;
+  message: string;
+}
+
+/**
+ * A failing host or unreachable gateway: a red mark with the error in its tooltip. With `onRetry`
+ * a click retries; it may sit inside another button, so it is a span.
+ */
+export function HostAlert({
+  host,
+  error,
+  onRetry,
+  className,
+}: {
+  host: string;
+  error: HostError;
+  onRetry?: () => void;
+  className?: string;
+}) {
+  const tip = `${host} unreachable\n${error.phase}: ${error.message}${onRetry ? "\nClick to retry" : ""}`;
+  const mark = <CircleAlert className="size-3.5" strokeWidth={2.25} />;
+  const classes = cn(
+    "grid size-4 shrink-0 place-items-center rounded-sm text-destructive",
+    onRetry && "cursor-pointer hover:bg-destructive-bg",
+    className,
+  );
+  if (!onRetry) {
+    return (
+      <span role="img" aria-label={`${host} unreachable`} title={tip} className={classes}>
+        {mark}
+      </span>
+    );
+  }
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: it sits inside the host header's button
+    <span
+      role="button"
+      tabIndex={-1}
+      aria-label={`Retry ${host}`}
+      title={tip}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRetry();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.stopPropagation();
+        onRetry();
+      }}
+      className={classes}
+    >
+      {mark}
+    </span>
   );
 }
 
@@ -71,9 +198,12 @@ export interface FilterHost {
   /** `<host> · via <gateway>`. */
   title?: string;
   colour: string;
+  icon: string;
   state: HostState;
   planes?: number;
   behind?: string;
+  /** Set while the host, or its gateway, fails. */
+  error?: HostError;
 }
 
 export interface FilterGateway {
@@ -83,70 +213,61 @@ export interface FilterGateway {
   hosts: FilterHost[];
 }
 
-/** The host filter under the Sidebar header; `open` shows its list, `errors` sit below it. */
+/**
+ * The host filter at the end of the Sidebar's tab row: the chosen host's chip (a click clears it)
+ * and a button listing every host. `alert` marks the button's corner while a failing host has no
+ * header of its own on screen.
+ */
 export function HostFilter({
   gateways,
   selected = null,
   open,
-  errors,
+  alert,
   onOpenChange,
   onSelect,
 }: {
   gateways: FilterGateway[];
   selected?: string | null;
   open?: boolean;
-  errors?: ReactNode;
+  alert?: ReactNode;
   onOpenChange?: (open: boolean) => void;
   onSelect?: (id: string | null) => void;
 }) {
-  const hosts = gateways.flatMap((g) => (g.status === "connected" ? g.hosts : []));
   // The filter may name a host whose gateway has since dropped.
   const chosen = gateways.flatMap((g) => g.hosts).find((h) => h.id === selected);
-  const unreachable =
-    gateways.filter((g) => g.status === "failed").length +
-    hosts.filter((h) => h.state === "error").length;
-  const overall: HostState =
-    unreachable > 0
-      ? "error"
-      : gateways.some((g) => g.status !== "connected") || hosts.some((h) => h.state !== "ready")
-        ? "connecting"
-        : "ready";
-
   return (
-    <div className="border-b px-2.5 py-2">
+    <span className="flex items-center gap-1">
+      {chosen && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Show all hosts, not only ${chosen.label}`}
+          onClick={() => onSelect?.(null)}
+          className="cursor-pointer"
+        >
+          <HostChip icon={chosen.icon} colour={chosen.colour} title={chosen.title} />
+        </button>
+      )}
       <Select<string | null>
         value={selected}
         open={open}
         onOpenChange={(next) => onOpenChange?.(next)}
         onValueChange={(id) => onSelect?.(id)}
       >
-        <SelectTrigger aria-label="Host filter" className="bg-card">
-          {/* Base UI marks a null value as the placeholder; here it is "All hosts", a real choice. */}
-          <SelectValue className="data-placeholder:text-foreground">
-            {() =>
-              chosen ? (
-                <>
-                  <Swatch colour={chosen.colour} />
-                  <StatusDot state={chosen.state} />
-                  <span className="min-w-0 flex-1 truncate" title={chosen.title}>
-                    {chosen.label}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <StatusDot state={overall} />
-                  <span className="min-w-0 flex-1 truncate">All hosts</span>
-                  {unreachable > 0 && (
-                    <span className="text-xs text-faint-foreground">{unreachable} unreachable</span>
-                  )}
-                </>
-              )
-            }
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent aria-label="Hosts">
+        <span className="relative">
+          <SelectTrigger
+            aria-label="Filter by host"
+            title="Filter by host"
+            data-filtered={chosen ? "" : undefined}
+            tabIndex={-1}
+            className="size-6 justify-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground data-filtered:text-foreground [&>span:last-child]:hidden"
+          >
+            <ListFilter className="size-3.5" />
+          </SelectTrigger>
+          {alert && <span className="absolute -top-1 -right-1 rounded-sm bg-panel">{alert}</span>}
+        </span>
+        <SelectContent aria-label="Hosts" className="min-w-56">
           <SelectItem value={null}>
-            <StatusDot state={overall} />
             <SelectItemText>All hosts</SelectItemText>
           </SelectItem>
           {gateways.map((gateway) => (
@@ -157,7 +278,7 @@ export function HostFilter({
                   {gateway.url}
                 </span>
               </SelectGroupLabel>
-              {gateway.status !== "connected" ? (
+              {gateway.hosts.length === 0 && gateway.status !== "connected" ? (
                 <SelectItem value={`gateway:${gateway.url}`} disabled>
                   <StatusDot state={gateway.status === "failed" ? "unreachable" : "connecting"} />
                   <SelectItemText>
@@ -167,12 +288,20 @@ export function HostFilter({
               ) : (
                 gateway.hosts.map((host) => (
                   <SelectItem key={host.id} value={host.id} title={host.title}>
-                    <Swatch colour={host.colour} />
-                    <StatusDot state={host.state} />
+                    <HostChip icon={host.icon} colour={host.colour} />
                     <SelectItemText>{host.label}</SelectItemText>
+                    {host.error ? (
+                      <HostAlert host={host.label} error={host.error} />
+                    ) : (
+                      <StatusDot state={host.state} />
+                    )}
                     {host.behind && <BehindMark version={host.behind} />}
-                    <span className="text-xs text-faint-foreground">
-                      {host.state === "ready" ? (host.planes ?? 0) : host.state}
+                    <span className="ml-auto pl-3 text-xs text-faint-foreground">
+                      {host.error
+                        ? "unreachable"
+                        : host.state === "ready"
+                          ? (host.planes ?? 0)
+                          : host.state}
                     </span>
                   </SelectItem>
                 ))
@@ -181,64 +310,25 @@ export function HostFilter({
           ))}
         </SelectContent>
       </Select>
-      {errors && <div className="flex flex-col gap-1.5 pt-2">{errors}</div>}
-    </div>
+    </span>
   );
 }
 
-/** A failing host or unreachable gateway, under the host filter. */
-export function HostErrorBox({
-  title,
-  phase,
-  message,
-  onRetry,
-}: {
-  title: string;
-  phase: string;
-  message?: string;
-  onRetry?: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      aria-label={`${title} failed`}
-      className="rounded-md border border-destructive-border bg-destructive-bg px-2 py-1.5 text-sm text-destructive"
-    >
-      <div className="flex items-center gap-1.5">
-        <b className="min-w-0 flex-1 truncate">{title}</b>
-        <span className="font-mono text-xs">{phase}</span>
-        <button type="button" onClick={onRetry} className="cursor-pointer px-1 underline">
-          Retry
-        </button>
-      </div>
-      {message && (
-        <code className="mt-0.5 block font-mono text-xs break-all whitespace-pre-wrap select-text">
-          {message}
-        </code>
-      )}
-    </div>
-  );
-}
-
-/** The plane and its host at the end of the tab bar: `<plane> <host> · via <gateway>`. */
+/** The selected plane's host at the end of the tab bar: its chip, `<plane> · <host> · via <gateway>` on hover. */
 export function HostCrumb({
   plane,
   host,
+  icon,
   colour,
 }: {
   plane: string;
   host: string;
+  icon: string;
   colour: string;
 }) {
   return (
-    <span
-      data-tauri-drag-region
-      title={host}
-      className="ml-auto flex shrink-0 items-center gap-1.5 pr-1 pl-3 text-sm whitespace-nowrap text-muted-foreground"
-    >
-      <HostMark colour={colour} />
-      <b className="font-semibold text-foreground">{plane}</b>
-      <span>{host}</span>
+    <span data-tauri-drag-region className="ml-auto flex shrink-0 items-center pr-1.5 pl-3">
+      <HostChip icon={icon} colour={colour} title={`${plane} · ${host}`} />
     </span>
   );
 }
@@ -253,10 +343,6 @@ export function ReconnectingOverlay({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
-}
-
-function Swatch({ colour }: { colour: string }) {
-  return <span className="h-3.5 w-1 shrink-0 rounded-sm" style={{ background: colour }} />;
 }
 
 const DOT: Record<HostState, string> = {

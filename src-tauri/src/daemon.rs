@@ -221,6 +221,11 @@ impl DaemonLink {
         Some(self.gateway.state().host(&self.host.host)?.transport)
     }
 
+    /// The icon the gateway's config names for the host.
+    pub fn icon(&self) -> Option<String> {
+        self.gateway.state().host(&self.host.host)?.icon.clone()
+    }
+
     /// Who runs the host's daemon, from the gateway's host list.
     pub fn run(&self) -> Option<HostRun> {
         Some(self.gateway.state().host(&self.host.host)?.run)

@@ -20,7 +20,7 @@ export const Alerts: StoryObj = {
 export const Badges: StoryObj = {
   render: () => (
     <div className="flex items-center gap-1.5">
-      <Badge variant="count">3</Badge>
+      <Badge>3</Badge>
       <Badge variant="warning" aria-label="2 findings">
         <TriangleAlert className="size-3" /> 2
       </Badge>

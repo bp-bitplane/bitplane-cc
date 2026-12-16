@@ -8,7 +8,7 @@ import type { FileTabKey } from "../tabs/fileTabs";
 import { TOOLS, type Tool } from "../tool-bar/tools";
 import { hostOfPlane, planeKey } from "./hosts";
 import { sessionsOf } from "./selectors";
-import type { DiffStyle, State } from "./store";
+import type { DiffStyle, SidebarView, State } from "./store";
 
 export const SAVE_DELAY_MS = 300;
 
@@ -17,9 +17,10 @@ export interface SavedUiState {
   /** Plane id → the active session's key, or the active File tab. */
   activeTab: Record<string, string | { file: FileTabKey }>;
   collapsed: Record<string, boolean>;
+  hostCollapsed: Record<string, boolean>;
   fontSize: number;
   toolPanel: { open: boolean; tool: Tool; width: number };
-  sidebar: { width: number };
+  sidebar: { width: number; view: SidebarView };
   fileTab: { diffStyle: DiffStyle };
 }
 
@@ -37,13 +38,14 @@ export function toSaved(state: State): SavedUiState {
     selectedPlaneId: state.selectedPlaneId,
     activeTab,
     collapsed: state.collapsed,
+    hostCollapsed: state.hostCollapsed,
     fontSize: state.fontSize,
     toolPanel: {
       open: state.toolPanelOpen,
       tool: state.activeTool,
       width: state.toolPanelWidth,
     },
-    sidebar: { width: state.sidebarWidth },
+    sidebar: { width: state.sidebarWidth, view: state.sidebarView },
     fileTab: { diffStyle: state.diffStyle },
   };
 }
@@ -63,6 +65,8 @@ export function fromSaved(
     | "selectedPlaneId"
     | "activeTab"
     | "collapsed"
+    | "hostCollapsed"
+    | "sidebarView"
     | "fontSize"
     | "toolPanelOpen"
     | "activeTool"
@@ -99,6 +103,11 @@ export function fromSaved(
       .filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")
       .map(([id, collapsed]) => [keyed(id), collapsed]),
   );
+  result.hostCollapsed = Object.fromEntries(
+    entries(saved.hostCollapsed).filter(
+      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+    ),
+  );
   const toolPanel = object(saved.toolPanel);
   if (typeof toolPanel.open === "boolean") result.toolPanelOpen = toolPanel.open;
   if (TOOLS.some((tool) => tool === toolPanel.tool)) result.activeTool = toolPanel.tool as Tool;
@@ -113,6 +122,7 @@ export function fromSaved(
   if (typeof sidebar.width === "number" && Number.isFinite(sidebar.width)) {
     result.sidebarWidth = sidebar.width;
   }
+  if (sidebar.view === "planes" || sidebar.view === "recent") result.sidebarView = sidebar.view;
   return result;
 }
 

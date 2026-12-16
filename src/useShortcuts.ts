@@ -12,6 +12,7 @@ import {
   refresh,
   selectTool,
   togglePalette,
+  toggleSidebarView,
   toggleToolPanel,
   useStore,
   zoom,
@@ -69,6 +70,9 @@ export function run({ action, digit = 1 }: Match): void {
       break;
     case "refresh":
       void refresh();
+      break;
+    case "sidebarView":
+      toggleSidebarView();
       break;
     case "toolPanel":
       toggleToolPanel();

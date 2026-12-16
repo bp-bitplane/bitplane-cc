@@ -2,18 +2,20 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "#lib/cn";
 
-const badgeVariants = cva("inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap", {
-  variants: {
-    variant: {
-      count: "rounded-full border border-input px-1.5 font-mono text-muted-foreground",
-      outline: "rounded-sm border border-input px-1 font-semibold text-muted-foreground",
-      destructive: "rounded-sm bg-destructive-bg px-1 font-semibold text-destructive",
-      warning: "rounded-sm bg-warning-bg px-1 font-semibold text-warning",
-      primary: "rounded-sm px-1 font-semibold text-primary",
+const badgeVariants = cva(
+  "inline-flex h-4.5 shrink-0 items-center gap-1 border border-transparent text-xs whitespace-nowrap",
+  {
+    variants: {
+      variant: {
+        outline: "rounded-sm border-input px-1 font-semibold text-muted-foreground",
+        destructive: "rounded-sm bg-destructive-bg px-1 font-semibold text-destructive",
+        warning: "rounded-sm bg-warning-bg px-1 font-semibold text-warning",
+        primary: "rounded-sm px-1 font-semibold text-primary",
+      },
     },
+    defaultVariants: { variant: "outline" },
   },
-  defaultVariants: { variant: "outline" },
-});
+);
 
 function Badge({
   className,
