@@ -1,0 +1,13 @@
+{
+  "extends": "@docusaurus/tsconfig",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "noEmit": true,
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noUncheckedIndexedAccess": true,
+    "lib": ["ES2023", "ESNext.Iterator", "DOM", "DOM.Iterable"],
+    "types": ["node", "@docusaurus/module-type-aliases"]
+  },
+  "include": ["docusaurus.config.ts", "src"]
+}

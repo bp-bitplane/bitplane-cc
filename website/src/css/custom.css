@@ -1,0 +1,64 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+/* In Infima's layer, so it resets elements but Infima's navbar and footer classes still win. */
+@import "tailwindcss/preflight.css" layer(docusaurus.infima);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@bitplane/ui/theme.css";
+
+@theme inline {
+  --text-lead: 1.125rem;
+  --text-lead--line-height: 1.6;
+  --text-body: 1rem;
+  --text-body--line-height: 1.65;
+  --text-title: clamp(1.5rem, 3vw, 2rem);
+  --text-title--line-height: 1.2;
+  --text-hero: clamp(2.25rem, 5.5vw, 3.75rem);
+  --text-hero--line-height: 1.08;
+}
+
+:root,
+[data-theme="dark"],
+[data-theme="light"] {
+  --ifm-color-primary: var(--primary);
+  --ifm-link-color: var(--primary);
+  --ifm-link-hover-color: var(--primary-hover);
+  --ifm-background-color: var(--background);
+  --ifm-background-surface-color: var(--background);
+  --ifm-font-color-base: var(--foreground);
+  --ifm-font-family-base: var(--font-sans);
+  --ifm-font-family-monospace: var(--font-mono);
+  --ifm-navbar-background-color: var(--background);
+  --ifm-navbar-link-color: var(--muted-foreground);
+  --ifm-navbar-link-hover-color: var(--foreground);
+  --ifm-navbar-shadow: none;
+  --ifm-footer-background-color: var(--background);
+  --ifm-footer-color: var(--muted-foreground);
+}
+
+.navbar {
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+.navbar__title {
+  color: var(--foreground);
+}
+
+/* Preflight makes every svg a block, which wraps the external-link icon. */
+.navbar__link svg,
+.menu__link svg {
+  display: inline;
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-agent-pulse: none;
+  }
+  .animate-agent-pulse {
+    animation: none;
+  }
+}

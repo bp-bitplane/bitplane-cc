@@ -35,7 +35,7 @@ New shadcn components are added with `pnpm dlx shadcn add <name>` from this dire
 
 ## Screens
 
-The Screens stories draw every cc screen and state (main area, hosts, sessions, file tabs, banners, tool panel and context menus, dialogs, Settings) in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. The terminal, diff, file tree and Markdown views are static stand-ins in `src/screens/stand-ins/`.
+The Screens stories draw every cc screen and state (main area, hosts, sessions, file tabs, banners, tool panel and context menus, dialogs, Settings) in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. The terminal, diff, file tree and Markdown views are static stand-ins in `src/screens/stand-ins/`. `@bitplane/ui/screens` exports the frame and the stand-ins that `website/` draws cc with.
 
 ## Token rules
 

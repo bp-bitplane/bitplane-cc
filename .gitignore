@@ -30,3 +30,7 @@ dist-ssr
 
 # Storybook build output
 storybook-static
+
+# Docusaurus
+/website/.docusaurus
+/website/build

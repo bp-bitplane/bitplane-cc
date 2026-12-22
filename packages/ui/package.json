@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./patterns": "./src/patterns/index.ts",
+    "./screens": "./src/screens/index.ts",
     "./accent": "./src/accent.ts",
     "./theme.css": "./src/theme.css"
   },

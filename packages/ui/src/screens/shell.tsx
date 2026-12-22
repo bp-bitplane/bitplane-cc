@@ -298,14 +298,21 @@ export function WindowFrame({ children }: { children: ReactNode }) {
       ref={setFrame}
       className="relative h-screen w-screen transform-gpu overflow-hidden bg-background"
     >
-      <div className="pointer-events-none absolute top-3.5 left-3.5 z-40 flex gap-2" aria-hidden>
-        <span className="size-3 rounded-full bg-[#ff5f57]" />
-        <span className="size-3 rounded-full bg-[#febc2e]" />
-        <span className="size-3 rounded-full bg-[#28c840]" />
-      </div>
+      <TrafficLights />
       <PortalContainer.Provider value={frame}>
         <div className="flex size-full">{frame && children}</div>
       </PortalContainer.Provider>
+    </div>
+  );
+}
+
+/** The macOS window buttons, inside the Sidebar's 80px inset. */
+export function TrafficLights() {
+  return (
+    <div className="pointer-events-none absolute top-3.5 left-3.5 z-40 flex gap-2" aria-hidden>
+      <span className="size-3 rounded-full bg-[#ff5f57]" />
+      <span className="size-3 rounded-full bg-[#febc2e]" />
+      <span className="size-3 rounded-full bg-[#28c840]" />
     </div>
   );
 }

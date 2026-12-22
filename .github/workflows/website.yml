@@ -1,0 +1,63 @@
+name: Website
+
+on:
+  pull_request:
+    paths: &paths
+      - website/**
+      - packages/ui/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - biome.json
+      - .github/workflows/website.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@bitplane/cc-website..."
+      - run: pnpm --filter @bitplane/cc-website check
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: website/build
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-website
+    environment:
+      name: vps
+      url: https://cc.bitplane.cloud
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: build
+      - name: Copy the site to the VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy)
+          echo '[vps.homolik.cz]:420 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOO+IxP8F8JG3hR+vbHnZFFZa3T63+JvRqRS2Kf/V9Ro' >> ~/.ssh/known_hosts
+          # The key is locked to the site's directory, so ./ is that directory.
+          rsync -rlc --chmod=D755,F644 --delete-delay --delay-updates \
+            -e 'ssh -p 420 -i ~/.ssh/deploy -o IdentitiesOnly=yes' \
+            build/ ubuntu@vps.homolik.cz:./
