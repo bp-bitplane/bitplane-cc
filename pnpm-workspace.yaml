@@ -1,4 +1,8 @@
 packages:
   - packages/*
+  - website
 allowBuilds:
+  # Neither is needed to build website/: swc's binary is an optional dependency, core-js prints a banner.
+  '@swc/core': false
+  core-js: false
   esbuild: true

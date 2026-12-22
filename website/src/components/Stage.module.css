@@ -1,0 +1,24 @@
+.container {
+  container-type: inline-size;
+}
+
+/* tan(atan2()) turns the length ratio into the plain number scale() needs. */
+.clip {
+  --scale: clamp(var(--min-scale), tan(atan2(100cqw, var(--stage-width))), 1);
+  position: relative;
+  width: min(100%, var(--stage-width));
+  height: calc(var(--stage-height) * var(--scale));
+  margin-inline: auto;
+  overflow: hidden;
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: var(--stage-width);
+  height: var(--stage-height);
+  transform: scale(var(--scale));
+  transform-origin: top left;
+}
