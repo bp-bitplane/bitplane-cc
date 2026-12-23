@@ -5,7 +5,14 @@
  * navigates the webview: `#anchor`s scroll the preview, plane links open a
  * File tab, and anything with a scheme only shows its URL.
  */
-import { Image as ImageIcon } from "lucide-react";
+import {
+  Callout,
+  type CalloutKind,
+  CodeBlock,
+  DocumentPane,
+  FrontMatter,
+  ImageChip,
+} from "@bitplane/ui/patterns";
 import {
   isValidElement,
   type MouseEvent,
@@ -23,7 +30,7 @@ import { commands } from "../ipc";
 import { openFileTab } from "../store/store";
 import { folderOf, resolvePlaneLink } from "../tabs/fileTabs";
 import { highlightCode } from "./DiffView";
-import styles from "./MarkdownView.module.css";
+import { remarkCallouts, splitFrontMatter } from "./markdownExtras";
 
 export default function MarkdownView({
   planeId,
@@ -40,7 +47,7 @@ export default function MarkdownView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const components = useMemo<Components>(
     () => ({
-      pre: ({ children }) => <CodeBlock {...codeOf(children)} />,
+      pre: ({ children }) => <HighlightedCode {...codeOf(children)} />,
       a: ({ node: _, href, children, ...props }) => (
         <a
           {...props}
@@ -52,38 +59,45 @@ export default function MarkdownView({
         </a>
       ),
       img: ({ src, alt }) => <Picture src={typeof src === "string" ? src : ""} alt={alt ?? ""} />,
+      blockquote: ({ node: _, children, ...props }) => {
+        const kind = (props as { "data-callout"?: CalloutKind })["data-callout"];
+        if (kind) return <Callout kind={kind}>{children}</Callout>;
+        return <blockquote {...props}>{children}</blockquote>;
+      },
+      // The only input Markdown renders is a task's checkbox.
+      input: ({ node: _, ...props }) => (
+        <input {...props} aria-label={props.checked ? "Done" : "To do"} />
+      ),
     }),
     [planeId, path],
   );
 
+  const { entries, body } = useMemo(() => splitFrontMatter(source), [source]);
+
   return (
-    <div ref={scrollRef} className={styles.scroll}>
-      {note && <div className={styles.note}>{note}</div>}
-      <article className={styles.markdown}>
-        <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSlug]} components={components}>
-          {source}
-        </Markdown>
-      </article>
-    </div>
+    <DocumentPane ref={scrollRef} note={note}>
+      {entries.length > 0 && <FrontMatter entries={entries} />}
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkCallouts]}
+        rehypePlugins={[rehypeSlug]}
+        components={components}
+      >
+        {body}
+      </Markdown>
+    </DocumentPane>
   );
 }
 
 /** Remote images load; anything else would be a request the webview can't serve. */
 function Picture({ src, alt }: { src: string; alt: string }) {
   if (/^https?:\/\//i.test(src)) return <img src={src} alt={alt} />;
-  return (
-    <span className={styles.chip} role="img" aria-label={alt || src} title={src}>
-      <ImageIcon size={12} aria-hidden />
-      {alt && <span>{alt}</span>}
-      <span className={styles.chipPath}>{src}</span>
-    </span>
-  );
+  return <ImageChip src={src} alt={alt} />;
 }
 
 type Token = { content: string; color?: string; fontStyle?: number };
 
 /** Plain text first, highlighted once the grammar loads. */
-function CodeBlock({ code, lang }: { code: string; lang: string }) {
+function HighlightedCode({ code, lang }: { code: string; lang: string }) {
   const [tokens, setTokens] = useState<Token[][] | null>(null);
 
   useEffect(() => {
@@ -98,24 +112,22 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   }, [code, lang]);
 
   return (
-    <pre className={styles.pre} data-lang={lang || undefined}>
-      <code>
-        {tokens
-          ? tokens.map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines have no identity
-              <span key={i}>
-                {line.map((token, j) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: tokens have no identity
-                  <span key={j} style={{ color: token.color, fontStyle: italic(token) }}>
-                    {token.content}
-                  </span>
-                ))}
-                {i < tokens.length - 1 && "\n"}
-              </span>
-            ))
-          : code}
-      </code>
-    </pre>
+    <CodeBlock lang={lang || undefined} onCopy={() => void navigator.clipboard.writeText(code)}>
+      {tokens
+        ? tokens.map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines have no identity
+            <span key={i}>
+              {line.map((token, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: tokens have no identity
+                <span key={j} style={{ color: token.color, fontStyle: italic(token) }}>
+                  {token.content}
+                </span>
+              ))}
+              {i < tokens.length - 1 && "\n"}
+            </span>
+          ))
+        : code}
+    </CodeBlock>
   );
 }
 

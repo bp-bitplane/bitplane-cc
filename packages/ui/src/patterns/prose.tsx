@@ -137,7 +137,7 @@ export function FrontMatter({ entries }: { entries: [key: string, value: ReactNo
       {entries.map(([key, value]) => (
         <div key={key} className="col-span-2 grid grid-cols-subgrid">
           <dt className="text-muted-foreground">{key}</dt>
-          <dd>{value}</dd>
+          <dd className="whitespace-pre-wrap">{value}</dd>
         </div>
       ))}
     </dl>
@@ -225,7 +225,7 @@ const HEADINGS = {
     "[&_h1]:text-xl [&_:is(h4,h5,h6)]:text-base",
   ),
   document: cn(
-    "[&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-10 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold",
+    "[&_[id]]:scroll-mt-10 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold",
     "[&_h1]:mt-6 [&_h1]:text-2xl [&_h2]:mt-6 [&_h2]:text-xl [&_h3]:mt-3 [&_:is(h4,h5,h6)]:mt-2 [&_:is(h4,h5,h6)]:text-base [&_:is(h4,h5,h6)]:text-muted-foreground",
     "[&>:first-child]:mt-0 [&>dl+h1]:mt-0",
   ),
