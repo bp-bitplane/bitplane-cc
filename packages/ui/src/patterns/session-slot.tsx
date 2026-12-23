@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "#lib/cn";
 import { KindIcon, type SessionKind } from "./kind-icon";
 
@@ -34,12 +35,15 @@ export function AgentStateBadge({
 /** A session's kind icon, or its tab number while the go-to-tab modifier is held. */
 export function SessionSlot({
   kind,
+  icon,
   agentState,
   agentLabel,
   number,
   className,
 }: {
   kind: SessionKind;
+  /** Replaces the kind icon, e.g. with an AdjutantIcon. */
+  icon?: ReactNode;
   agentState?: AgentState;
   agentLabel?: string;
   number?: number;
@@ -50,7 +54,7 @@ export function SessionSlot({
       {number !== undefined ? (
         <span className="font-mono text-sm leading-none font-semibold tabular-nums">{number}</span>
       ) : (
-        <KindIcon kind={kind} />
+        (icon ?? <KindIcon kind={kind} />)
       )}
       {agentState && <AgentStateBadge state={agentState} label={agentLabel} />}
     </span>

@@ -27,6 +27,7 @@ cc's design system: tokens for the dark and light themes, the accent derivation,
   - DaemonCard
   - EnvTable, EnvTableRow and EffectLines
   - CommandPalette
+  - AdjutantPane, Composer (with its skill menu and highlighting), Choice, and the conversation's UserMessage, AgentTurn, Prose, Steps, ToolStep, Thinking and ChangedFiles
   - the shared `Tone` type They take props and never read stores or IPC.
 
 A context menu is defined once as `MenuEntry[]`. cc renders the plane menu natively inside Tauri. `ContextMenuEntries` renders the same entries anywhere else, and `MenuPanel` renders them for hosts that position the menu themselves, such as the Files tool.
@@ -35,7 +36,7 @@ New shadcn components are added with `pnpm dlx shadcn add <name>` from this dire
 
 ## Screens
 
-The Screens stories draw every cc screen and state (main area, hosts, sessions, file tabs, banners, tool panel and context menus, dialogs, Settings) in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. The terminal, diff, file tree and Markdown views are static stand-ins in `src/screens/stand-ins/`. `@bitplane/ui/screens` exports the frame and the stand-ins that `website/` draws cc with.
+The Screens stories draw every cc screen and state (main area, hosts, sessions, the Adjutant tab, file tabs, banners, tool panel and context menus, dialogs, Settings) in a 1280×800 frame (`src/screens/shell.tsx`) that dialogs portal into through `PortalContainer`. The terminal, diff, file tree and Markdown views are static stand-ins in `src/screens/stand-ins/`. `@bitplane/ui/screens` exports the frame and the stand-ins that `website/` draws cc with.
 
 ## Token rules
 
