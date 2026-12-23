@@ -15,6 +15,7 @@ export * from "./panel-header";
 export * from "./plane-badges";
 export * from "./plane-row";
 export * from "./project-picker";
+export * from "./prose";
 export * from "./recent-row";
 export * from "./session-end";
 export * from "./session-slot";

@@ -7,5 +7,5 @@ export function cn(...inputs: ClassValue[]): string {
 
 // The theme replaces Tailwind's type scale, so tailwind-merge must know these are font sizes.
 const merge = extendTailwindMerge({
-  extend: { classGroups: { "font-size": [{ text: ["xs", "sm", "base", "lg"] }] } },
+  extend: { classGroups: { "font-size": [{ text: ["xs", "sm", "base", "lg", "xl", "2xl"] }] } },
 });

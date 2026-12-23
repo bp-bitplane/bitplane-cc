@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../index";
-import { EmptyState, FileTabHeader, SourceControlSection } from "../patterns";
+import { DocumentPane, EmptyState, FileTabHeader, SourceControlSection } from "../patterns";
 import { BITPLANE_CC_REPO } from "../patterns/fixtures";
 import { AppShell, type FileTab, NOT_ON_THIS_MACHINE, type ToolId, WindowFrame } from "./shell";
+import { AdrDocument, PlanDocument, ReadmeDocument } from "./stand-ins/documents";
 import { FakeDiff } from "./stand-ins/FakeDiff";
-import { FakeMarkdown } from "./stand-ins/FakeMarkdown";
 
 const meta: Meta = {
   title: "Screens/File tabs",
@@ -53,7 +53,38 @@ export const Markdown: StoryObj = {
   render: () => (
     <FileShell tab={{ id: "f-readme", label: "README.md" }}>
       <FileTabHeader path="packages/ui/README.md" view="preview" />
-      <FakeMarkdown />
+      <DocumentPane>
+        <ReadmeDocument />
+      </DocumentPane>
+    </FileShell>
+  ),
+};
+
+export const MarkdownFrontMatter: StoryObj = {
+  name: "Markdown preview, front matter",
+  render: () => (
+    <FileShell tab={{ id: "f-plan", label: "jittered-reconnect.md" }}>
+      <FileTabHeader path="docs/plans/jittered-reconnect.md" view="preview" />
+      <DocumentPane>
+        <PlanDocument />
+      </DocumentPane>
+    </FileShell>
+  ),
+};
+
+export const MarkdownDiff: StoryObj = {
+  name: "Markdown preview, both sides of a diff",
+  render: () => (
+    <FileShell tab={{ id: "f-adr", label: "0009-pierre-diffs.md" }}>
+      <FileTabHeader path="docs/adr/0009-pierre-diffs.md" view="preview" diffLayout="split" />
+      <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] [&>*+*]:border-l">
+        <DocumentPane note="Before">
+          <AdrDocument />
+        </DocumentPane>
+        <DocumentPane note="Working tree">
+          <AdrDocument changed />
+        </DocumentPane>
+      </div>
     </FileShell>
   ),
 };

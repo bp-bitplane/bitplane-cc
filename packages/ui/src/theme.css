@@ -155,6 +155,11 @@
   --text-base--line-height: 18px;
   --text-lg: 15px;
   --text-lg--line-height: 20px;
+  /* Headings in Prose only. */
+  --text-xl: 18px;
+  --text-xl--line-height: 24px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 30px;
 
   --radius-*: initial;
   --radius-sm: 3px;

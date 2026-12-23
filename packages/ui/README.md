@@ -27,8 +27,11 @@ cc's design system: tokens for the dark and light themes, the accent derivation,
   - DaemonCard
   - EnvTable, EnvTableRow and EffectLines
   - CommandPalette
-  - AdjutantPane, Composer (with its skill menu and highlighting), Choice, and the conversation's UserMessage, AgentTurn, Prose, Steps, ToolStep, Thinking and ChangedFiles
-  - the shared `Tone` type They take props and never read stores or IPC.
+  - AdjutantPane, Composer (with its skill menu and highlighting), Choice, and the conversation's UserMessage, AgentTurn, Steps, ToolStep, Thinking and ChangedFiles
+  - Prose, which styles rendered Markdown in a conversation or a document, with its CodeBlock, Callout, FrontMatter and ImageChip; DocumentPane, the scrolling page a Markdown file is shown on
+  - the shared `Tone` type
+
+They take props and never read stores or IPC.
 
 A context menu is defined once as `MenuEntry[]`. cc renders the plane menu natively inside Tauri. `ContextMenuEntries` renders the same entries anywhere else, and `MenuPanel` renders them for hosts that position the menu themselves, such as the Files tool.
 
@@ -48,7 +51,7 @@ The Screens stories draw every cc screen and state (main area, hosts, sessions, 
   - `overlay`, `shadow` and `brand-claude`;
   - `host-1` to `host-6`, the colours that tie a plane to its host;
   - `terminal-*`.
-- Type is `text-xs` 11px, `text-sm` 12px, `text-base` 13px and `text-lg` 15px; Tailwind's other sizes are removed.
+- Type is `text-xs` 11px, `text-sm` 12px, `text-base` 13px and `text-lg` 15px, plus `text-xl` 18px and `text-2xl` 24px for headings in Prose only; Tailwind's other sizes are removed.
 - Radius is `rounded-sm` 3px (inputs, selects and other text fields), `rounded-md` 6px (the default), `rounded-lg` 10px and `rounded-full`.
 - Padding, margin and gaps use Tailwind's 2px and 4px steps: 0.5, 1, 1.5, 2, 3 and 4, plus 6, 8 and 10 for layout. Controls are `h-6` or `h-7`, and list rows may be `h-8`.
 - Shadows are `shadow-sm`, `shadow-md` (popovers and menus) and `shadow-lg` (dialogs). The busy agent badge uses `animate-agent-pulse`.
