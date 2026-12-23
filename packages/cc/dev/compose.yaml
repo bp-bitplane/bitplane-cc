@@ -1,0 +1,26 @@
+# pnpm --filter @bitplane/cc gateway:up
+# The browser cc's own gateway: its own project, port and home volume, so it
+# never touches ~/.bitplane, cc's gateway on 7420 or the gateway dev container
+# on 7421.
+name: bitplane-cc-web
+
+services:
+  gateway:
+    build:
+      # The plane root, holding the sibling checkouts the image builds.
+      context: ../../../..
+      dockerfile: bitplane-gateway/dev/docker/Dockerfile
+    # Loopback only: the gateway has no auth.
+    ports:
+      - "127.0.0.1:${CC_GATEWAY_PORT:-7422}:7420"
+    # See bitplane-gateway/dev/docker/compose.yaml.
+    network_mode: bridge
+    volumes:
+      - home:/home/dev
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      # The Vite dev and preview servers (vite.config.ts).
+      BPG_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
+
+volumes:
+  home:

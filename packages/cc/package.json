@@ -1,0 +1,35 @@
+{
+  "name": "@bitplane/cc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "gateway:up": "docker compose -f dev/compose.yaml up --build --detach",
+    "gateway:down": "docker compose -f dev/compose.yaml down",
+    "gateway:logs": "docker compose -f dev/compose.yaml logs --follow"
+  },
+  "dependencies": {
+    "@bitplane/ui": "workspace:*",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.1",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.1",
+    "@vitejs/plugin-react": "5.2.0",
+    "jsdom": "27.4.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vitest": "4.1.11"
+  }
+}

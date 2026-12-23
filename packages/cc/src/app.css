@@ -1,0 +1,11 @@
+@import "tailwindcss" source(none);
+@import "@bitplane/ui/theme.css";
+@source ".";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+}
