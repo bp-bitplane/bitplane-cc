@@ -10,7 +10,7 @@ GitHub issues across the `bp-bitplane` repos, collected on org Project #1; cross
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 
 ## The bundled gateway
 
@@ -32,7 +32,7 @@ The integration tests run the bundled gateway per test (`tests/support`), with i
 
 ## bp's wire types
 
-`src/ipc/bp-contract.ts` is bitplane-core's generated TypeScript for bp's JSON (ADR 0002), vendored at the bitplane-cli rev in `src/ipc/bp-contract.rev`. Never edit it. `pnpm bp-contract <rev>` re-vendors it from a bitplane-cli checkout (`$BITPLANE_CLI`, default `../bitplane-cli`; `<rev>` defaults to its `HEAD`) and records the rev; `pnpm bp-contract --check` fails when the copy differs from that rev. A Rust type that is also a bp wire type joins `bp_contract!` in `src-tauri/src/ipc.rs` under bp's name, so `bindings.ts` imports it from the contract instead of copying it.
+`src/ipc/bp-contract.ts` is bitplane-core's generated TypeScript for bp's JSON, vendored at the bitplane-cli rev in `src/ipc/bp-contract.rev`. Never edit it. `pnpm bp-contract <rev>` re-vendors it from a bitplane-cli checkout (`$BITPLANE_CLI`, default `../bitplane-cli`; `<rev>` defaults to its `HEAD`) and records the rev; `pnpm bp-contract --check` fails when the copy differs from that rev. A Rust type that is also a bp wire type joins `bp_contract!` in `src-tauri/src/ipc.rs` under bp's name, so `bindings.ts` imports it from the contract instead of copying it.
 
 ## Building
 

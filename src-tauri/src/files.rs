@@ -1,5 +1,4 @@
-//! Files: paths inside a plane and the entries the daemon lists for them
-//! (ADR 0007, sessiond ADR 0032).
+//! Files: paths inside a plane and the entries the daemon lists for them.
 
 use std::path::{Component, Path, PathBuf};
 

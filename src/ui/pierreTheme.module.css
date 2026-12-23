@@ -1,5 +1,5 @@
 /* Pierre renders in a shadow DOM, so its components are themed through the
-   custom properties it inherits, mapped here from theme.css (ADRs 0007, 0009). */
+   custom properties it inherits, mapped here from theme.css. */
 
 .trees {
   color-scheme: dark;

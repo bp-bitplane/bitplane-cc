@@ -1,6 +1,6 @@
 import { cn } from "@bitplane/ui";
 /**
- * The only place that touches `@pierre/diffs` (ADR 0009): swapping the
+ * The only place that touches `@pierre/diffs`: swapping the
  * library means rewriting this file, not its callers. Loaded lazily with the
  * first File tab. `highlightCode` also serves the Markdown preview's code
  * blocks, so `MarkdownView`'s chunk pulls this module in.

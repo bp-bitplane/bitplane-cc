@@ -1,4 +1,4 @@
-//! The coding agents in this host's agent terminals (ADR 0028) and the
+//! The coding agents in this host's agent terminals and the
 //! agent kinds the daemon can launch, mirrored from its `agent.list` and its
 //! events. A tab finds its agent by the session id, its `key`.
 

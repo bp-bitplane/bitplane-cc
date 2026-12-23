@@ -107,7 +107,7 @@ export function agentOf(state: Pick<State, "agents">, session: SessionInfo): Age
 
 /**
  * Whether restarting the tab resumes an agent session. Sessions carry no link
- * on the wire; the daemon lists the linked agent with the tab (ADR 0031).
+ * on the wire; the daemon lists the linked agent with the tab.
  */
 export function hasAgentLink(state: Pick<State, "agents">, session: SessionInfo): boolean {
   return Object.values(state.agents).some((a) => a.session === session.key);

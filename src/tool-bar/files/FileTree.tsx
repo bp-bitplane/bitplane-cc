@@ -1,5 +1,5 @@
 /**
- * The only place that touches `@pierre/trees` (ADR 0007): swapping the
+ * The only place that touches `@pierre/trees`: swapping the
  * library means rewriting this file, not its callers.
  */
 import { cn, type MenuEntry, MenuPanel } from "@bitplane/ui";

@@ -1,7 +1,7 @@
 /**
  * The UI state that survives a relaunch. Tabs are saved by session
- * key: session ids start over with every launch. File tabs aren't restored
- * (ADR 0008), so an active one falls back to the plane's last session.
+ * key: session ids start over with every launch. File tabs aren't restored,
+ * so an active one falls back to the plane's last session.
  */
 import type { HostKey, SessionInfo } from "../ipc";
 import type { FileTabKey } from "../tabs/fileTabs";

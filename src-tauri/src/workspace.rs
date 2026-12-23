@@ -1,6 +1,6 @@
-//! Files, Source control and File tabs over the daemon's fs and git modules
-//! (sessiond ADR 0032): their reads, and every window's watches merged into
-//! one fs and one git scope on cc's one connection (ADR 0028), with each
+//! Files, Source control and File tabs over the daemon's fs and git modules:
+//! their reads, and every window's watches merged into
+//! one fs and one git scope on cc's one connection, with each
 //! event routed back to the windows that asked for it.
 
 use std::collections::{BTreeMap, BTreeSet};

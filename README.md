@@ -2,7 +2,7 @@
 
 A desktop app for working with bitplane planes: a sidebar of planes and tabbed terminal sessions rooted in each plane. Built with Tauri 2, React and wterm (Ghostty core).
 
-The v1 spec is the source of truth for behaviour; vocabulary lives in [`GLOSSARY.md`](GLOSSARY.md) and decisions in [`docs/adr/`](docs/adr/).
+The v1 spec is the source of truth for behaviour; vocabulary lives in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## Requirements
 
