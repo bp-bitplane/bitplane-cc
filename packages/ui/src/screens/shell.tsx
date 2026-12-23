@@ -256,11 +256,13 @@ function PlaneTabBar({
           suffix={tab.suffix}
           active={tab.id === current}
           slot={
-            <SessionSlot
-              kind={tab.kind}
-              agentState={tab.agentState}
-              number={numbered ? i + 1 : undefined}
-            />
+            tab.slot ?? (
+              <SessionSlot
+                kind={tab.kind}
+                agentState={tab.agentState}
+                number={numbered ? i + 1 : undefined}
+              />
+            )
           }
           onClose={noop}
         />

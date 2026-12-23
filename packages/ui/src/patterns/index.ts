@@ -1,3 +1,4 @@
+export * from "./adjutant";
 export * from "./banner";
 export * from "./command-palette";
 export * from "./daemon-card";
