@@ -1,7 +1,6 @@
 import { FileDiff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "#components/button";
-import { cn } from "#lib/cn";
 import { KindIcon } from "../kind-icon";
 import { DiffCounts } from "./steps";
 
@@ -38,11 +37,6 @@ export function AgentTurn({
       </div>
     </div>
   );
-}
-
-/** What Claude says, the focus of the conversation. Styles the plain elements a Markdown renderer emits. */
-export function Prose({ children }: { children: ReactNode }) {
-  return <div className={PROSE}>{children}</div>;
 }
 
 export interface ChangedFile {
@@ -99,12 +93,3 @@ export function TurnError({ children, onRetry }: { children: ReactNode; onRetry?
     </div>
   );
 }
-
-const PROSE = cn(
-  "flex flex-col gap-3 text-lg leading-6 select-text [&_strong]:font-semibold",
-  "[&_a]:text-primary-text [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3",
-  "[&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6",
-  "[&_code]:font-mono [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-accent [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:text-base",
-  "[&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:bg-panel [&_pre]:p-3 [&_pre]:text-sm",
-  "[&_table]:border-collapse [&_table]:text-base [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:bg-card [&_th]:px-2 [&_th]:py-1 [&_th]:text-left",
-);

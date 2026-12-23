@@ -54,7 +54,9 @@ export const Typography: StoryObj = {
         <div className="flex flex-col gap-3">
           {(
             [
-              ["text-lg", "15px · titles"],
+              ["text-2xl", "24px · document titles"],
+              ["text-xl", "18px · document headings"],
+              ["text-lg", "15px · titles and prose"],
               ["text-base", "13px · body"],
               ["text-sm", "12px · controls and lists"],
               ["text-xs", "11px · meta and badges"],

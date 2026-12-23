@@ -139,4 +139,42 @@ describe("MarkdownView", () => {
     expect(diagram).toHaveTextContent("diagram./img/flow.png");
     expect(screen.getByRole("img", { name: "/assets/x.svg" })).toHaveTextContent("/assets/x.svg");
   });
+
+  const renderSource = (source: string) =>
+    render(<MarkdownView planeId="a" path="x.md" source={source} />);
+
+  it("shows front matter above the document, not as part of it", () => {
+    renderSource("---\nstatus: approved\n---\n# Plan");
+    expect(screen.getByRole("term")).toHaveTextContent("status");
+    expect(screen.getByRole("definition")).toHaveTextContent("approved");
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("renders GitHub's alerts as callouts and other quotes as quotes", () => {
+    const { container } = renderSource(
+      "> [!WARNING]\n> Mind the *gap*.\n\n> [!TIP]\n>\n> Second.\n\n> [!OTHER]\n> Quote.",
+    );
+    expect(screen.getByRole("note", { name: "Warning" })).toHaveTextContent(
+      /^Warning\s*Mind the gap\.$/,
+    );
+    expect(screen.getByRole("note", { name: "Tip" })).toHaveTextContent(/^Tip\s*Second\.$/);
+    expect(container.querySelectorAll("blockquote")).toHaveLength(1);
+    expect(container.querySelector("blockquote")).toHaveTextContent("[!OTHER] Quote.");
+  });
+
+  it("names a task's checkbox by its state", () => {
+    renderSource("- [x] one\n- [ ] two");
+    expect(screen.getByRole("checkbox", { name: "Done" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "To do" })).not.toBeChecked();
+  });
+
+  it("copies a code block's text", () => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderSource("```sh\npnpm check\npnpm test\n```");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("pnpm check\npnpm test");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
 });

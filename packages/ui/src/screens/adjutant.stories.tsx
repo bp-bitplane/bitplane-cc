@@ -25,6 +25,7 @@ import {
 } from "../patterns";
 import { PLANE_TABS, PLANES } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
+import { FakeCode } from "./stand-ins/FakeCode";
 import { type DiffLine, FakeDiff } from "./stand-ins/FakeDiff";
 
 const meta: Meta = {
@@ -342,11 +343,9 @@ function Explained() {
             </tbody>
           </table>
           <p>After a daemon restart, cc maps the saved keys to the new sessions:</p>
-          <pre>
-            <code>
-              {"const idByKey = new Map(Object.values(sessions).map((s) => [s.key, s.id]));"}
-            </code>
-          </pre>
+          <FakeCode lang="ts">
+            {"const idByKey = new Map(Object.values(sessions).map((s) => [s.key, s.id]));"}
+          </FakeCode>
         </Prose>
       </AgentTurn>
     </>
