@@ -7,7 +7,7 @@ export interface Skill {
   description?: string;
 }
 
-/** The user's text with every `/skill` Claude knows highlighted; an unknown one stays plain. */
+/** The user's text with every `/skill` the agent knows highlighted; an unknown one stays plain. */
 export function SkillText({ text, skills }: { text: string; skills: Skill[] }) {
   return text.split(SKILL).map((part, i) =>
     part.startsWith("/") && skills.some((skill) => skill.name === part.slice(1)) ? (

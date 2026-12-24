@@ -11,7 +11,7 @@ const withTheme: Decorator = (Story, { globals }) => {
 
 const preview: Preview = {
   decorators: [withTheme],
-  initialGlobals: { theme: "dark", accent: DEFAULT_ACCENT },
+  initialGlobals: { theme: "dark", accent: DEFAULT_ACCENT, harness: "claude" },
   globalTypes: {
     theme: {
       description: "Theme",
@@ -31,6 +31,19 @@ const preview: Preview = {
         title: "Accent",
         icon: "paintbrush",
         items: [DEFAULT_ACCENT, ...ACCENT_SWATCHES].map((hex) => ({ value: hex, title: hex })),
+        dynamicTitle: true,
+      },
+    },
+    harness: {
+      description: "Harness of the Adjutant tab's conversation",
+      toolbar: {
+        title: "Harness",
+        icon: "user",
+        items: [
+          { value: "claude", title: "Claude Code" },
+          { value: "codex", title: "Codex" },
+          { value: "opencode", title: "OpenCode" },
+        ],
         dynamicTitle: true,
       },
     },

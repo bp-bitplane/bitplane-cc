@@ -9,7 +9,7 @@ export interface ChoiceOption {
 }
 
 /**
- * What Claude waits for, in the Composer's place: a question, or a confirmation of an edit or a
+ * What the agent waits for, in the Composer's place: a question, or a confirmation of an edit or a
  * command. ↑ and ↓ move, ↵ or a digit answers, and esc cancels. Give each ask its own `key`, so the
  * next one starts at its first option.
  */

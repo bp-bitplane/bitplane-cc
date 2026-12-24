@@ -16,7 +16,7 @@ cc's design system: tokens for the dark and light themes, the accent derivation,
 
 ## What it exports
 
-- **`@bitplane/ui`:** primitives copied from shadcn/ui (Base UI flavour) and restyled to cc's density: Button and IconButton, Input, Checkbox, RadioGroup, Tabs, Dialog, Popover, Tooltip, Badge, Alert, Collapsible, ScrollArea, Separator, Kbd, Table, Resizable and ContextMenu. Also the menu definition: `MenuEntry`, `ContextMenuEntries` and `MenuPanel`.
+- **`@bitplane/ui`:** primitives copied from shadcn/ui (Base UI flavour) and restyled to cc's density: Button and IconButton, Input, Checkbox, RadioGroup, Tabs, Dialog, Popover, Tooltip, Badge, Alert, Collapsible, ScrollArea, MessageScroller, Trace, Separator, Kbd, Table, Resizable and ContextMenu. Also the menu definition: `MenuEntry`, `ContextMenuEntries` and `MenuPanel`.
 - **`@bitplane/ui/patterns`:** cc's own presentational pieces, named as in `GLOSSARY.md`:
   - KindIcon and `agentKindName`
   - SessionSlot and AgentStateBadge
@@ -27,7 +27,7 @@ cc's design system: tokens for the dark and light themes, the accent derivation,
   - DaemonCard
   - EnvTable, EnvTableRow and EffectLines
   - CommandPalette
-  - AdjutantPane, Composer (with its skill menu and highlighting), Choice, and the conversation's UserMessage, AgentTurn, Steps, ToolStep, Thinking and ChangedFiles
+  - AdjutantPane, Composer (with its skill menu and highlighting), Choice, ContextMeter, ComposerSettings, RunningAgents, QueuedMessages, and the conversation's UserMessage, AgentTurn, Steps, ToolStep, SubAgentStep, Thinking, TurnStopped, OlderMessages and ChangedFiles
   - Prose, which styles rendered Markdown in a conversation or a document, with its CodeBlock, Callout, FrontMatter and ImageChip; DocumentPane, the scrolling page a Markdown file is shown on
   - the shared `Tone` type
 
