@@ -521,7 +521,7 @@ const LAUNCHER_GROUPS: CommandGroup[] = [
     items: [
       { id: "terminal", label: "Terminal", icon: <KindIcon kind={null} /> },
       { id: "claude", label: "Claude", icon: <KindIcon kind="claude" /> },
-      { id: "adjutant", label: "Claude in an Adjutant tab", icon: <AdjutantIcon /> },
+      { id: "adjutant", label: "Claude in an Adjutant tab", icon: <AdjutantIcon kind="claude" /> },
       {
         id: "codex",
         label: "codex",
@@ -537,7 +537,7 @@ const LAUNCHER_GROUPS: CommandGroup[] = [
     items: [
       { id: "r1", label: "Resume Review MR", icon: <KindIcon kind="claude" /> },
       { id: "r2", label: "Resume Refactor theme", icon: <KindIcon kind="claude" /> },
-      { id: "r3", label: "Resume Fix flaky reconnect test", icon: <AdjutantIcon /> },
+      { id: "r3", label: "Resume Fix flaky reconnect test", icon: <AdjutantIcon kind="claude" /> },
     ],
   },
 ];
