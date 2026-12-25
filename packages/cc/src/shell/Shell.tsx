@@ -1,8 +1,5 @@
-import { Button } from "@bitplane/ui";
 import {
-  Banner,
   CommandPalette,
-  EmptyState,
   HostSection,
   hostColour,
   KindIcon,
@@ -12,34 +9,44 @@ import {
   type SidebarView,
 } from "@bitplane/ui/patterns";
 import { useState } from "react";
+import type { SelectedPlane } from "../state/UiState";
+import { type BannerActions, Banners } from "./Banners";
+import type { BannerView } from "./bannersView";
 import type { DaemonView, PlaneView } from "./daemonView";
 import type { GatewayView } from "./gatewayView";
 import { type LauncherItem, launcherItems } from "./launcherView";
+import { type MainActions, MainScreen } from "./MainScreen";
+import type { MainView } from "./mainView";
 
 /**
  * The cc window: the Sidebar with a section per host of the gateway, listing the planes of
- * the host's daemon in `daemons`, and the main area showing the selected plane, from which
- * the Launcher starts a session through `onStart`.
+ * the host's daemon in `daemons`, and the main area with its banners and `main`'s screen,
+ * from which the Launcher starts a session in the selected plane through `onStart`.
  */
 export function Shell({
   gateway,
   daemons = new Map(),
   gatewayUrl,
-  notice,
-  onDismissNotice,
+  main,
+  banners = [],
+  selected = null,
+  onSelect,
   onStart,
+  actions = {},
 }: {
   gateway: GatewayView;
   daemons?: ReadonlyMap<string, DaemonView>;
   gatewayUrl: string;
-  notice?: string;
-  onDismissNotice?: () => void;
+  main: MainView;
+  banners?: readonly BannerView[];
+  selected?: SelectedPlane | null;
+  onSelect?: (plane: SelectedPlane) => void;
   onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
+  actions?: Omit<MainActions, "onNewSession"> & BannerActions;
 }) {
   const [view, setView] = useState<SidebarView>("planes");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [selected, setSelected] = useState<{ hostId: string; planeId: string }>();
   const [launching, setLaunching] = useState(false);
   const hosts = gateway.kind === "connected" ? gateway.hosts : [];
 
@@ -81,33 +88,26 @@ export function Shell({
                     selected={selected?.hostId === host.id && selected.planeId === p.id}
                     expanded={expanded.has(key)}
                     onToggle={() => setExpanded(toggled(key))}
-                    onSelect={() => setSelected({ hostId: host.id, planeId: p.id })}
+                    onSelect={() => onSelect?.({ hostId: host.id, planeId: p.id })}
                   />
                 );
               })}
             </HostSection>
           ))}
       </Sidebar>
-      <MainArea>
-        {notice !== undefined && (
-          <Banner tone="destructive" onDismiss={onDismissNotice}>
-            {notice}
-          </Banner>
-        )}
-        {plane ? (
-          <EmptyState
-            title={plane.id}
-            actions={
-              <Button variant="primary" onClick={() => setLaunching(true)}>
-                New session
-              </Button>
-            }
-          >
-            <code>{plane.root}</code>
-          </EmptyState>
-        ) : (
-          <MainScreen gateway={gateway} gatewayUrl={gatewayUrl} />
-        )}
+      <MainArea
+        banners={
+          banners.length > 0 && (
+            <Banners banners={banners} gatewayUrl={gatewayUrl} actions={actions} />
+          )
+        }
+      >
+        <MainScreen
+          view={main}
+          gatewayUrl={gatewayUrl}
+          root={plane?.root}
+          actions={{ ...actions, onNewSession: () => setLaunching(true) }}
+        />
       </MainArea>
       {selected && daemon && plane && (
         <Launcher
@@ -173,28 +173,3 @@ const toggled = (id: string) => (current: ReadonlySet<string>) => {
   if (!next.delete(id)) next.add(id);
   return next;
 };
-
-function MainScreen({ gateway, gatewayUrl }: { gateway: GatewayView; gatewayUrl: string }) {
-  switch (gateway.kind) {
-    case "connecting":
-      return (
-        <EmptyState title="Connecting to the gateway" tone="loading">
-          <code>{gatewayUrl}</code>
-        </EmptyState>
-      );
-    case "failed":
-      return (
-        <EmptyState title="Can't reach the gateway" tone="error">
-          <code>{gatewayUrl}</code>
-          <pre className="mt-2 text-left text-xs whitespace-pre-wrap">{gateway.message}</pre>
-        </EmptyState>
-      );
-    case "connected":
-      return (
-        <EmptyState title="bitplane Command Center">
-          Connected to <code>{gatewayUrl}</code> ·{" "}
-          {gateway.hosts.length === 1 ? "1 host" : `${gateway.hosts.length} hosts`}
-        </EmptyState>
-      );
-  }
-}
