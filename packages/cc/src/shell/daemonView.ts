@@ -1,5 +1,5 @@
 import type { Agent, AgentKindStatus, PlanesModel, Session } from "@bitplane/protocol/schema";
-import type { PlaneKind, PlaneTab } from "@bitplane/ui/patterns";
+import type { AgentState, PlaneKind, PlaneTab } from "@bitplane/ui/patterns";
 import { AsyncResult } from "effect/reactivity";
 import type { DaemonStateData } from "../state/DaemonState";
 
@@ -21,14 +21,17 @@ export interface PlaneView {
 }
 
 export interface TabView extends PlaneTab {
+  // The user's name for it, set by renaming it.
+  readonly name: string | null;
+  // What it's called without a name: the program's title, else its foreground process.
+  readonly program: string;
   readonly seq: number;
   // When its session last replied, in epoch ms; 0 for never.
   readonly lastActiveAt: number;
 }
 
-// A host's planes from its last `bp list`, by id, each with its sessions in creation order;
-// a session outside every listed plane goes under its root. Nothing until the state loads,
-// nor while the host has none.
+// A session outside every listed plane goes under its root; nothing shows until the state
+// loads.
 export function daemonView<E>(
   result: AsyncResult.AsyncResult<DaemonStateData | undefined, E>,
 ): DaemonView {
@@ -62,7 +65,7 @@ export function daemonView<E>(
       findings: [],
       tabs: [],
     };
-    planes.set(id, { ...plane, tabs: [...plane.tabs, tabView(session)] });
+    planes.set(id, { ...plane, tabs: [...plane.tabs, tabView(session, agents?.values() ?? [])] });
   }
   return {
     planes: [...planes.values()],
@@ -80,12 +83,46 @@ const KINDS: Record<PlanesModel["planes"][number]["kind"], PlaneKind | undefined
 
 const EMPTY: DaemonView = { planes: [], kinds: [], agents: [] };
 
-function tabView(session: Session): TabView {
+// A named tab shows the program's title beside its name; the badge is its agent's state.
+function tabView(session: Session, agents: Iterable<Agent>): TabView {
+  const name = session.name ?? null;
+  const program = session.title ?? session.foreground ?? "shell";
+  const suffix = name !== null && session.title !== name ? session.title : null;
+  const agent = agentOf(agents, session.id);
+  const agentLabel = agent ? agentStateLabel(agent.state) : null;
   return {
     id: session.id,
-    label: session.name ?? session.title ?? session.foreground ?? "shell",
+    label: name ?? program,
+    name,
+    program,
+    ...(suffix ? { suffix } : {}),
     kind: session.agent?.kind ?? null,
+    ...(agent && agentLabel !== null
+      ? { agentState: agent.state.kind as AgentState, agentLabel }
+      : {}),
     seq: session.seq,
     lastActiveAt: session.lastActiveAt,
   };
+}
+
+// The tab's agent: the one running in it, else the last one that did.
+export function agentOf(agents: Iterable<Agent>, session: string): Agent | undefined {
+  const own = [...agents].filter((a) => a.session === session);
+  return own.find((a) => a.state.kind !== "exited") ?? own[0];
+}
+
+// What an agent is doing, in words; null for a state this build doesn't know.
+function agentStateLabel(state: Agent["state"]): string | null {
+  switch (state.kind) {
+    case "waiting":
+      return state.reason === "permission"
+        ? "waiting for permission"
+        : state.reason === "input"
+          ? "waiting for input"
+          : "waiting";
+    case "unknown":
+      return null;
+    default:
+      return state.kind;
+  }
 }

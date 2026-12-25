@@ -32,7 +32,9 @@ const feat = {
   plane: "feat",
   kind: "ready" as const,
   findings: [],
-  tabs: [{ id: "s1", label: "vim", kind: null, seq: 1, lastActiveAt: 0 }],
+  tabs: [
+    { id: "s1", label: "vim", name: null, program: "vim", kind: null, seq: 1, lastActiveAt: 0 },
+  ],
 };
 const daemons = new Map([
   [

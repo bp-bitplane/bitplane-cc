@@ -187,6 +187,8 @@ describe("stepping through the planes", () => {
 const tab = (id: string, seq: number, lastActiveAt: number): TabView => ({
   id,
   label: id,
+  name: null,
+  program: id,
   kind: null,
   seq,
   lastActiveAt,
