@@ -56,3 +56,56 @@ it("collapses a host section on click", () => {
   fireEvent.click(header);
   expect(header).toHaveAttribute("aria-expanded", "false");
 });
+
+const local = { id: "local", icon: "laptop", state: "ready" as const };
+const feat = {
+  id: "feat",
+  root: "/planes/feat",
+  plane: "feat",
+  tabs: [{ id: "s1", label: "vim", kind: null }],
+};
+const daemons = new Map([
+  [
+    "local",
+    { planes: [feat], kinds: [{ kind: "claude", available: true, error: null }], agents: [] },
+  ],
+]);
+
+it("lists a host's planes with their sessions", () => {
+  render(
+    <Shell gateway={{ kind: "connected", hosts: [local] }} daemons={daemons} gatewayUrl={url} />,
+  );
+
+  const region = screen.getByRole("region", { name: "local" });
+  expect(region).toHaveTextContent("feat");
+  fireEvent.click(screen.getByRole("button", { name: "Expand feat" }));
+  expect(region).toHaveTextContent("vim");
+});
+
+it("starts a session in the selected plane from the Launcher", async () => {
+  const onStart = vi.fn();
+  render(
+    <Shell
+      gateway={{ kind: "connected", hosts: [local] }}
+      daemons={daemons}
+      gatewayUrl={url}
+      onStart={onStart}
+    />,
+  );
+
+  fireEvent.click(screen.getByText("feat"));
+  fireEvent.click(screen.getByRole("button", { name: "New session" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Claude/ }));
+
+  expect(onStart).toHaveBeenCalledWith(
+    "local",
+    feat,
+    expect.objectContaining({ agent: { kind: "claude", resume: null, cwd: null } }),
+  );
+});
+
+it("shows why a session didn't start", () => {
+  render(<Shell gateway={{ kind: "connecting" }} gatewayUrl={url} notice="no such directory" />);
+
+  expect(screen.getByText("no such directory")).toBeInTheDocument();
+});
