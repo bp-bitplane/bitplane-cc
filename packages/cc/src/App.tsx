@@ -24,7 +24,7 @@ export function App() {
       notice={failure && `Couldn't start the session: ${Cause.pretty(failure.cause)}`}
       onDismissNotice={() => setDismissed(failure)}
       onStart={(hostId, plane, item) =>
-        openSession({ hostId, params: { root: plane.root, plane: plane.plane, agent: item.agent } })
+        openSession({ hostId, root: plane.root, plane: plane.plane, agent: item.agent })
       }
     />
   );

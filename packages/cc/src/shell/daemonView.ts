@@ -21,9 +21,12 @@ export interface PlaneView {
 }
 
 // A host's planes from its last `bp list`, by id, each with its sessions in creation order;
-// a session outside every listed plane goes under its root. Nothing until the state loads.
-export function daemonView<E>(result: AsyncResult.AsyncResult<DaemonStateData, E>): DaemonView {
-  if (!AsyncResult.isSuccess(result)) return EMPTY;
+// a session outside every listed plane goes under its root. Nothing until the state loads,
+// nor while the host has none.
+export function daemonView<E>(
+  result: AsyncResult.AsyncResult<DaemonStateData | undefined, E>,
+): DaemonView {
+  if (!AsyncResult.isSuccess(result) || result.value === undefined) return EMPTY;
   const { sessions, kinds, agents, planes: list } = result.value;
   const listed = list?.kind === "listed" ? list.model.planes : [];
   const ordered = [...(sessions?.values() ?? [])].sort((a, b) => a.seq - b.seq);
