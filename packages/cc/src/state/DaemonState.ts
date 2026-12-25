@@ -17,6 +17,7 @@ import type {
 import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
+import { makeAttachments } from "./Attachments";
 import { backoffDelay } from "./backoff";
 
 // What a daemon holds; each collection is undefined until its first list loads.
@@ -77,6 +78,9 @@ export const makeDaemonState = (hostId: string) =>
         daemon.job.watch({ jobs: job === null ? [] : [job] }),
       );
 
+    // The sessions' terminals, reopened on every connection.
+    const attachments = yield* makeAttachments;
+
     // Failures and drops since the state last loaded.
     const attempts = yield* Ref.make(0);
 
@@ -84,6 +88,7 @@ export const makeDaemonState = (hostId: string) =>
     const pass = Effect.scoped(
       Effect.gen(function* () {
         const daemon = yield* makeDaemonClient(hostId);
+        yield* attachments.connect(daemon);
         yield* SubscriptionRef.update(ref, (data) => ({ ...data, hello: daemon.hello }));
         yield* Effect.addFinalizer(() =>
           Effect.andThen(
@@ -290,6 +295,7 @@ export const makeDaemonState = (hostId: string) =>
 
     return {
       ref,
+      attachments,
       openSession,
       closeSession,
       renameSession,

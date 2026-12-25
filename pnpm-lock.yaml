@@ -300,6 +300,18 @@ importers:
       '@effect/atom-react':
         specifier: ^4.2.1
         version: 4.2.2(effect@4.2.2)(react@19.2.8)(scheduler@0.27.0)
+      '@wterm/core':
+        specifier: 0.5.4
+        version: 0.5.4
+      '@wterm/dom':
+        specifier: 0.5.4
+        version: 0.5.4
+      '@wterm/ghostty':
+        specifier: 0.5.4
+        version: 0.5.4
+      '@wterm/react':
+        specifier: 0.5.4
+        version: 0.5.4(@wterm/dom@0.5.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       effect:
         specifier: ^4.2.1
         version: 4.2.2

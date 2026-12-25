@@ -33,6 +33,11 @@ export class UnknownSession extends Schema.TaggedError<UnknownSession>()(
   ProtocolErrorFields,
 ) {}
 
+export class UnknownAttachment extends Schema.TaggedError<UnknownAttachment>()(
+  "UnknownAttachment",
+  ProtocolErrorFields,
+) {}
+
 const protocolErrors = {
   AGENT_LIVE: AgentLive,
   NOT_FOUND: NotFound,
@@ -40,6 +45,7 @@ const protocolErrors = {
   BP_REFUSED: BpRefused,
   ROOT_GONE: RootGone,
   UNKNOWN_SESSION: UnknownSession,
+  UNKNOWN_ATTACHMENT: UnknownAttachment,
 };
 
 type ProtocolErrorCode = keyof typeof protocolErrors;

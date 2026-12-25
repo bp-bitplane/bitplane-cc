@@ -11,6 +11,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { port: DEV_PORT, strictPort: true },
   preview: { port: PREVIEW_PORT, strictPort: true },
+  // Pre-bundling rewrites @wterm/ghostty into .vite/deps, which breaks its
+  // `new URL("../wasm/ghostty-vt.wasm", import.meta.url)` lookup.
+  optimizeDeps: {
+    exclude: ["@wterm/core", "@wterm/dom", "@wterm/ghostty", "@wterm/react"],
+  },
   build: { target: "es2023", sourcemap: true },
   test: {
     name: "cc",

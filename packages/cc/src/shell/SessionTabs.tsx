@@ -1,6 +1,5 @@
 import {
   AgentOverlay,
-  EmptyState,
   ExitedBar,
   HostCrumb,
   SessionSlot,
@@ -78,8 +77,8 @@ export function PlaneTabBar({
 }
 
 /**
- * The active tab's session: a placeholder where its terminal goes, with the bar under a shell
- * that ended or the card over an agent that did.
+ * What goes with the active tab's terminal: the bar under a shell that ended, or the card over
+ * an agent that did. The terminal itself is in the TerminalStack above it.
  */
 export function SessionPane({
   hostId,
@@ -96,11 +95,7 @@ export function SessionPane({
   const restart = () => actions.onRestartSession?.(hostId, tab.id);
   const close = () => actions.onCloseSession?.(hostId, tab.id);
   return (
-    <section aria-label={tab.label} className="relative flex min-h-0 flex-1 flex-col">
-      <EmptyState title={tab.label}>
-        <p>The terminal isn't available in the browser yet.</p>
-        {pane && <code>{pane.root}</code>}
-      </EmptyState>
+    <section aria-label={tab.label} className="flex shrink-0 flex-col">
       {end?.kind === "shell" && (
         <ExitedBar
           message={end.message}

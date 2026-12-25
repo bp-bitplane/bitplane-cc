@@ -1,4 +1,6 @@
 // @vitest-environment node
+
+import { encodeFrame } from "@bitplane/protocol";
 import { Deferred, Effect, Fiber, Result, Stream, type Supervisor } from "effect";
 import { FakeWebSocket, failureOf, run } from "../test/fakeWebSocket";
 import { ConnectionLost, makeRpcClient, RpcError } from "./RpcClient";
@@ -228,3 +230,70 @@ const connect = Effect.gen(function* () {
   if (!ws) throw new Error("no WebSocket was opened");
   return { client, ws };
 });
+
+it("streams binary frames, skipping one that doesn't decode", async () => {
+  const frames = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      const stream = yield* client.frames;
+      const taken = yield* Effect.forkChild(Stream.runCollect(Stream.take(stream, 2)));
+      yield* Effect.yieldNow;
+      ws.receive(encodeFrame({ kind: "snapshot", attachment: 7, offset: 0, data: bytes("hi") }));
+      ws.receive(new Uint8Array([0x09]));
+      ws.receive(encodeFrame({ kind: "output", attachment: 7, offset: 2, data: bytes("!") }));
+      return yield* Fiber.join(taken);
+    }),
+  );
+
+  expect(Array.from(frames)).toEqual([
+    { kind: "snapshot", attachment: 7, offset: 0, data: bytes("hi") },
+    { kind: "output", attachment: 7, offset: 2, data: bytes("!") },
+  ]);
+});
+
+it("sends a notification without an id", async () => {
+  const sent = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      yield* client.notify("session.attachment.ack", { attachment: 7, bytes: 3 });
+      return yield* ws.request(0);
+    }),
+  );
+
+  expect(sent).toEqual({
+    jsonrpc: "2.0",
+    method: "session.attachment.ack",
+    params: { attachment: 7, bytes: 3 },
+  });
+});
+
+it("sends a frame as a binary message", async () => {
+  const sent = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      yield* client.send({ kind: "input", attachment: 7, data: bytes("ls\r") });
+      return ws.sentBinary;
+    }),
+  );
+
+  expect(sent).toEqual([new Uint8Array([0x03, 0, 0, 0, 7, ...bytes("ls\r")])]);
+});
+
+it("fails a notification or frame sent after the connection dropped", async () => {
+  const { notify, send } = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      ws.drop();
+      yield* Effect.exit(Deferred.await(client.closed));
+      return {
+        notify: yield* Effect.exit(client.notify("too.late")),
+        send: yield* Effect.exit(client.send({ kind: "input", attachment: 1, data: bytes("x") })),
+      };
+    }),
+  );
+
+  expect(failureOf(notify)).toBeInstanceOf(ConnectionLost);
+  expect(failureOf(send)).toBeInstanceOf(ConnectionLost);
+});
+
+const bytes = (text: string) => new TextEncoder().encode(text);

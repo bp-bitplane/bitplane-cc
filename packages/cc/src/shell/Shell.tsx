@@ -1,6 +1,9 @@
+import { cn } from "@bitplane/ui";
 import { MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { detectPlatform, type Platform } from "../keymap";
+import type { Attachments } from "../state/Attachments";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
+import { TerminalStack } from "../terminal/TerminalStack";
 import { useNumbersShown } from "../useNumbersShown";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
@@ -24,6 +27,7 @@ export function Shell({
   activeTab = {},
   pane,
   platform = detectPlatform(),
+  terminals,
   actions = {},
 }: {
   hosts?: HostsView;
@@ -37,6 +41,11 @@ export function Shell({
   activeTab?: UiStateData["activeTab"];
   pane?: PaneView;
   platform?: Platform;
+  // Sessions' terminals: each host's attachments, and its sessions once they're known.
+  terminals?: {
+    readonly live: ReadonlyMap<string, ReadonlySet<string>>;
+    readonly attachments: ReadonlyMap<string, Attachments | undefined>;
+  };
   actions?: MainActions & BannerActions & Omit<SidebarActions, "onRefresh"> & SessionActions;
 }) {
   const numbered = useNumbersShown(platform);
@@ -45,6 +54,7 @@ export function Shell({
   const host = main.screen === "tabs" ? hosts.hosts.find((h) => h.id === main.hostId) : undefined;
   const overlay = host && sessionOverlay(host);
   const tab = selected && plane && activeTabOf(plane, activeTab[selected.hostId]?.[plane.id]);
+  const shown = main.screen === "tabs" && tab ? { hostId: main.hostId, session: tab.id } : null;
 
   return (
     <div className="flex h-full bg-background text-foreground">
@@ -81,6 +91,20 @@ export function Shell({
           )
         }
       >
+        {terminals && (
+          // Always mounted, so terminals keep their screens while another view shows.
+          <div
+            className={cn("min-h-0", shown ? "relative flex-1" : "invisible absolute inset-0")}
+            aria-hidden={!shown}
+          >
+            <TerminalStack
+              shown={shown}
+              live={terminals.live}
+              attachments={terminals.attachments}
+              platform={platform}
+            />
+          </div>
+        )}
         {main.screen !== "tabs" ? (
           <MainScreen view={main} gatewayUrl={gatewayUrl} platform={platform} actions={actions} />
         ) : (

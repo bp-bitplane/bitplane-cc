@@ -34,6 +34,33 @@ export const daemonStateAtom = Atom.family((hostId: string) =>
   ),
 );
 
+// One atom per host: the attachments of its sessions' terminals, undefined while
+// DaemonStates holds no daemon state for it.
+export const attachmentsAtom = Atom.family((hostId: string) =>
+  runtime.atom(
+    Stream.unwrap(
+      DaemonStates.useSync(({ state }) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.map((states) => states.get(hostId)?.attachments),
+          Stream.changesWith((a, b) => a === b),
+        ),
+      ),
+    ),
+  ),
+);
+
+// The attachments of every host the gateway lists, by host id.
+export const attachmentsByHostAtom = Atom.make((get) => {
+  const gateway = get(gatewayStateAtom);
+  const hosts = AsyncResult.isSuccess(gateway) ? (gateway.value.hosts ?? []) : [];
+  return new Map(
+    hosts.map((host) => {
+      const result = get(attachmentsAtom(host.id));
+      return [host.id, AsyncResult.isSuccess(result) ? result.value : undefined] as const;
+    }),
+  );
+});
+
 // The daemon state of every host the gateway lists, by host id.
 export const daemonStatesAtom = Atom.make((get) => {
   const gateway = get(gatewayStateAtom);

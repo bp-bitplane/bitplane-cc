@@ -20,6 +20,10 @@
     "@bitplane/protocol": "github:bp-bitplane/bitplane-protocol#ff94d0c94f2605e8f6c923f890fa3274c036e07f&path:/ts",
     "@bitplane/ui": "workspace:*",
     "@effect/atom-react": "^4.2.1",
+    "@wterm/core": "0.5.4",
+    "@wterm/dom": "0.5.4",
+    "@wterm/ghostty": "0.5.4",
+    "@wterm/react": "0.5.4",
     "effect": "^4.2.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
