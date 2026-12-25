@@ -56,16 +56,14 @@ test("a terminal runs commands, and keeps its screen while another tab shows", a
   await expect(shownTerminal(page)).toContainText("second-tab");
   await expect(shownTerminal(page)).not.toContainText(token);
 
-  await tabs.getByRole("tab").nth(first).click();
+  await tabs.getByRole("tab").nth(first.index).click();
   await expect(shownTerminal(page)).toContainText(token);
   await expect(shownTerminal(page)).toContainText("line3");
 
-  const panes = page.locator("[data-session]");
-  const count = await panes.count();
-  await closeTab(page, second);
-  await expect(panes).toHaveCount(count - 1);
-  await closeTab(page, first);
-  await expect(panes).toHaveCount(count - 2);
+  await closeTab(page, second.index);
+  await expect(page.locator(`[data-session="${second.key}"]`)).toHaveCount(0);
+  await closeTab(page, first.index);
+  await expect(page.locator(`[data-session="${first.key}"]`)).toHaveCount(0);
 });
 
 async function openTesting(page: Page) {
@@ -76,15 +74,19 @@ async function openTesting(page: Page) {
     .click();
 }
 
-// Opens a Terminal session in the selected plane, waits for its prompt, and returns its tab's index.
-async function newTerminal(page: Page): Promise<number> {
+// Opens a Terminal session in the selected plane and waits for its prompt; returns its tab's
+// index and its terminal's key.
+async function newTerminal(page: Page): Promise<{ index: number; key: string }> {
   const tabs = page.getByRole("tablist", { name: "Tabs in testing" });
   const before = (await tabs.isVisible()) ? await tabs.getByRole("tab").count() : 0;
   await page.getByRole("button", { name: "New session" }).first().click();
   await page.getByRole("option", { name: "Terminal" }).click();
   await expect(tabs.getByRole("tab").nth(before)).toHaveAttribute("aria-selected", "true");
   await expect(shownTerminal(page)).toContainText("$");
-  return before;
+  const key = await page
+    .locator('[data-session][aria-hidden="false"]')
+    .getAttribute("data-session");
+  return { index: before, key: key ?? "" };
 }
 
 // The terminal of the tab that shows.
