@@ -4,10 +4,6 @@ Desktop app for working with bitplane planes: a sidebar of planes and tabbed ter
 
 ## Agent skills
 
-### Issue tracker
-
-GitHub issues across the `bp-bitplane` repos, collected on org Project #1; cross-cutting work goes in `bitplane-protocol`. See `docs/agents/issue-tracker.md`.
-
 ### Domain docs
 
 `GLOSSARY.md` at the repo root holds cc's own terms; the shared ones are in `bitplane-protocol`. See `docs/agents/domain.md`.
