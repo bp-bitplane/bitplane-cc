@@ -5,7 +5,7 @@ import { gatewayView } from "./gatewayView";
 
 it("is connecting until the hosts arrive", () => {
   expect(gatewayView(AsyncResult.initial())).toEqual({ kind: "connecting" });
-  expect(gatewayView(AsyncResult.success(undefined))).toEqual({ kind: "connecting" });
+  expect(gatewayView(AsyncResult.success({ hosts: undefined }))).toEqual({ kind: "connecting" });
 });
 
 it("reports a failure", () => {

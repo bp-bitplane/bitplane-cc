@@ -13,7 +13,7 @@ it("loads the hosts, follows their changes, and reloads them after reconnecting"
       const { ref } = yield* GatewayState;
       const hostIds = (want: string) =>
         SubscriptionRef.changes(ref).pipe(
-          Stream.map((data) => data?.hosts.map((h) => h.id).join(",")),
+          Stream.map((data) => data.hosts?.map((h) => h.id).join(",")),
           Stream.filter((ids) => ids === want),
           Stream.runHead,
         );

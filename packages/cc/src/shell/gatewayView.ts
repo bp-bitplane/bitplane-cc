@@ -27,7 +27,7 @@ export function gatewayView<E>(result: AsyncResult.AsyncResult<GatewayStateData,
       message: Cause.pretty(failure.cause),
     }),
     onSuccess: ({ value }) =>
-      value === undefined
+      value.hosts === undefined
         ? { kind: "connecting" }
         : { kind: "connected", hosts: value.hosts.map(hostView) },
   });

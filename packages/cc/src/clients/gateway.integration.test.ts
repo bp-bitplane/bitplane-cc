@@ -64,7 +64,7 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
       Effect.gen(function* () {
         const { ref } = yield* GatewayState;
         return yield* SubscriptionRef.changes(ref).pipe(
-          Stream.filter((data) => data !== undefined),
+          Stream.filter((data) => data.hosts !== undefined),
           Stream.runHead,
         );
       }).pipe(Effect.provide(DefaultGatewayState)),
@@ -81,7 +81,7 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
         const { ref } = yield* GatewayState;
         let count = 0;
         return yield* SubscriptionRef.changes(ref).pipe(
-          Stream.filter((data) => data !== undefined),
+          Stream.filter((data) => data.hosts !== undefined),
           Stream.tap(() =>
             Effect.sync(() => {
               count += 1;
