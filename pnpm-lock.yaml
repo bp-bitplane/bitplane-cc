@@ -292,8 +292,8 @@ importers:
   packages/cc:
     dependencies:
       '@bitplane/protocol':
-        specifier: file:../../../bitplane-protocol/ts
-        version: file:../bitplane-protocol/ts(effect@4.2.2)
+        specifier: github:bp-bitplane/bitplane-protocol#ff94d0c94f2605e8f6c923f890fa3274c036e07f&path:/ts
+        version: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts(effect@4.2.2)
       '@bitplane/ui':
         specifier: workspace:*
         version: link:../ui
@@ -314,7 +314,7 @@ importers:
         specifier: ^0.87.5
         version: 0.87.5
       '@playwright/test':
-        specifier: ^1.66.1
+        specifier: 1.66.1
         version: 1.66.1
       '@tailwindcss/vite':
         specifier: 4.3.5
@@ -1261,8 +1261,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@bitplane/protocol@file:../bitplane-protocol/ts':
-    resolution: {directory: ../bitplane-protocol/ts, type: directory}
+  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts':
+    resolution: {gitHosted: true, integrity: sha512-C2tkFZ3z3wLS9HYsrBK2pBIVTitNKm9UzMTh1YfBbS8Etaw87yZqME12ijPYlcTKcnbdsSFkCZ+SCiMp8HQw3Q==, path: /ts, tarball: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f}
+    version: 0.1.0
     engines: {node: '>=26'}
     peerDependencies:
       effect: ^4.2.1
@@ -8577,7 +8578,7 @@ snapshots:
   '@biomejs/cli-win32-x64@2.5.15':
     optional: true
 
-  '@bitplane/protocol@file:../bitplane-protocol/ts(effect@4.2.2)':
+  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts(effect@4.2.2)':
     optionalDependencies:
       effect: 4.2.2
 
