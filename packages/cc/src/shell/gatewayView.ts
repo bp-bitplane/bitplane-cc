@@ -1,8 +1,8 @@
 import type { GatewayHost } from "@bitplane/protocol/schema";
 import type { HostError, HostState } from "@bitplane/ui/patterns";
-import { Cause, type SubscriptionRef } from "effect";
+import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import type { GatewayState } from "../state/GatewayState";
+import type { GatewayStateData } from "../state/GatewayState";
 
 export type GatewayView =
   | { readonly kind: "connecting" }
@@ -16,9 +16,6 @@ export interface HostView {
   readonly error?: HostError;
 }
 
-export type GatewayStateData =
-  GatewayState["Service"]["ref"] extends SubscriptionRef.SubscriptionRef<infer A> ? A : never;
-
 export function gatewayView<E>(result: AsyncResult.AsyncResult<GatewayStateData, E>): GatewayView {
   return AsyncResult.match(result, {
     onInitial: () => ({ kind: "connecting" }),
@@ -27,15 +24,16 @@ export function gatewayView<E>(result: AsyncResult.AsyncResult<GatewayStateData,
       message: Cause.pretty(failure.cause),
     }),
     onSuccess: ({ value }) =>
-      value.hosts === undefined
-        ? { kind: "connecting" }
-        : { kind: "connected", hosts: value.hosts.map(hostView) },
+      value.hosts !== undefined
+        ? { kind: "connected", hosts: value.hosts.map(hostView) }
+        : value.error !== undefined
+          ? { kind: "failed", message: value.error }
+          : { kind: "connecting" },
   });
 }
 
 function hostView(host: GatewayHost): HostView {
   const { status } = host;
-  console.log(host);
   return {
     id: host.id,
     icon: host.icon || (host.transport === "local" ? "laptop" : "server"),
