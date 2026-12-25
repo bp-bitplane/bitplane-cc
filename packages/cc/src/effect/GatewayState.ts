@@ -1,11 +1,8 @@
-import { Context, Deferred, Effect, Layer, SubscriptionRef } from "effect";
-import { makeRpcClient } from "./RpcClient";
+import type { GatewayHosts } from "@bitplane/protocol/schema";
+import { Context, Effect, Layer, Stream, SubscriptionRef } from "effect";
+import { makeGatewayClient } from "./GatewayClient";
 
-interface Host {
-  id: string;
-}
-
-type GatewayStateData = { hosts: Host[] } | undefined;
+type GatewayStateData = GatewayHosts | undefined;
 
 export class GatewayState extends Context.Service<
   GatewayState,
@@ -19,24 +16,20 @@ export const DefaultGatewayState = Layer.effect(
 
     yield* Effect.forkScoped(
       Effect.forever(
-        Effect.gen(function* () {
-          const client = yield* makeRpcClient;
+        // One pass per connection; its scope closes the connection when the pass ends.
+        Effect.scoped(
+          Effect.gen(function* () {
+            const gateway = yield* makeGatewayClient;
 
-          yield* client.call("gateway.hello", {
-            protocolVersion: 1,
-            minProtocolVersion: 0,
-            client: {
-              name: "bitplane-cc",
-              version: "0.9.0",
-            },
-          });
+            // Subscribed before the watch, so no change after its reply is missed.
+            const changes = yield* gateway.hostsChanged;
 
-          const hosts = yield* client.call("gateway.hosts.watch");
+            yield* SubscriptionRef.set(ref, yield* gateway.hostsWatch);
 
-          yield* SubscriptionRef.set(ref, hosts as GatewayStateData);
-
-          yield* Deferred.await(client.closed);
-        }),
+            // Ends when the connection closes.
+            yield* Stream.runForEach(changes, (hosts) => SubscriptionRef.set(ref, hosts));
+          }),
+        ),
       ),
     );
 

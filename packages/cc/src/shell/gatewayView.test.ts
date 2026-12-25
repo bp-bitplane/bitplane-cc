@@ -1,3 +1,5 @@
+import { GatewayHosts } from "@bitplane/protocol/schema";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { gatewayView } from "./gatewayView";
 
@@ -13,17 +15,26 @@ it("reports a failure", () => {
 });
 
 it("maps the gateway's hosts", () => {
-  const hosts = [
-    { id: "local", transport: "local", status: { state: "ready" } },
-    { id: "box", transport: "system", icon: "cloud", status: { state: "connecting" } },
-    {
-      id: "lab",
-      transport: "system",
-      status: { state: "error", phase: "ssh", message: "timed out" },
-    },
-    { id: "new", status: { state: "sleeping" } },
-  ];
-  expect(gatewayView(AsyncResult.success({ hosts }))).toEqual({
+  const hosts = Schema.decodeUnknownSync(GatewayHosts)({
+    hosts: [
+      { id: "local", run: "gateway", transport: "local", status: { state: "ready" } },
+      {
+        id: "box",
+        run: "user",
+        transport: "system",
+        icon: "cloud",
+        status: { state: "connecting" },
+      },
+      {
+        id: "lab",
+        run: "user",
+        transport: "system",
+        status: { state: "error", phase: "ssh", message: "timed out" },
+      },
+      { id: "new", run: "user", transport: "system", status: { state: "sleeping" } },
+    ],
+  });
+  expect(gatewayView(AsyncResult.success(hosts))).toEqual({
     kind: "connected",
     hosts: [
       { id: "local", icon: "laptop", state: "ready", error: undefined },
