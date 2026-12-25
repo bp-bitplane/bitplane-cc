@@ -1,15 +1,29 @@
 import type { GatewayHost } from "@bitplane/protocol/schema";
-import { Context, Effect, Layer, Ref, Stream, SubscriptionRef } from "effect";
-import { makeGatewayClient } from "../clients/GatewayClient";
+import { Context, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "effect";
+import { type GatewayClient, makeGatewayClient } from "../clients/GatewayClient";
+import { ConnectionLost } from "../clients/RpcClient";
+import type { CallError } from "../clients/rpcMethods";
 import { backoffDelay } from "./backoff";
 
-type GatewayStateData = {
+export type GatewayStateData = {
   hosts: readonly GatewayHost[] | undefined;
+  // Why the last connection failed or dropped; cleared once the hosts load again.
+  error: string | undefined;
 };
+
+// The gateway isn't connected right now.
+export class GatewayNotConnected extends Schema.TaggedError<GatewayNotConnected>()(
+  "GatewayNotConnected",
+  {},
+) {}
 
 export class GatewayState extends Context.Service<
   GatewayState,
-  { ref: SubscriptionRef.SubscriptionRef<GatewayStateData> }
+  {
+    ref: SubscriptionRef.SubscriptionRef<GatewayStateData>;
+    // Restarts a gateway-run host's daemon; its status follows in `ref`.
+    restartHost: (hostId: string) => Effect.Effect<void, CallError | GatewayNotConnected>;
+  }
 >()("bitplane/GatewayState") {}
 
 export const DefaultGatewayState = Layer.effect(
@@ -17,9 +31,13 @@ export const DefaultGatewayState = Layer.effect(
   Effect.gen(function* () {
     const ref = yield* SubscriptionRef.make<GatewayStateData>({
       hosts: undefined,
+      error: undefined,
     });
     const updateHosts = (hosts: readonly GatewayHost[]) =>
-      SubscriptionRef.getAndUpdate(ref, (s) => ({ ...s, hosts }));
+      SubscriptionRef.update(ref, (s) => ({ ...s, hosts, error: undefined }));
+
+    // The current connection's client, for calls.
+    const client = yield* Ref.make<GatewayClient | undefined>(undefined);
 
     // Failures and drops since the hosts last loaded.
     const attempts = yield* Ref.make(0);
@@ -28,6 +46,8 @@ export const DefaultGatewayState = Layer.effect(
     const pass = Effect.scoped(
       Effect.gen(function* () {
         const gateway = yield* makeGatewayClient;
+        yield* Ref.set(client, gateway);
+        yield* Effect.addFinalizer(() => Ref.set(client, undefined));
 
         // Subscribed before the watch, so no change after its reply is missed.
         const changes = yield* gateway.hosts.changed;
@@ -37,6 +57,7 @@ export const DefaultGatewayState = Layer.effect(
 
         // Ends when the connection closes.
         yield* Stream.runForEach(changes, (r) => updateHosts(r.hosts));
+        return yield* new ConnectionLost();
       }),
     );
 
@@ -44,7 +65,12 @@ export const DefaultGatewayState = Layer.effect(
       Effect.forever(
         Effect.gen(function* () {
           yield* pass.pipe(
-            Effect.catch((error) => Effect.logWarning("Gateway connection failed", error)),
+            Effect.catch((error) =>
+              Effect.andThen(
+                SubscriptionRef.update(ref, (s) => ({ ...s, error: describe(error) })),
+                Effect.logWarning("Gateway connection failed", error),
+              ),
+            ),
           );
           const attempt = yield* Ref.getAndUpdate(attempts, (n) => n + 1);
           yield* Effect.sleep(yield* backoffDelay(attempt));
@@ -52,8 +78,19 @@ export const DefaultGatewayState = Layer.effect(
       ),
     );
 
+    const restartHost = (hostId: string) =>
+      Effect.gen(function* () {
+        const gateway = yield* Ref.get(client);
+        if (gateway === undefined) return yield* new GatewayNotConnected();
+        yield* gateway.hosts.restart({ id: hostId });
+      });
+
     return {
       ref,
+      restartHost,
     };
   }),
 );
+
+const describe = (error: { readonly _tag: string; readonly message?: string }) =>
+  error._tag === "ConnectionLost" ? "the connection closed" : error.message || error._tag;

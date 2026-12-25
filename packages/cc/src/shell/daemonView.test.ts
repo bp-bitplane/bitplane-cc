@@ -1,3 +1,4 @@
+import type { PlanesModel } from "@bitplane/protocol/schema";
 import { AsyncResult } from "effect/reactivity";
 import type { DaemonStateData } from "../state/DaemonState";
 import { daemonView } from "./daemonView";
@@ -19,12 +20,15 @@ const session = (id: string, seq: number, extra: object = {}) => ({
   ...extra,
 });
 
-const loaded = (sessions: ReturnType<typeof session>[], planes?: DaemonStateData["planes"]) =>
+const loaded = (sessions: ReturnType<typeof session>[], model?: PlanesModel) =>
   AsyncResult.success<DaemonStateData>({
+    hello: undefined,
     sessions: new Map(sessions.map((s) => [s.id, s])),
     agents: new Map(),
     kinds: new Map([["claude", { kind: "claude", available: true, error: null }]]),
-    planes,
+    jobs: new Map(),
+    planes: model && { kind: "listed", model },
+    jobLog: undefined,
   });
 
 it("has nothing until the state loads", () => {

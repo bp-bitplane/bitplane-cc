@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { Duration, Effect, Layer, Stream, SubscriptionRef } from "effect";
+import { Duration, Effect, Fiber, Layer, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import { FakeWebSocket, GATEWAY_HELLO, run } from "../test/fakeWebSocket";
-import { DefaultGatewayState, GatewayState } from "./GatewayState";
+import { DefaultGatewayState, GatewayNotConnected, GatewayState } from "./GatewayState";
 
 const host = (id: string) => ({ id, run: "user", transport: "system", status: { state: "ready" } });
 
@@ -74,6 +74,50 @@ it("starts again from 1 s once the hosts load", async () => {
       yield* reconnectWithin(1);
     }).pipe(withGatewayState),
   );
+});
+
+it("keeps why the gateway connection failed until the hosts load", async () => {
+  const errors = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const { ref } = yield* GatewayState;
+      const first = yield* FakeWebSocket.next(opened);
+      yield* first.replyError(0, { code: -32000, message: "not now" });
+      const second = yield* reconnectWithin(1);
+      const failed = (yield* SubscriptionRef.get(ref)).error;
+      yield* second.reply(0, GATEWAY_HELLO);
+      yield* second.reply(1, { hosts: [host("a")] });
+      yield* settle;
+      const loaded = (yield* SubscriptionRef.get(ref)).error;
+      second.drop();
+      yield* settle;
+      return [failed, loaded, (yield* SubscriptionRef.get(ref)).error];
+    }).pipe(withGatewayState),
+  );
+
+  expect(errors).toEqual([expect.stringContaining("not now"), undefined, "the connection closed"]);
+});
+
+it("restarts a host on the connected gateway", async () => {
+  const { request, before } = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const state = yield* GatewayState;
+      const before = yield* Effect.flip(state.restartHost("a"));
+      const ws = yield* FakeWebSocket.next(opened);
+      yield* ws.reply(0, GATEWAY_HELLO);
+      yield* ws.reply(1, { hosts: [host("a")] });
+      yield* settle;
+
+      const restart = yield* Effect.forkChild(state.restartHost("a"));
+      const request = yield* ws.reply(2, {});
+      yield* Fiber.join(restart);
+      return { request, before };
+    }).pipe(withGatewayState),
+  );
+
+  expect(before).toBeInstanceOf(GatewayNotConnected);
+  expect(request).toMatchObject({ method: "gateway.hosts.restart", params: { id: "a" } });
 });
 
 // The state on a test clock, which the test can also move.

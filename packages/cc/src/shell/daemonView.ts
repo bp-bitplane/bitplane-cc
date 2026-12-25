@@ -24,12 +24,13 @@ export interface PlaneView {
 // a session outside every listed plane goes under its root. Nothing until the state loads.
 export function daemonView<E>(result: AsyncResult.AsyncResult<DaemonStateData, E>): DaemonView {
   if (!AsyncResult.isSuccess(result)) return EMPTY;
-  const { sessions, kinds, agents, planes: listed } = result.value;
+  const { sessions, kinds, agents, planes: list } = result.value;
+  const listed = list?.kind === "listed" ? list.model.planes : [];
   const ordered = [...(sessions?.values() ?? [])].sort((a, b) => a.seq - b.seq);
   const withSessions = new Set(ordered.map((s) => s.plane));
 
   const planes = new Map<string, PlaneView>();
-  for (const row of [...(listed?.planes ?? [])].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const row of [...listed].sort((a, b) => a.id.localeCompare(b.id))) {
     const kind = KINDS[row.kind];
     // The daemon keeps a gone plane until it restarts; it shows while sessions are in it.
     if (kind === undefined || (kind === "gone" && !withSessions.has(row.id))) continue;

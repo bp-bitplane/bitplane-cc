@@ -2,19 +2,44 @@ import type {
   Agent,
   AgentKindStatus,
   AgentListResult,
+  HelloResult,
+  Job,
+  JobLog,
+  PlaneCreateDraftParams,
+  PlaneCreateParams,
+  PlaneDispatchParams,
   PlanesModel,
   Session,
   SessionOpenParams,
+  SessionRef,
+  SessionRenameParams,
 } from "@bitplane/protocol/schema";
-import { Effect, Ref, Schema, Stream, SubscriptionRef } from "effect";
+import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
 import { backoffDelay } from "./backoff";
 
-// What a daemon holds; each is undefined until its first list loads.
+// What a daemon holds; each collection is undefined until its first list loads.
 export type DaemonStateData = Loaded & {
-  // The daemon's last `bp list`; stays undefined while the plane module is off.
-  planes: PlanesModel | undefined;
+  // The current connection's hello; undefined while the daemon isn't connected.
+  hello: HelloResult | undefined;
+  // Undefined until the planes first load.
+  planes: PlaneList | undefined;
+  // The watched job's log, from its backlog on; undefined while no job is watched.
+  jobLog: WatchedLog | undefined;
+};
+
+// The plane module is off (`reason` names the fix), or the daemon's last `bp list`.
+// The model's `listError` and `planesDirExists` say whether that list failed and why.
+export type PlaneList =
+  | { readonly kind: "unavailable"; readonly reason: string }
+  | { readonly kind: "listed"; readonly model: PlanesModel };
+
+export type WatchedLog = {
+  readonly job: string;
+  readonly lines: readonly string[];
+  // How many earlier lines the daemon's capped log evicted.
+  readonly dropped: number;
 };
 
 export type DaemonState = Effect.Success<ReturnType<typeof makeDaemonState>>;
@@ -27,13 +52,30 @@ export class NotConnected extends Schema.TaggedError<NotConnected>()("NotConnect
 export const makeDaemonState = (hostId: string) =>
   Effect.gen(function* () {
     const ref = yield* SubscriptionRef.make<DaemonStateData>({
+      hello: undefined,
       sessions: undefined,
       agents: undefined,
       kinds: undefined,
+      jobs: undefined,
       planes: undefined,
+      jobLog: undefined,
     });
     // The current connection's client, for calls.
     const client = yield* Ref.make<DaemonClient | undefined>(undefined);
+
+    // The job whose log to follow, across connections: `job.watch` scopes the
+    // log per connection, so each pass watches it again.
+    const watched = yield* Ref.make<string | null>(null);
+    // Orders each `job.watch` with the reset of the log it refills.
+    const watchLock = yield* Semaphore.make(1);
+    const sendWatch = (daemon: DaemonClient, job: string | null) =>
+      Effect.andThen(
+        SubscriptionRef.update(ref, (data) => ({
+          ...data,
+          jobLog: job === null ? undefined : { job, lines: [], dropped: 0 },
+        })),
+        daemon.job.watch({ jobs: job === null ? [] : [job] }),
+      );
 
     // Failures and drops since the state last loaded.
     const attempts = yield* Ref.make(0);
@@ -42,17 +84,37 @@ export const makeDaemonState = (hostId: string) =>
     const pass = Effect.scoped(
       Effect.gen(function* () {
         const daemon = yield* makeDaemonClient(hostId);
-        yield* Ref.set(client, daemon);
-        yield* Effect.addFinalizer(() => Ref.set(client, undefined));
+        yield* SubscriptionRef.update(ref, (data) => ({ ...data, hello: daemon.hello }));
+        yield* Effect.addFinalizer(() =>
+          Effect.andThen(
+            Ref.set(client, undefined),
+            SubscriptionRef.update(ref, (data) => ({ ...data, hello: undefined })),
+          ),
+        );
 
         // Subscribed before the lists, so no change after their replies is missed.
         const planeEvents = Stream.map(yield* daemon.plane.changed, (params) => ({
           method: "plane.changed" as const,
           params,
         }));
+        const logEvents = Stream.map(yield* daemon.job.log, (params) => ({
+          method: "job.log" as const,
+          params,
+        }));
         const events = (yield* daemon.session.events).pipe(
           Stream.merge(yield* daemon.agent.events),
+          Stream.merge(yield* daemon.job.events),
           Stream.merge(planeEvents),
+          Stream.merge(logEvents),
+        );
+
+        // Past the subscriptions, so the backlog of a watch sent from here on is seen.
+        yield* watchLock.withPermit(
+          Effect.gen(function* () {
+            yield* Ref.set(client, daemon);
+            const job = yield* Ref.get(watched);
+            if (job !== null) yield* sendWatch(daemon, job);
+          }),
         );
 
         // What the events said while the lists were in flight, which is newer than the lists.
@@ -86,30 +148,60 @@ export const makeDaemonState = (hostId: string) =>
               return change("agents", event.params.agentSession);
             case "agent.kind.changed":
               return change("kinds", event.params.kind, event.params);
-            case "plane.changed":
+            case "job.changed":
+              return change("jobs", event.params.job.id, event.params.job);
+            case "job.removed":
+              return change("jobs", event.params.job);
+            case "job.log":
+              return SubscriptionRef.update(ref, (data) => ({
+                ...data,
+                jobLog: appendLog(data.jobLog, event.params),
+              }));
+            case "plane.changed": {
               // Each change carries every plane.
-              if (pending) pending.planes = event.params;
-              return SubscriptionRef.update(ref, (data) => ({ ...data, planes: event.params }));
+              const planes = { kind: "listed", model: event.params } as const;
+              if (pending) pending.planes = planes;
+              return SubscriptionRef.update(ref, (data) => ({ ...data, planes }));
+            }
           }
         };
 
+        const planeModule = daemon.hello.capabilities.find((c) => c.module === "plane");
+        const listPlanes: Effect.Effect<
+          PlaneList,
+          Effect.Error<typeof daemon.plane.list>
+        > = planeModule?.available === false
+          ? Effect.succeed({
+              kind: "unavailable",
+              reason: planeModule.reason ?? "the daemon gave no reason",
+            })
+          : daemon.plane.list.pipe(
+              Effect.map((model) => ({ kind: "listed", model }) as const),
+              Effect.catchTag("RpcError", (error) =>
+                Effect.succeed({ kind: "unavailable", reason: error.message } as const),
+              ),
+            );
+
         const load = Effect.gen(function* () {
-          const [{ sessions }, { agents, kinds }, planes] = yield* Effect.all(
+          const [{ sessions }, { agents, kinds }, { jobs }, planes] = yield* Effect.all(
             [
               daemon.session.list,
               daemon.agent.list.pipe(Effect.catchTag("RpcError", noAgents)),
-              daemon.plane.list.pipe(Effect.catchTag("RpcError", noPlanes)),
+              daemon.job.list,
+              listPlanes,
             ],
             { concurrency: "unbounded" },
           );
           const changed = pending ?? noneChanged();
           pending = undefined;
-          yield* SubscriptionRef.set(ref, {
+          yield* SubscriptionRef.update(ref, (data) => ({
+            ...data,
             sessions: merge(sessions, (s) => s.id, changed.sessions),
             agents: merge(agents, (a) => a.agentSession, changed.agents),
             kinds: merge(kinds, (k) => k.kind, changed.kinds),
+            jobs: merge(jobs, (j) => j.id, changed.jobs),
             planes: changed.planes ?? planes,
-          });
+          }));
           yield* Ref.set(attempts, 0);
         });
 
@@ -133,36 +225,117 @@ export const makeDaemonState = (hostId: string) =>
       ),
     );
 
-    // Opens a session; it reaches `ref` through `session.changed`.
-    const openSession = (params: Params<typeof SessionOpenParams>) =>
+    // Runs `call` on the connected daemon.
+    const connected = <A, E>(
+      call: (daemon: DaemonClient) => Effect.Effect<A, E>,
+    ): Effect.Effect<A, E | NotConnected> =>
       Effect.gen(function* () {
         const daemon = yield* Ref.get(client);
         if (daemon === undefined) return yield* new NotConnected({ hostId });
-        return (yield* daemon.session.open(params)).session;
+        return yield* call(daemon);
       });
 
-    return { ref, openSession };
+    // The session ones reach `ref` through their events.
+    const openSession = (params: Params<typeof SessionOpenParams>) =>
+      connected((daemon) => Effect.map(daemon.session.open(params), (r) => r.session));
+
+    const closeSession = (params: Params<typeof SessionRef>) =>
+      connected((daemon) => daemon.session.close(params));
+
+    const renameSession = (params: Params<typeof SessionRenameParams>) =>
+      connected((daemon) => Effect.map(daemon.session.rename(params), (r) => r.session));
+
+    const restartSession = (params: Params<typeof SessionRef>) =>
+      connected((daemon) => Effect.map(daemon.session.restart(params), (r) => r.session));
+
+    // Whether closing the session would interrupt something running in it.
+    const sessionBusy = (params: Params<typeof SessionRef>) =>
+      connected((daemon) => daemon.session.busy(params));
+
+    // Runs `bp list` again; its answer comes as `plane.changed`.
+    const refreshPlanes = connected((daemon) => daemon.plane.refresh);
+
+    const planeProjects = connected((daemon) =>
+      Effect.map(daemon.plane.projects, (r) => r.projects),
+    );
+
+    // Starts the job that creates the plane, and returns its id.
+    const createPlane = (params: Params<typeof PlaneCreateParams>) =>
+      connected((daemon) => Effect.map(daemon.plane.create(params), (r) => r.job));
+
+    const createDraft = (params: Params<typeof PlaneCreateDraftParams>) =>
+      connected((daemon) => daemon.plane.createDraft(params));
+
+    // bp's `Response` to one `Request`.
+    const dispatchPlane = (params: Params<typeof PlaneDispatchParams>) =>
+      connected((daemon) => Effect.map(daemon.plane.dispatch(params), (r) => r.response));
+
+    // Follows `job`'s log in `jobLog`, or stops following with null. While the
+    // daemon isn't connected it only records the job, which the next connection watches.
+    const watchJob = (job: string | null) =>
+      watchLock.withPermit(
+        Effect.gen(function* () {
+          if ((yield* Ref.getAndSet(watched, job)) === job) return;
+          const daemon = yield* Ref.get(client);
+          if (daemon === undefined)
+            return yield* SubscriptionRef.update(ref, (data) => ({ ...data, jobLog: undefined }));
+          yield* sendWatch(daemon, job);
+        }),
+      );
+
+    // Interrupts a running job; it ends with its final `job.changed`.
+    const cancelJob = (job: string) => connected((daemon) => daemon.job.cancel({ job }));
+
+    const dismissJob = (job: string) => connected((daemon) => daemon.job.dismiss({ job }));
+
+    return {
+      ref,
+      openSession,
+      closeSession,
+      renameSession,
+      restartSession,
+      sessionBusy,
+      refreshPlanes,
+      planeProjects,
+      createPlane,
+      createDraft,
+      dispatchPlane,
+      watchJob,
+      cancelJob,
+      dismissJob,
+    };
   });
 
 type Keyed<A> = ReadonlyMap<string, A>;
 
-type Collections = { sessions: Session; agents: Agent; kinds: AgentKindStatus };
+type Collections = { sessions: Session; agents: Agent; kinds: AgentKindStatus; jobs: Job };
 
 type Loaded = { [K in keyof Collections]: Keyed<Collections[K]> | undefined };
 
 // The latest value an event gave each key, undefined once removed, and the last planes.
 type Pending = { [K in keyof Collections]: Map<string, Collections[K] | undefined> } & {
-  planes?: PlanesModel;
+  planes?: PlaneList;
 };
 
-const noneChanged = (): Pending => ({ sessions: new Map(), agents: new Map(), kinds: new Map() });
+const noneChanged = (): Pending => ({
+  sessions: new Map(),
+  agents: new Map(),
+  kinds: new Map(),
+  jobs: new Map(),
+});
 
 // A daemon without the agent module has no agents to list.
 const noAgents = (): Effect.Effect<AgentListResult> => Effect.succeed({ agents: [], kinds: [] });
 
-// A daemon without the plane module lists no planes.
-const noPlanes = (error: unknown) =>
-  Effect.as(Effect.logWarning("Couldn't list the planes", error), undefined);
+// `log` with the lines of `event` added, when they are its job's.
+const appendLog = (log: WatchedLog | undefined, event: JobLog): WatchedLog | undefined =>
+  log?.job === event.job
+    ? {
+        job: log.job,
+        lines: [...log.lines, ...event.lines],
+        dropped: log.dropped + (event.dropped ?? 0),
+      }
+    : log;
 
 // `map` with `key` set to `value`, or without `key` when there's no value.
 const put = <A>(map: Keyed<A> | undefined, key: string, value: A | undefined): Keyed<A> => {

@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { Effect, Fiber, Stream, SubscriptionRef } from "effect";
+import { UnknownSession } from "../clients/rpcMethods";
 import { FakeWebSocket, run } from "../test/fakeWebSocket";
-import { type DaemonStateData, makeDaemonState } from "./DaemonState";
+import { type DaemonStateData, makeDaemonState, NotConnected } from "./DaemonState";
 
 const HELLO = {
   protocolVersion: 1,
@@ -28,6 +29,15 @@ const agent = (agentSession: string) => ({
 
 const CLAUDE = { kind: "claude", available: true };
 
+const job = (id: string, state: string) => ({
+  id,
+  kind: "plane.create",
+  detail: {},
+  startedAt: 1,
+  startedBy: { name: "bitplane-cc", version: "0.9.0" },
+  status: { state },
+});
+
 const planes = (...ids: string[]) => ({
   planes: ids.map((id) => ({
     id,
@@ -47,6 +57,7 @@ it("loads the sessions, agents and kinds, then follows their events", async () =
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
       yield* replyTo(ws, "agent.list", { agents: [agent("a1")], kinds: [CLAUDE] });
+      yield* replyTo(ws, "job.list", { jobs: [] });
       yield* replyTo(ws, "plane.list", planes("feat"));
       yield* until(ref, (d) => d.sessions?.size === 1 && d.kinds?.size === 1);
 
@@ -68,6 +79,7 @@ it("keeps what an event said while the list was in flight", async () => {
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      yield* replyTo(ws, "job.list", { jobs: [] });
       yield* replyTo(ws, "plane.list", planes("feat"));
       ws.receive(event("session.removed", { session: "s1" }));
       ws.receive(event("session.changed", { session: { ...session("s2"), name: "new" } }));
@@ -81,12 +93,28 @@ it("keeps what an event said while the list was in flight", async () => {
   expect([...(data.sessions?.values() ?? [])]).toMatchObject([{ id: "s2", name: "new" }]);
 });
 
-it("lists no agents from a daemon without the agent module", async () => {
+it("keeps the hello while connected", async () => {
+  const { connected, dropped } = await run(
+    Effect.gen(function* () {
+      const { ref, ws } = yield* connect();
+      const connected = yield* until(ref, (d) => d.hello !== undefined);
+      ws.drop();
+      const dropped = yield* until(ref, (d) => d.hello === undefined);
+      return { connected, dropped };
+    }),
+  );
+
+  expect(connected.hello?.daemon).toMatchObject(HELLO.daemon);
+  expect(dropped.hello).toBeUndefined();
+});
+
+it("lists no agents, and no planes, from a daemon without their modules", async () => {
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
       yield* errorTo(ws, "agent.list", { code: -32601, message: "method not found" });
+      yield* replyTo(ws, "job.list", { jobs: [] });
       yield* errorTo(ws, "plane.list", { code: -32601, message: "method not found" });
       return yield* until(ref, (d) => d.sessions !== undefined && d.kinds !== undefined);
     }),
@@ -94,18 +122,32 @@ it("lists no agents from a daemon without the agent module", async () => {
 
   expect(data.sessions?.size).toBe(1);
   expect(data.kinds?.size).toBe(0);
-  expect(data.planes).toBeUndefined();
+  expect(data.planes).toEqual({ kind: "unavailable", reason: "method not found" });
+});
+
+it("says why the plane module is unavailable without listing the planes", async () => {
+  const { data, methods } = await run(
+    Effect.gen(function* () {
+      const { ref, ws } = yield* connect({
+        ...HELLO,
+        capabilities: [{ module: "plane", available: false, reason: "install bp" }],
+      });
+      yield* replyTo(ws, "session.list", { sessions: [] });
+      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      yield* replyTo(ws, "job.list", { jobs: [] });
+      const data = yield* until(ref, (d) => d.planes !== undefined);
+      return { data, methods: ws.sent.map((m) => JSON.parse(m).method) };
+    }),
+  );
+
+  expect(data.planes).toEqual({ kind: "unavailable", reason: "install bp" });
+  expect(methods).not.toContain("plane.list");
 });
 
 it("opens a session on the connected daemon", async () => {
   const { opened, request } = await run(
     Effect.gen(function* () {
-      const { state, ws } = yield* connect();
-      yield* replyTo(ws, "session.list", { sessions: [] });
-      yield* replyTo(ws, "agent.list", { agents: [], kinds: [CLAUDE] });
-      yield* replyTo(ws, "plane.list", planes("feat"));
-      yield* until(state.ref, (d) => d.kinds !== undefined);
-
+      const { state, ws } = yield* loaded();
       const open = yield* Effect.forkChild(
         state.openSession({ root: "/work", plane: "feat", agent: { kind: "claude" } }),
       );
@@ -118,51 +160,155 @@ it("opens a session on the connected daemon", async () => {
   expect(opened.id).toBe("s9");
 });
 
+it("fails a rename of a session the daemon doesn't have", async () => {
+  const error = await run(
+    Effect.gen(function* () {
+      const { state, ws } = yield* loaded();
+      const rename = yield* Effect.forkChild(
+        Effect.flip(state.renameSession({ session: "s9", name: "tests" })),
+      );
+      yield* errorTo(ws, "session.rename", {
+        code: -32000,
+        message: "unknown session",
+        data: { code: "UNKNOWN_SESSION" },
+      });
+      return yield* Fiber.join(rename);
+    }),
+  );
+
+  expect(error).toBeInstanceOf(UnknownSession);
+});
+
+it("fails an action while the daemon isn't connected", async () => {
+  const error = await run(
+    Effect.gen(function* () {
+      const state = yield* makeDaemonState("box");
+      return yield* Effect.flip(state.closeSession({ session: "s1" }));
+    }),
+  );
+
+  expect(error).toEqual(new NotConnected({ hostId: "box" }));
+});
+
 it("follows the planes, a change in flight winning over the list", async () => {
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [] });
       yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      yield* replyTo(ws, "job.list", { jobs: [] });
       ws.receive(event("plane.changed", planes("new")));
       yield* Effect.sleep("20 millis");
       yield* replyTo(ws, "plane.list", planes("old"));
-      yield* until(ref, (d) => d.planes?.planes[0]?.id === "new");
+      yield* until(ref, (d) => planeIds(d) === "new");
 
       ws.receive(event("plane.changed", planes("new", "next")));
-      return yield* until(ref, (d) => d.planes?.planes.length === 2);
+      return yield* until(ref, (d) => planeIds(d) === "new,next");
     }),
   );
 
-  expect(data.planes?.planes.map((p) => p.id)).toEqual(["new", "next"]);
+  expect(data.planes).toMatchObject({ kind: "listed", model: { planesDir: "/planes" } });
+});
+
+it("loads the jobs and follows them, a change in flight winning over the list", async () => {
+  const data = await run(
+    Effect.gen(function* () {
+      const { ref, ws } = yield* connect();
+      yield* replyTo(ws, "session.list", { sessions: [] });
+      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      yield* replyTo(ws, "plane.list", planes());
+      ws.receive(event("job.changed", { job: job("j1", "succeeded") }));
+      yield* Effect.sleep("20 millis");
+      yield* replyTo(ws, "job.list", { jobs: [job("j1", "running"), job("j2", "running")] });
+      yield* until(ref, (d) => d.jobs !== undefined);
+
+      ws.receive(event("job.removed", { job: "j2" }));
+      return yield* until(ref, (d) => d.jobs?.size === 1);
+    }),
+  );
+
+  expect([...(data.jobs?.values() ?? [])]).toMatchObject([
+    { id: "j1", status: { state: "succeeded" } },
+  ]);
+});
+
+it("follows the watched job's log, watching it again on each connection", async () => {
+  const { log, watches, stopped } = await run(
+    Effect.gen(function* () {
+      const count = FakeWebSocket.opened.length;
+      const state = yield* makeDaemonState("box");
+      // Before the daemon is connected: the connection watches it once up.
+      yield* state.watchJob("j1");
+      const ws = yield* FakeWebSocket.next(count);
+      yield* ws.reply(0, HELLO);
+      yield* replyTo(ws, "job.watch", {});
+      ws.receive(event("job.log", { job: "j1", lines: ["fetching"], dropped: 2 }));
+      ws.receive(event("job.log", { job: "j9", lines: ["other"] }));
+      ws.receive(event("job.log", { job: "j1", lines: ["done"] }));
+      const log = (yield* until(state.ref, (d) => d.jobLog?.lines.length === 2)).jobLog;
+
+      const stop = yield* Effect.forkChild(state.watchJob(null));
+      yield* replyTo(ws, "job.watch", {}, 1);
+      yield* Fiber.join(stop);
+      const stopped = (yield* SubscriptionRef.get(state.ref)).jobLog;
+      const watches = ws.sent
+        .map((m) => JSON.parse(m))
+        .filter((m) => m.method === "job.watch")
+        .map((m) => m.params);
+      return { log, watches, stopped };
+    }),
+  );
+
+  expect(log).toEqual({ job: "j1", lines: ["fetching", "done"], dropped: 2 });
+  expect(watches).toEqual([{ jobs: ["j1"] }, { jobs: [] }]);
+  expect(stopped).toBeUndefined();
 });
 
 // A daemon state on a fresh socket, past the hello.
-const connect = () =>
+const connect = (hello: unknown = HELLO) =>
   Effect.gen(function* () {
     const count = FakeWebSocket.opened.length;
     const state = yield* makeDaemonState("box");
     const ws = yield* FakeWebSocket.next(count);
-    yield* ws.reply(0, HELLO);
+    yield* ws.reply(0, hello);
     return { state, ref: state.ref, ws };
   });
 
+// A daemon state past its first lists.
+const loaded = () =>
+  Effect.gen(function* () {
+    const connected = yield* connect();
+    const { ws, ref } = connected;
+    yield* replyTo(ws, "session.list", { sessions: [] });
+    yield* replyTo(ws, "agent.list", { agents: [], kinds: [CLAUDE] });
+    yield* replyTo(ws, "job.list", { jobs: [] });
+    yield* replyTo(ws, "plane.list", planes("feat"));
+    yield* until(ref, (d) => d.planes !== undefined && d.jobs !== undefined);
+    return connected;
+  });
+
+const planeIds = (data: DaemonStateData) =>
+  data.planes?.kind === "listed" ? data.planes.model.planes.map((p) => p.id).join(",") : undefined;
+
 const event = (method: string, params: unknown) => ({ jsonrpc: "2.0", method, params });
 
-// Waits for the request of `method`, as the calls run concurrently.
-const requestOf = (ws: FakeWebSocket, method: string) =>
+// Waits for the `nth` request of `method` (from 0), as the calls run concurrently.
+const requestOf = (ws: FakeWebSocket, method: string, nth = 0) =>
   Effect.gen(function* () {
-    for (let index = 0; ; index++) {
+    for (let index = 0, seen = 0; ; index++) {
       const request = yield* ws.request(index);
-      if (request.method === method) return index;
+      if (request.method === method && seen++ === nth) return index;
     }
   });
 
-const replyTo = (ws: FakeWebSocket, method: string, result: unknown) =>
-  Effect.flatMap(requestOf(ws, method), (index) => ws.reply(index, result));
+const replyTo = (ws: FakeWebSocket, method: string, result: unknown, nth = 0) =>
+  Effect.flatMap(requestOf(ws, method, nth), (index) => ws.reply(index, result));
 
-const errorTo = (ws: FakeWebSocket, method: string, error: { code: number; message: string }) =>
-  Effect.flatMap(requestOf(ws, method), (index) => ws.replyError(index, error));
+const errorTo = (
+  ws: FakeWebSocket,
+  method: string,
+  error: { code: number; message: string; data?: unknown },
+) => Effect.flatMap(requestOf(ws, method), (index) => ws.replyError(index, error));
 
 const until = (
   ref: SubscriptionRef.SubscriptionRef<DaemonStateData>,
