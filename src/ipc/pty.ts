@@ -1,5 +1,5 @@
 /**
- * The raw half of the terminal transport (ADR 0003), which specta can't type:
+ * The raw half of the terminal transport, which specta can't type:
  * output arrives as `ArrayBuffer` frames on a `Channel`, and input goes out as
  * a raw request body with the session id in a header.
  */

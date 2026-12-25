@@ -1,5 +1,5 @@
 /**
- * File tabs (ADR 0008): a frontend-only Tab kind showing one file of a plane,
+ * File tabs: a frontend-only Tab kind showing one file of a plane,
  * as a diff or plain contents. Never saved, never restored.
  */
 

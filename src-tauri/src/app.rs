@@ -1,5 +1,5 @@
 //! The backend's state, owned in one place: the plane list, session tabs,
-//! agents and creates mirrored from the daemon (ADR 0028), and the sidebar
+//! agents and creates mirrored from the daemon, and the sidebar
 //! model merged from them.
 
 use std::collections::{BTreeMap, BTreeSet};

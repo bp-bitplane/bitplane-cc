@@ -1,4 +1,4 @@
-//! Plane creation as daemon jobs (sessiond ADR 0034): `plane.create` starts
+//! Plane creation as daemon jobs: `plane.create` starts
 //! one, and every job of that kind is mirrored from `job.list` and the job
 //! events, its log through `job.watch`. A create therefore outlives cc, and
 //! a relaunch shows it with its log tail and the client that started it.

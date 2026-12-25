@@ -1,5 +1,5 @@
-//! The sidebar's planes and drafts, mirrored from the daemon's plane module
-//! (sessiond ADR 0033): `plane.list` on every connection, then every
+//! The sidebar's planes and drafts, mirrored from the daemon's plane module:
+//! `plane.list` on every connection, then every
 //! `plane.changed`; refresh, projects and drafts go through it too.
 
 use std::collections::BTreeSet;

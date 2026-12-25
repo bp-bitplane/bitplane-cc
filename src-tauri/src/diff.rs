@@ -1,4 +1,4 @@
-//! What a File tab shows, computed from two blobs (ADR 0009): a unified
+//! What a File tab shows, computed from two blobs: a unified
 //! patch, or why there is none. Pure: the blobs come from the daemon.
 
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,5 @@
 //! Source control: the repos in a plane and their status, read by the
-//! daemon's git module (sessiond ADR 0032).
+//! daemon's git module.
 
 use std::path::{Path, PathBuf};
 

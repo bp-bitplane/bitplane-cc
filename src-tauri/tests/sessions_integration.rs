@@ -21,7 +21,7 @@ use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-/// The daemon's per-attachment window (sessiond ADR 0026).
+/// The daemon's per-attachment window.
 const WINDOW: u64 = 128 * 1024;
 
 #[tokio::test(flavor = "multi_thread")]

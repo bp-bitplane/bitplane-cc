@@ -1,6 +1,6 @@
-//! Session tabs (ADR 0028): one per daemon session, mirrored from
+//! Session tabs: one per daemon session, mirrored from
 //! `session.list` and the session events, and the relay between each tab's
-//! webview channel and its daemon attachment (ADR 0003, amended).
+//! webview channel and its daemon attachment.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

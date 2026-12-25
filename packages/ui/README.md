@@ -1,6 +1,6 @@
 # @bitplane/ui
 
-cc's design system: tokens for the dark and light themes, the accent derivation, primitives and cc patterns. ADR 0037 records why it is built on shadcn/ui, Base UI and Tailwind. It is consumed as TypeScript source, with no build step.
+cc's design system: tokens for the dark and light themes, the accent derivation, primitives and cc patterns. It is built on shadcn/ui, Base UI and Tailwind: the components are copied from shadcn/ui, and we own and restyle the source. It is consumed as TypeScript source, with no build step.
 
 ## Use it
 
