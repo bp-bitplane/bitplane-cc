@@ -2,23 +2,11 @@
 
 A desktop workspace for bitplane: pick a plane, work in terminal sessions rooted in it.
 
+Terms the whole stack shares, such as plane, member, session, agent and daemon restart, are defined in the [protocol's glossary](https://protocol.bitplane.cloud/reference/glossary) (`GLOSSARY.md` in `bitplane-protocol`). This file defines only cc's own terms.
+
+cc narrows one of them: every session it shows belongs to exactly one plane, and a session it creates starts in the plane root.
+
 ## Language
-
-**Plane**:
-A bitplane plane, used exactly as bitplane defines it: a named set of git worktrees sharing one lifecycle, living in its own plane directory.
-_Avoid_: Workspace, project
-
-**Member**:
-A bitplane member, used exactly as bitplane defines it: one git worktree belonging to a plane.
-_Avoid_: Worktree (on its own), project, repo (when meaning a plane's member)
-
-**Plane root**:
-The plane's directory; every new session starts here.
-_Avoid_: Plane path, plane folder
-
-**Session**:
-One process with its own terminal, belonging to exactly one plane: a shell, or the agent itself in an agent terminal; the host's session daemon owns it, so it outlives cc.
-_Avoid_: Terminal, shell, tab
 
 **Tab**:
 One entry in a plane's tab bar: a session tab or a file tab.
@@ -40,14 +28,6 @@ _Avoid_: Title (that is the program's)
 A tab showing one file of a plane, as a diff or its plain contents; it exists only in the UI, is never restored, and opens as the plane's single preview until pinned.
 _Avoid_: Editor, diff tab, file view
 
-**Gone plane**:
-A plane that disappeared or was renamed while it still has open sessions; its sessions keep running.
-_Avoid_: Dead plane, orphan
-
-**Draft plane**:
-A folder in the planes directory that has no plane file yet; the app shows it and opens sessions in it like a plane, until `bp create --here` turns it into one.
-_Avoid_: Empty plane, pending plane
-
 **Recent sessions**:
 The sidebar tab listing every open session ungrouped, the one whose agent last finished a turn first.
 _Avoid_: History, activity feed
@@ -64,32 +44,9 @@ _Avoid_: Active session, running session
 A session whose shell ended with an error or never started; its tab stays open showing why, and can be restarted.
 _Avoid_: Dead session, crashed tab
 
-**Agent session**:
-One conversation of a coding agent such as Claude Code, run inside a session and resumable by its own id.
-_Avoid_: Session (when meaning the agent's conversation), chat
-
-**Agent link**:
-The record of which agent session a session last ran; restoring the session resumes that agent session.
-_Avoid_: Agent binding, resume token
-
-**Agent**:
-The daemon's live record of one agent session: its kind, state, cwd, last error, tracking and the session it runs in.
-
-**Agent state**:
-Whether an agent is working or its conversation ended: resuming, idle, busy, waiting or exited.
-_Avoid_: Busy session, Exited session (those are about a session's terminal, not the agent's turn or conversation)
-
-**Agent terminal**:
-A session whose PTY child is the agent itself, such as `claude`, with no shell.
-_Avoid_: Claude terminal (except for the agent terminal of the claude kind)
-
 **Restore**:
 Bringing the sessions back after the session daemon itself restarted, each with a fresh shell in its plane, or its agent relaunched on its agent session.
 _Avoid_: Reattach (relaunching cc or reloading reattaches to the running sessions, with a snapshot), persist
-
-**Daemon restart**:
-Stopping the session daemon on request so a new daemon instance starts and restores every session; it is how saved settings and newly installed tools take effect.
-_Avoid_: Restart (alone; that is restarting an exited session), reload
 
 **Sidebar**:
 The resizable plane list on the left edge, where planes and their tabs are picked.
