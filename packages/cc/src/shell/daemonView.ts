@@ -17,7 +17,13 @@ export interface PlaneView {
   readonly plane: string | null;
   readonly kind: PlaneKind;
   readonly findings: readonly string[];
-  readonly tabs: readonly PlaneTab[];
+  readonly tabs: readonly TabView[];
+}
+
+export interface TabView extends PlaneTab {
+  readonly seq: number;
+  // When its session last replied, in epoch ms; 0 for never.
+  readonly lastActiveAt: number;
 }
 
 // A host's planes from its last `bp list`, by id, each with its sessions in creation order;
@@ -74,10 +80,12 @@ const KINDS: Record<PlanesModel["planes"][number]["kind"], PlaneKind | undefined
 
 const EMPTY: DaemonView = { planes: [], kinds: [], agents: [] };
 
-function tabView(session: Session): PlaneTab {
+function tabView(session: Session): TabView {
   return {
     id: session.id,
     label: session.name ?? session.title ?? session.foreground ?? "shell",
     kind: session.agent?.kind ?? null,
+    seq: session.seq,
+    lastActiveAt: session.lastActiveAt,
   };
 }

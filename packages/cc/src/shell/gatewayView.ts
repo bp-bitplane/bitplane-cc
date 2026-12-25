@@ -32,7 +32,7 @@ export function gatewayView<E>(result: AsyncResult.AsyncResult<GatewayStateData,
   });
 }
 
-function hostView(host: GatewayHost): HostView {
+export function hostView(host: GatewayHost): HostView {
   const { status } = host;
   return {
     id: host.id,

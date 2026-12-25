@@ -52,8 +52,8 @@ it("groups sessions by root, in creation order, until the planes load", () => {
       kind: "ready",
       findings: [],
       tabs: [
-        { id: "s1", label: "shell", kind: "claude" },
-        { id: "s3", label: "tests", kind: null },
+        { id: "s1", label: "shell", kind: "claude", seq: 1, lastActiveAt: 0 },
+        { id: "s3", label: "tests", kind: null, seq: 3, lastActiveAt: 0 },
       ],
     },
     {
@@ -62,7 +62,7 @@ it("groups sessions by root, in creation order, until the planes load", () => {
       plane: null,
       kind: "ready",
       findings: [],
-      tabs: [{ id: "s2", label: "vim", kind: null }],
+      tabs: [{ id: "s2", label: "vim", kind: null, seq: 2, lastActiveAt: 0 }],
     },
   ]);
   expect(view.kinds).toEqual([{ kind: "claude", available: true, error: null }]);
