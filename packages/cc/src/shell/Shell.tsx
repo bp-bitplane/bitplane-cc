@@ -1,12 +1,10 @@
-import { CommandPalette, KindIcon, MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
-import { useState } from "react";
+import { MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { detectPlatform, type Platform } from "../keymap";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
-import type { DaemonView, PlaneView } from "./daemonView";
+import type { DaemonView } from "./daemonView";
 import { HostsSidebar, type SidebarActions } from "./HostsSidebar";
-import { type LauncherItem, launcherItems } from "./launcherView";
 import { type MainActions, MainScreen } from "./MainScreen";
 import type { MainView } from "./mainView";
 import { type HostsView, type RecentGroupView, sessionOverlay } from "./sidebarView";
@@ -14,7 +12,7 @@ import { type HostsView, type RecentGroupView, sessionOverlay } from "./sidebarV
 /**
  * The cc window: the Sidebar with the planes of `hosts` the filter shows, from their daemons in
  * `daemons`, or their sessions under Recent; and the main area with its banners and `main`'s
- * screen, from which the Launcher starts a session in the selected plane through `onStart`.
+ * screen.
  */
 export function Shell({
   hosts = NO_HOSTS,
@@ -27,7 +25,6 @@ export function Shell({
   selected = null,
   activeTab = {},
   platform = detectPlatform(),
-  onStart,
   actions = {},
 }: {
   hosts?: HostsView;
@@ -40,11 +37,8 @@ export function Shell({
   selected?: SelectedPlane | null;
   activeTab?: UiStateData["activeTab"];
   platform?: Platform;
-  onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
-  actions?: Omit<MainActions, "onNewSession"> & BannerActions & Omit<SidebarActions, "onRefresh">;
+  actions?: MainActions & BannerActions & Omit<SidebarActions, "onRefresh">;
 }) {
-  const [launching, setLaunching] = useState(false);
-
   const daemon = selected && daemons.get(selected.hostId);
   const plane = daemon?.planes.find((p) => p.id === selected?.planeId);
   const overlay =
@@ -76,65 +70,11 @@ export function Shell({
           gatewayUrl={gatewayUrl}
           root={plane?.root}
           platform={platform}
-          actions={{ ...actions, onNewSession: () => setLaunching(true) }}
+          actions={actions}
         />
         {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
       </MainArea>
-      {selected && daemon && plane && (
-        <Launcher
-          open={launching}
-          planeId={plane.id}
-          items={launcherItems(daemon, plane)}
-          onClose={() => setLaunching(false)}
-          onPick={(item) => {
-            setLaunching(false);
-            onStart?.(selected.hostId, plane, item);
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-/** What can be started in a plane: type to filter, ↑/↓ to move, Enter to start. */
-function Launcher({
-  open,
-  planeId,
-  items,
-  onClose,
-  onPick,
-}: {
-  open: boolean;
-  planeId: string;
-  items: readonly LauncherItem[];
-  onClose: () => void;
-  onPick: (item: LauncherItem) => void;
-}) {
-  const label = `Start in ${planeId}`;
-  return (
-    <CommandPalette
-      open={open}
-      onOpenChange={(next) => !next && onClose()}
-      label={label}
-      placeholder={`${label}…`}
-      emptyText="Nothing matches"
-      groups={[
-        {
-          id: "start",
-          items: items.map((item) => ({
-            id: item.id,
-            label: item.label,
-            icon: <KindIcon kind={item.kind} />,
-            disabled: item.disabled,
-            reason: item.reason,
-          })),
-        },
-      ]}
-      onPick={({ id }) => {
-        const item = items.find((i) => i.id === id);
-        if (item) onPick(item);
-      }}
-    />
   );
 }
 

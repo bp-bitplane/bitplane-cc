@@ -1,6 +1,6 @@
 import type { Job, PlaneRow } from "@bitplane/protocol/schema";
 import { Option, Schema } from "effect";
-import type { DaemonStateData } from "../state/DaemonState";
+import type { DaemonStateData, WatchedLog } from "../state/DaemonState";
 import type { SelectedPlane } from "../state/UiState";
 import type { GatewayView } from "./gatewayView";
 
@@ -107,6 +107,13 @@ export function createJob(data: DaemonStateData, planeId: string): Job | undefin
   return latest;
 }
 
+/** A watched job's log as one text, saying how many earlier lines the daemon's cap dropped. */
+export function logText(log: WatchedLog): string {
+  return (
+    log.dropped > 0 ? [`[${log.dropped} earlier lines dropped]`, ...log.lines] : log.lines
+  ).join("\n");
+}
+
 const FAILED = new Set<Job["status"]["state"]>(["nothingCreated", "partial", "failed", "unknown"]);
 
 type PlaneStatus =
@@ -140,11 +147,7 @@ function createView(job: Job, data: DaemonStateData): CreateView {
   return {
     job,
     phase: CREATE_PHASES.findIndex((p) => p.phase === job.phase),
-    log:
-      log &&
-      (log.dropped > 0 ? [`[${log.dropped} earlier lines dropped]`, ...log.lines] : log.lines).join(
-        "\n",
-      ),
+    log: log && logText(log),
     startedBy: `${job.startedBy.name} ${job.startedBy.version}`,
     envelope: decodeEnvelope(createDetail(job).envelope),
   };

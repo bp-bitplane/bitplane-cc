@@ -66,8 +66,8 @@ it("selects a plane from the Sidebar", () => {
   expect(onSelect).toHaveBeenCalledWith(selected);
 });
 
-it("starts a session in the selected plane from the Launcher", async () => {
-  const onStart = vi.fn();
+it("asks for a new session in a plane without one", () => {
+  const onNewSession = vi.fn();
   render(
     <Shell
       hosts={hosts}
@@ -75,18 +75,14 @@ it("starts a session in the selected plane from the Launcher", async () => {
       gatewayUrl={url}
       main={{ screen: "noSessions", ...selected }}
       selected={selected}
-      onStart={onStart}
+      platform="mac"
+      actions={{ onNewSession }}
     />,
   );
 
+  expect(screen.getByText("Press ⌘T to start a terminal or an agent in the plane.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "New session" }));
-  fireEvent.click(await screen.findByRole("option", { name: /Claude/ }));
-
-  expect(onStart).toHaveBeenCalledWith(
-    "local",
-    feat,
-    expect.objectContaining({ agent: { kind: "claude", resume: null, cwd: null } }),
-  );
+  expect(onNewSession).toHaveBeenCalled();
 });
 
 const selected = { hostId: "local", planeId: "feat" };

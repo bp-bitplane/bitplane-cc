@@ -1,4 +1,4 @@
-import type { SessionOpenAgent } from "@bitplane/protocol/schema";
+import type { Agent, SessionOpenAgent } from "@bitplane/protocol/schema";
 import { agentKindName } from "@bitplane/ui/patterns";
 import type { DaemonView, PlaneView } from "./daemonView";
 
@@ -28,21 +28,30 @@ export function launcherItems(daemon: DaemonView, plane: PlaneView): LauncherIte
         agent: { kind: k.kind, resume: null, cwd: null },
       }),
     ),
-    ...daemon.agents
-      .filter(
-        (a) =>
-          a.state.kind === "exited" &&
-          a.session === null &&
-          (a.cwd === plane.root || a.cwd.startsWith(`${plane.root}/`)),
-      )
-      .map(
-        (a): LauncherItem => ({
-          id: `resume:${a.agentSession}`,
-          label: `Resume ${a.name ?? a.agentSession}`,
-          kind: a.kind,
-          disabled: false,
-          agent: { kind: a.kind, resume: a.agentSession, cwd: a.cwd },
-        }),
-      ),
+    ...resumableAgents(daemon, plane).map(
+      (a): LauncherItem => ({
+        id: `resume:${a.agentSession}`,
+        label: `Resume ${a.name ?? a.agentSession}`,
+        kind: a.kind,
+        disabled: false,
+        agent: resumeOf(a),
+      }),
+    ),
   ];
 }
+
+// The plane's agent sessions that ended without a tab left, which can resume where they ran.
+export function resumableAgents(daemon: DaemonView, plane: PlaneView): Agent[] {
+  return daemon.agents.filter(
+    (a) =>
+      a.state.kind === "exited" &&
+      a.session === null &&
+      (a.cwd === plane.root || a.cwd.startsWith(`${plane.root}/`)),
+  );
+}
+
+export const resumeOf = (agent: Agent): SessionOpenAgent => ({
+  kind: agent.kind,
+  resume: agent.agentSession,
+  cwd: agent.cwd,
+});
