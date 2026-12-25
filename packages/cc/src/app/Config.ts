@@ -1,5 +1,5 @@
 import { Context, Layer } from "effect";
-import { gatewayUrl } from "../gateway";
+import { gatewayUrl } from "./gatewayUrl";
 
 export class Config extends Context.Service<Config, { gatewayUrl: string }>()("bitplane/Config") {}
 

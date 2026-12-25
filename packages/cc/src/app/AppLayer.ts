@@ -1,7 +1,7 @@
 import { Layer } from "effect";
 import { Socket } from "effect/socket";
+import { DefaultGatewayState } from "../state/GatewayState";
 import { ViteConfig } from "./Config";
-import { DefaultGatewayState } from "./GatewayState";
 
 export const makeAppLayer = () => {
   const config = ViteConfig();

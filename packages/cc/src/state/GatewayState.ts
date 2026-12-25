@@ -1,7 +1,7 @@
 import type { GatewayHosts } from "@bitplane/protocol/schema";
 import { Context, Effect, Layer, Ref, Stream, SubscriptionRef } from "effect";
+import { makeGatewayClient } from "../clients/GatewayClient";
 import { backoffDelay } from "./backoff";
-import { makeGatewayClient } from "./GatewayClient";
 
 type GatewayStateData = GatewayHosts | undefined;
 

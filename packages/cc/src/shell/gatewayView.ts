@@ -2,7 +2,7 @@ import type { GatewayHost } from "@bitplane/protocol/schema";
 import type { HostError, HostState } from "@bitplane/ui/patterns";
 import { Cause, type SubscriptionRef } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import type { GatewayState } from "../effect/GatewayState";
+import type { GatewayState } from "../state/GatewayState";
 
 export type GatewayView =
   | { readonly kind: "connecting" }

@@ -1,7 +1,7 @@
 import { ErrorData, Notification, Response } from "@bitplane/protocol/schema";
 import { Context, Deferred, Effect, PubSub, Result, Schema, type Scope, Stream } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "./Config";
+import { Config } from "../app/Config";
 
 export class RpcClient extends Context.Service<
   RpcClient,
@@ -66,14 +66,14 @@ export const makeRpcClient = (path: string) =>
 
           for (const raw of result.success) {
             if (typeof raw !== "string") {
-              console.warn("Unsupported format");
+              yield* Effect.logWarning("Unsupported format");
               continue;
             }
 
             const decoded = decodeMessage(raw);
 
             if (Result.isFailure(decoded)) {
-              console.warn("Not a JSON-RPC message", decoded.failure.message);
+              yield* Effect.logWarning("Not a JSON-RPC message", decoded.failure.message);
               continue;
             }
 
@@ -88,7 +88,7 @@ export const makeRpcClient = (path: string) =>
             const def = callId === undefined ? undefined : pending.get(callId);
 
             if (callId === undefined || !def) {
-              console.warn("Unknown invocation id");
+              yield* Effect.logWarning("Unknown invocation id");
               continue;
             }
 

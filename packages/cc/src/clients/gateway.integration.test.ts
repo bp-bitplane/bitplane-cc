@@ -2,9 +2,9 @@
 import net from "node:net";
 import { Effect, Layer, type Scope, Stream, SubscriptionRef } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "./Config";
+import { Config } from "../app/Config";
+import { DefaultGatewayState, GatewayState } from "../state/GatewayState";
 import { makeDaemonClient } from "./DaemonClient";
-import { DefaultGatewayState, GatewayState } from "./GatewayState";
 import { makeRpcClient, RpcError } from "./RpcClient";
 
 // Runs against the Docker gateway of `pnpm web:gateway`; skipped when it isn't up.

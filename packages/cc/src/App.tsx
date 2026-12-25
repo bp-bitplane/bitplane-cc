@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
-import { makeAppLayer } from "./effect/AppLayer";
-import { GatewayState } from "./effect/GatewayState";
-import { gatewayUrl } from "./gateway";
+import { makeAppLayer } from "./app/AppLayer";
+import { gatewayUrl } from "./app/gatewayUrl";
 import { gatewayView } from "./shell/gatewayView";
 import { Shell } from "./shell/Shell";
+import { GatewayState } from "./state/GatewayState";
 
 const runtime = Atom.runtime(makeAppLayer());
 
