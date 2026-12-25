@@ -14,6 +14,7 @@ export default defineConfig({
   build: { target: "es2023", sourcemap: true },
   test: {
     name: "cc",
+    include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     globals: true,
     setupFiles: ["src/test/setup.ts"],

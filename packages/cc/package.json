@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc && effect-language-service diagnostics --project tsconfig.json --format text",
     "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
     "gateway:up": "docker compose -f dev/compose.yaml up --build --detach",
     "gateway:seed": "dev/seed-plane.sh",
     "gateway:down": "docker compose -f dev/compose.yaml down",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@effect/language-service": "^0.87.5",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

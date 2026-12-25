@@ -21,6 +21,22 @@ The gateway runs in its own compose project (`bitplane-cc-web`) with its own hom
 - `VITE_GATEWAY_URL` points the app at another gateway, which must allow its origin (`BPG_ALLOWED_ORIGINS`).
 - `pnpm --filter @bitplane/cc gateway:logs` follows the gateway's log; `gateway:down` stops it, keeping its volume.
 
+## End-to-end tests
+
+Playwright drives the app in Chromium against the Docker gateway above, serving it with `pnpm dev` unless a dev server already runs. The tests need the gateway up and seeded; they never start Docker.
+
+```zsh
+setopt interactivecomments
+# once: download the Chromium Playwright drives
+pnpm --filter @bitplane/cc exec playwright install chromium
+# run the tests in e2e/
+pnpm --filter @bitplane/cc e2e
+# or step through them in Playwright's UI
+pnpm --filter @bitplane/cc e2e:ui
+```
+
+Tests close the sessions they open. Planes they create take an `e2e-<timestamp>` id: the protocol can't delete a plane, so recreate the container (`gateway:down`, then `docker volume rm bitplane-cc-web_home`) to reset.
+
 ## The hello exchange
 
 "Say hello to the gateway" runs `src/hello/gatewayHello.ts`: it opens `/ws` and exchanges `gateway.hello` with plain `WebSocket` code, no Effect, and the page lists every message. A refused origin shows only as a close before the socket opened: browsers hide the HTTP 403 from JavaScript.
