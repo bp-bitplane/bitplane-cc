@@ -23,113 +23,115 @@ export class RpcError extends Schema.TaggedError<RpcError>()("RpcError", {
 // The connection closed before a reply arrived.
 export class ConnectionLost extends Schema.TaggedError<ConnectionLost>()("ConnectionLost", {}) {}
 
-export const makeRpcClient = Effect.gen(function* () {
-  const config = yield* Config;
+// A connection to `path` on the gateway, such as `/ws` or `/ws/hosts/<id>`.
+export const makeRpcClient = (path: string) =>
+  Effect.gen(function* () {
+    const config = yield* Config;
 
-  const closed = yield* Deferred.make<Result.Result<never, ConnectionLost>, never>();
+    const closed = yield* Deferred.make<Result.Result<never, ConnectionLost>, never>();
 
-  const socket = yield* Socket.makeWebSocket(`${config.gatewayUrl}/ws`);
+    const socket = yield* Socket.makeWebSocket(`${config.gatewayUrl}${path}`);
 
-  const { pull } = yield* socket.reader;
-  const { write } = yield* socket.writer;
+    const { pull } = yield* socket.reader;
+    const { write } = yield* socket.writer;
 
-  let id = 1;
+    let id = 1;
 
-  const pending = new Map<number, Deferred.Deferred<unknown, RpcError | ConnectionLost>>();
+    const pending = new Map<number, Deferred.Deferred<unknown, RpcError | ConnectionLost>>();
 
-  const notifications = yield* PubSub.unbounded<Notification>();
-  yield* Effect.addFinalizer(() => PubSub.shutdown(notifications));
+    const notifications = yield* PubSub.unbounded<Notification>();
+    yield* Effect.addFinalizer(() => PubSub.shutdown(notifications));
 
-  yield* Effect.forkScoped(
-    Effect.gen(function* () {
-      yield* Deferred.await(closed);
-
-      yield* Effect.forEach(pending.values(), (v) => Deferred.fail(v, new ConnectionLost()));
-
-      pending.clear();
-
-      yield* PubSub.shutdown(notifications);
-    }),
-  );
-
-  yield* Effect.forkScoped(
-    Effect.forever(
+    yield* Effect.forkScoped(
       Effect.gen(function* () {
-        const result = yield* Effect.result(pull);
+        yield* Deferred.await(closed);
 
-        if (Result.isFailure(result)) {
-          yield* Deferred.succeed(closed, Result.fail(new ConnectionLost()));
-          return yield* new ConnectionLost();
-        }
+        yield* Effect.forEach(pending.values(), (v) => Deferred.fail(v, new ConnectionLost()));
 
-        for (const raw of result.success) {
-          if (typeof raw !== "string") {
-            console.warn("Unsupported format");
-            continue;
-          }
+        pending.clear();
 
-          const decoded = decodeMessage(raw);
-
-          if (Result.isFailure(decoded)) {
-            console.warn("Not a JSON-RPC message", decoded.failure.message);
-            continue;
-          }
-
-          const message = decoded.success;
-
-          if ("method" in message) {
-            yield* PubSub.publish(notifications, message);
-            continue;
-          }
-
-          const callId = typeof message.id === "number" ? message.id : undefined;
-          const def = callId === undefined ? undefined : pending.get(callId);
-
-          if (callId === undefined || !def) {
-            console.warn("Unknown invocation id");
-            continue;
-          }
-
-          pending.delete(callId);
-
-          if ("error" in message) {
-            yield* Deferred.fail(def, new RpcError(message.error));
-          } else {
-            yield* Deferred.succeed(def, message.result);
-          }
-        }
+        yield* PubSub.shutdown(notifications);
       }),
-    ),
-  );
+    );
 
-  return RpcClient.of({
-    closed,
-    call: (method: string, params: unknown) =>
-      Effect.gen(function* () {
-        if (yield* Deferred.isDone(closed)) {
-          return yield* new ConnectionLost();
-        }
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.gen(function* () {
+          const result = yield* Effect.result(pull);
 
-        const callId = id++;
+          if (Result.isFailure(result)) {
+            yield* Deferred.succeed(closed, Result.fail(new ConnectionLost()));
+            return yield* new ConnectionLost();
+          }
 
-        const def = yield* Deferred.make<unknown, RpcError | ConnectionLost>();
+          for (const raw of result.success) {
+            if (typeof raw !== "string") {
+              console.warn("Unsupported format");
+              continue;
+            }
 
-        pending.set(callId, def);
+            const decoded = decodeMessage(raw);
 
-        yield* write(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: callId,
-            method,
-            params,
-          }),
-        ).pipe(Effect.catch(() => Deferred.succeed(closed, Result.fail(new ConnectionLost()))));
+            if (Result.isFailure(decoded)) {
+              console.warn("Not a JSON-RPC message", decoded.failure.message);
+              continue;
+            }
 
-        return yield* Deferred.await(def);
-      }),
-    notifications: PubSub.subscribe(notifications).pipe(Effect.map(Stream.fromSubscription)),
+            const message = decoded.success;
+
+            if ("method" in message) {
+              yield* PubSub.publish(notifications, message);
+              continue;
+            }
+
+            const callId = typeof message.id === "number" ? message.id : undefined;
+            const def = callId === undefined ? undefined : pending.get(callId);
+
+            if (callId === undefined || !def) {
+              console.warn("Unknown invocation id");
+              continue;
+            }
+
+            pending.delete(callId);
+
+            if ("error" in message) {
+              yield* Deferred.fail(def, new RpcError(message.error));
+            } else {
+              yield* Deferred.succeed(def, message.result);
+            }
+          }
+        }),
+      ),
+    );
+
+    return RpcClient.of({
+      closed,
+      call: (method: string, params: unknown) =>
+        Effect.gen(function* () {
+          if (yield* Deferred.isDone(closed)) {
+            return yield* new ConnectionLost();
+          }
+
+          const callId = id++;
+
+          const def = yield* Deferred.make<unknown, RpcError | ConnectionLost>();
+
+          pending.set(callId, def);
+
+          yield* write(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: callId,
+              method,
+              params,
+            }),
+          ).pipe(Effect.catch(() => Deferred.succeed(closed, Result.fail(new ConnectionLost()))));
+
+          return yield* Deferred.await(def);
+        }),
+      notifications: PubSub.subscribe(notifications).pipe(Effect.map(Stream.fromSubscription)),
+    });
   });
-});
 
 // A reply to a call, or a notification.
 const decodeMessage = Schema.decodeUnknownResult(

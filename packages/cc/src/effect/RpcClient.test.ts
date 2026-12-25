@@ -223,7 +223,7 @@ it("closes the socket when its scope closes", async () => {
 });
 
 const connect = Effect.gen(function* () {
-  const client = yield* makeRpcClient;
+  const client = yield* makeRpcClient("/ws");
   const ws = FakeWebSocket.last;
   if (!ws) throw new Error("no WebSocket was opened");
   return { client, ws };

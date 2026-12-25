@@ -21,7 +21,7 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
     const result = await run(
       `ws://${GATEWAY.host}:${GATEWAY.port}`,
       Effect.gen(function* () {
-        const client = yield* makeRpcClient;
+        const client = yield* makeRpcClient("/ws");
         return yield* client.call("gateway.hello", hello);
       }),
     );
@@ -33,7 +33,7 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
     const error = await run(
       `ws://${GATEWAY.host}:${GATEWAY.port}`,
       Effect.gen(function* () {
-        const client = yield* makeRpcClient;
+        const client = yield* makeRpcClient("/ws");
         yield* client.call("gateway.hello", hello);
         return yield* Effect.flip(client.call("no.such.method", {}));
       }),

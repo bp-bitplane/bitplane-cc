@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { Effect, Fiber, Stream } from "effect";
 import { FakeWebSocket, failureOf, GATEWAY_HELLO, run } from "../test/fakeWebSocket";
-import { BadReply, makeGatewayClient } from "./GatewayClient";
+import { makeGatewayClient } from "./GatewayClient";
+import { BadReply } from "./rpcMethods";
 
 const BOX = { id: "box", run: "user", transport: "system", status: { state: "ready" } };
 
@@ -39,7 +40,7 @@ it("decodes the watched hosts", async () => {
   const hosts = await run(
     Effect.gen(function* () {
       const { ws, gateway } = yield* connect;
-      const watch = yield* Effect.forkChild(gateway.hostsWatch);
+      const watch = yield* Effect.forkChild(gateway.hosts.watch);
       const request = yield* ws.reply(1, { hosts: [{ ...BOX, transport: "tunnel" }] });
       expect(request.method).toBe("gateway.hosts.watch");
       return yield* Fiber.join(watch);
@@ -56,7 +57,7 @@ it("fails a call whose reply doesn't decode", async () => {
   const error = await run(
     Effect.gen(function* () {
       const { ws, gateway } = yield* connect;
-      const watch = yield* Effect.forkChild(Effect.flip(gateway.hostsWatch));
+      const watch = yield* Effect.forkChild(Effect.flip(gateway.hosts.watch));
       yield* ws.reply(1, { hosts: 1 });
       return yield* Fiber.join(watch);
     }),
@@ -70,7 +71,7 @@ it("streams host changes, skipping other events and bad ones", async () => {
   const changes = await run(
     Effect.gen(function* () {
       const { ws, gateway } = yield* connect;
-      const changes = yield* gateway.hostsChanged;
+      const changes = yield* gateway.hosts.changed;
       ws.receive({ jsonrpc: "2.0", method: "gateway.other", params: { hosts: [] } });
       ws.receive({ jsonrpc: "2.0", method: "gateway.hosts.changed", params: { hosts: 1 } });
       ws.receive({ jsonrpc: "2.0", method: "gateway.hosts.changed", params: { hosts: [BOX] } });
@@ -88,7 +89,7 @@ it("sends a restart and returns nothing", async () => {
   const { request, result } = await run(
     Effect.gen(function* () {
       const { ws, gateway } = yield* connect;
-      const restart = yield* Effect.forkChild(gateway.hostsRestart({ id: "box" }));
+      const restart = yield* Effect.forkChild(gateway.hosts.restart({ id: "box" }));
       const request = yield* ws.reply(1, {});
       return { request, result: yield* Fiber.join(restart) };
     }),

@@ -24,9 +24,9 @@ export const DefaultGatewayState = Layer.effect(
         const gateway = yield* makeGatewayClient;
 
         // Subscribed before the watch, so no change after its reply is missed.
-        const changes = yield* gateway.hostsChanged;
+        const changes = yield* gateway.hosts.changed;
 
-        yield* SubscriptionRef.set(ref, yield* gateway.hostsWatch);
+        yield* SubscriptionRef.set(ref, yield* gateway.hosts.watch);
         yield* Ref.set(attempts, 0);
 
         // Ends when the connection closes.
