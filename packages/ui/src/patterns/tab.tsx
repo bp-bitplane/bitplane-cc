@@ -128,13 +128,13 @@ export function TabBar({
   return (
     <div
       data-tauri-drag-region
-      className={cn(
-        "flex h-bar shrink-0 items-stretch overflow-x-auto border-b bg-background px-2 [scrollbar-width:none]",
-        className,
-      )}
+      className={cn("flex h-bar shrink-0 items-stretch border-b bg-background px-2", className)}
     >
-      <div role="tablist" className="flex items-stretch gap-0.5" {...props}>
-        {children}
+      {/* Only the tabs scroll; the new-session button and `trailing` stay in view. */}
+      <div className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <div role="tablist" className="flex items-stretch gap-0.5" {...props}>
+          {children}
+        </div>
       </div>
       {onNewSession && (
         <IconButton
@@ -143,7 +143,7 @@ export function TabBar({
           disabled={newSessionDisabled}
           tabIndex={-1}
           onClick={onNewSession}
-          className="h-full w-auto px-3"
+          className="h-full w-auto shrink-0 px-3"
         >
           <Plus />
         </IconButton>
