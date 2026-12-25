@@ -1,13 +1,21 @@
 import { Layer } from "effect";
 import { Socket } from "effect/socket";
+import { DefaultDaemonStates } from "../state/DaemonStates";
 import { DefaultGatewayState } from "../state/GatewayState";
 import { ViteConfig } from "./Config";
 
 export const makeAppLayer = () => {
   const config = ViteConfig();
 
-  return DefaultGatewayState.pipe(
+  const gatewayState = DefaultGatewayState.pipe(
     Layer.provide(config),
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   );
+
+  const daemonState = DefaultDaemonStates.pipe(
+    Layer.provide(config),
+    Layer.provide(Socket.layerWebSocketConstructorGlobal),
+  );
+
+  return Layer.empty.pipe(Layer.provideMerge(daemonState), Layer.provideMerge(gatewayState));
 };
