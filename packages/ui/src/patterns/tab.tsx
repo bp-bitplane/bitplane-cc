@@ -63,8 +63,13 @@ export function Tab({
           )}
         >
           {slot}
-          <span className="truncate">{label}</span>
-          {suffix && <span className="ml-1.5 shrink-0 text-muted-foreground">{suffix}</span>}
+          {/* The name keeps its width up to the whole space; only the suffix gives way. */}
+          <span className="flex min-w-0">
+            <span className="max-w-full shrink-0 truncate">{label}</span>
+            {suffix && (
+              <span className="ml-1.5 min-w-0 truncate text-muted-foreground">{suffix}</span>
+            )}
+          </span>
         </button>
       )}
       {onClose && (
