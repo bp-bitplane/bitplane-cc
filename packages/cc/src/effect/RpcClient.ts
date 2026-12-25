@@ -1,4 +1,5 @@
-import { Context, Deferred, Effect, Result, Schema } from "effect";
+import { ErrorData, Notification, Response } from "@bitplane/protocol/schema";
+import { Context, Deferred, Effect, PubSub, Result, Schema, type Scope, Stream } from "effect";
 import { Socket } from "effect/socket";
 import { Config } from "./Config";
 
@@ -7,6 +8,8 @@ export class RpcClient extends Context.Service<
   {
     closed: Deferred.Deferred<Result.Result<never, ConnectionLost>, never>;
     call: (method: string, params?: unknown) => Effect.Effect<unknown, RpcError | ConnectionLost>;
+    // The notifications that arrive from now on; the stream ends when the connection closes.
+    notifications: Effect.Effect<Stream.Stream<Notification>, never, Scope.Scope>;
   }
 >()("bitplane/RpcClient") {}
 
@@ -14,7 +17,7 @@ export class RpcClient extends Context.Service<
 export class RpcError extends Schema.TaggedError<RpcError>()("RpcError", {
   code: Schema.Number,
   message: Schema.String,
-  data: Schema.optional(Schema.Unknown),
+  data: Schema.NullOr(ErrorData),
 }) {}
 
 // The connection closed before a reply arrived.
@@ -34,6 +37,9 @@ export const makeRpcClient = Effect.gen(function* () {
 
   const pending = new Map<number, Deferred.Deferred<unknown, RpcError | ConnectionLost>>();
 
+  const notifications = yield* PubSub.unbounded<Notification>();
+  yield* Effect.addFinalizer(() => PubSub.shutdown(notifications));
+
   yield* Effect.forkScoped(
     Effect.gen(function* () {
       yield* Deferred.await(closed);
@@ -41,6 +47,8 @@ export const makeRpcClient = Effect.gen(function* () {
       yield* Effect.forEach(pending.values(), (v) => Deferred.fail(v, new ConnectionLost()));
 
       pending.clear();
+
+      yield* PubSub.shutdown(notifications);
     }),
   );
 
@@ -60,54 +68,35 @@ export const makeRpcClient = Effect.gen(function* () {
             continue;
           }
 
-          const parseResult = Result.try({
-            try: () => JSON.parse(raw),
-            catch: () => undefined,
-          });
+          const decoded = decodeMessage(raw);
 
-          if (
-            Result.isFailure(parseResult) ||
-            typeof parseResult.success !== "object" ||
-            !parseResult.success
-          ) {
-            console.warn("Malformed JSON");
+          if (Result.isFailure(decoded)) {
+            console.warn("Not a JSON-RPC message", decoded.failure.message);
             continue;
           }
 
-          const parsed = parseResult.success;
+          const message = decoded.success;
 
-          if (!("id" in parsed)) {
-            console.warn("Missing id");
+          if ("method" in message) {
+            yield* PubSub.publish(notifications, message);
             continue;
           }
 
-          const def = pending.get(parsed.id);
+          const callId = typeof message.id === "number" ? message.id : undefined;
+          const def = callId === undefined ? undefined : pending.get(callId);
 
-          if (!def) {
+          if (callId === undefined || !def) {
             console.warn("Unknown invocation id");
             continue;
           }
 
-          if ("result" in parsed) {
-            yield* Deferred.succeed(def, parsed.result);
-            pending.delete(parsed.id);
-            continue;
-          }
+          pending.delete(callId);
 
-          if ("error" in parsed) {
-            yield* Deferred.fail(
-              def,
-              new RpcError({
-                code: parsed.error.code,
-                message: parsed.error.message,
-                data: parsed.error.data,
-              }),
-            );
-            pending.delete(parsed.id);
-            continue;
+          if ("error" in message) {
+            yield* Deferred.fail(def, new RpcError(message.error));
+          } else {
+            yield* Deferred.succeed(def, message.result);
           }
-
-          console.warn("Unrecognized format");
         }
       }),
     ),
@@ -138,7 +127,11 @@ export const makeRpcClient = Effect.gen(function* () {
 
         return yield* Deferred.await(def);
       }),
+    notifications: PubSub.subscribe(notifications).pipe(Effect.map(Stream.fromSubscription)),
   });
 });
 
-// export const DefaultRpcClient = Layer.effect(RpcClient, Effect.gen());
+// A reply to a call, or a notification.
+const decodeMessage = Schema.decodeUnknownResult(
+  Schema.fromJsonString(Schema.Union([Response, Notification])),
+);

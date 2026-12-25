@@ -1,17 +1,6 @@
 // @vitest-environment node
-import {
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  Layer,
-  Option,
-  Result,
-  type Scope,
-  type Supervisor,
-} from "effect";
-import { Socket } from "effect/socket";
-import { Config } from "./Config";
+import { Deferred, Effect, Fiber, Result, Stream, type Supervisor } from "effect";
+import { FakeWebSocket, failureOf, run } from "../test/fakeWebSocket";
 import { ConnectionLost, makeRpcClient, RpcError } from "./RpcClient";
 
 it("matches replies to calls by id, in any order", async () => {
@@ -73,6 +62,75 @@ it("fails a call with the server's error reply", async () => {
 
   expect(error).toBeInstanceOf(RpcError);
   expect(error).toMatchObject({ code: -32601, message: "method not found" });
+});
+
+it("decodes the protocol part of an error reply", async () => {
+  const error = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      const call = yield* Effect.forkChild(Effect.flip(client.call("session.attach")));
+      const request = yield* ws.request(0);
+      ws.receive({
+        jsonrpc: "2.0",
+        id: request.id,
+        error: { code: -32000, message: "no such session", data: { code: "UNKNOWN_SESSION" } },
+      });
+      return yield* Fiber.join(call);
+    }),
+  );
+
+  expect(error).toMatchObject({ code: -32000, data: { code: "UNKNOWN_SESSION" } });
+});
+
+it("delivers notifications to every subscriber, in order", async () => {
+  const [first, second] = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      const first = yield* client.notifications;
+      const second = yield* client.notifications;
+      ws.receive({ jsonrpc: "2.0", method: "one", params: { n: 1 } });
+      ws.receive({ jsonrpc: "2.0", method: "two" });
+      const take = (stream: typeof first) => Stream.runCollect(Stream.take(stream, 2));
+      return [yield* take(first), yield* take(second)];
+    }),
+  );
+
+  const expected = [
+    { jsonrpc: "2.0", method: "one", params: { n: 1 } },
+    { jsonrpc: "2.0", method: "two", params: null },
+  ];
+  expect(first).toEqual(expected);
+  expect(second).toEqual(expected);
+});
+
+it("delivers only notifications that arrive after subscribing", async () => {
+  const method = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      ws.receive({ jsonrpc: "2.0", method: "before" });
+      yield* Effect.sleep("10 millis"); // the read loop handles it
+      const notifications = yield* client.notifications;
+      ws.receive({ jsonrpc: "2.0", method: "after" });
+      const [first] = yield* Stream.runCollect(Stream.take(notifications, 1));
+      return first?.method;
+    }),
+  );
+
+  expect(method).toBe("after");
+});
+
+it("ends notification streams when the connection drops", async () => {
+  const received = await run(
+    Effect.gen(function* () {
+      const { client, ws } = yield* connect;
+      const notifications = yield* client.notifications;
+      ws.receive({ jsonrpc: "2.0", method: "last" });
+      ws.drop();
+      return yield* Stream.runCollect(notifications);
+    }),
+  );
+
+  expect(received.map((n) => n.method)).toEqual(["last"]);
 });
 
 it("skips what it can't use and keeps reading", async () => {
@@ -164,74 +222,9 @@ it("closes the socket when its scope closes", async () => {
   expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
 });
 
-/** An open WebSocket that records what is sent and lets a test play the server. */
-class FakeWebSocket extends EventTarget {
-  static readonly CLOSED = 3;
-  static last: FakeWebSocket | undefined;
-  readyState = 1;
-  readonly sent: string[] = [];
-
-  constructor(readonly url: string) {
-    super();
-    FakeWebSocket.last = this;
-  }
-
-  send(data: string) {
-    this.sent.push(data);
-  }
-
-  close(code = 1000, reason = "") {
-    if (this.readyState === FakeWebSocket.CLOSED) return;
-    this.readyState = FakeWebSocket.CLOSED;
-    this.dispatchEvent(Object.assign(new Event("close"), { code, reason, wasClean: true }));
-  }
-
-  /** The server hangs up. */
-  drop() {
-    this.close(1006, "gone");
-  }
-
-  receive(message: unknown) {
-    const data =
-      typeof message === "string" || message instanceof Uint8Array
-        ? message
-        : JSON.stringify(message);
-    this.dispatchEvent(Object.assign(new Event("message"), { data }));
-  }
-
-  /** Waits until the `index`th request (from 0) was sent, and returns it parsed. */
-  request(index: number): Effect.Effect<{ id: number; method: string; params?: unknown }> {
-    const sent = this.sent;
-    return Effect.gen(function* () {
-      while (sent.length <= index) yield* Effect.sleep("1 millis");
-      return JSON.parse(sent[index] ?? "");
-    });
-  }
-}
-
 const connect = Effect.gen(function* () {
   const client = yield* makeRpcClient;
   const ws = FakeWebSocket.last;
   if (!ws) throw new Error("no WebSocket was opened");
   return { client, ws };
 });
-
-const fakeSocket = Layer.mergeAll(
-  Layer.succeed(Config, { gatewayUrl: "ws://gateway.test" }),
-  Layer.succeed(
-    Socket.WebSocketConstructor,
-    (url) => new FakeWebSocket(url) as unknown as Socket.WebSocketLike,
-  ),
-);
-
-function run<A, E>(
-  effect: Effect.Effect<A, E, Scope.Scope | Config | Socket.WebSocketConstructor>,
-): Promise<A> {
-  return Effect.runPromise(
-    effect.pipe(Effect.scoped, Effect.provide(fakeSocket), Effect.timeout("2 seconds")),
-  );
-}
-
-function failureOf<A, E>(exit: Exit.Exit<A, E>): E | undefined {
-  return Option.getOrUndefined(Exit.findErrorOption(exit));
-}
