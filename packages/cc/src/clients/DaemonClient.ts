@@ -40,7 +40,7 @@ import {
 import { Effect } from "effect";
 import { CLIENT } from "./GatewayClient";
 import { makeRpcClient } from "./RpcClient";
-import { type Params, rpcMethods } from "./rpcMethods";
+import { type Params, rpcMethods, tagErrors } from "./rpcMethods";
 
 // A connection to the daemon of gateway host `hostId` that has said hello;
 // it closes with its scope. Attachments are missing: their output comes as
@@ -74,19 +74,24 @@ export const makeDaemonClient = (hostId: string) =>
         dismiss: (params: Params<typeof JobRef>) => callVoid("job.dismiss", params),
         changed: event("job.changed", JobChanged),
         removed: event("job.removed", JobRef),
+        // `changed` and `removed` in one stream, so their order holds.
+        events: events({ "job.changed": JobChanged, "job.removed": JobRef }),
         log: event("job.log", JobLog),
       },
       session: {
         list: call("session.list", SessionListResult),
         open: (params: Params<typeof SessionOpenParams>) =>
-          call("session.open", SessionResult, params),
-        close: (params: Params<typeof SessionRef>) => callVoid("session.close", params),
+          call("session.open", SessionResult, params).pipe(tagErrors("NOT_FOUND", "AGENT_LIVE")),
+        close: (params: Params<typeof SessionRef>) =>
+          callVoid("session.close", params).pipe(tagErrors("UNKNOWN_SESSION")),
         restart: (params: Params<typeof SessionRef>) =>
-          call("session.restart", SessionResult, params),
+          call("session.restart", SessionResult, params).pipe(
+            tagErrors("UNKNOWN_SESSION", "ROOT_GONE"),
+          ),
         busy: (params: Params<typeof SessionRef>) =>
-          call("session.busy", SessionBusyResult, params),
+          call("session.busy", SessionBusyResult, params).pipe(tagErrors("UNKNOWN_SESSION")),
         rename: (params: Params<typeof SessionRenameParams>) =>
-          call("session.rename", SessionResult, params),
+          call("session.rename", SessionResult, params).pipe(tagErrors("UNKNOWN_SESSION")),
         changed: event("session.changed", SessionResult),
         removed: event("session.removed", SessionRef),
         // `changed` and `removed` in one stream, so their order holds.
@@ -119,13 +124,13 @@ export const makeDaemonClient = (hostId: string) =>
       plane: {
         list: call("plane.list", PlanesModel),
         refresh: callVoid("plane.refresh"),
-        projects: call("plane.projects", PlaneProjectsResult),
+        projects: call("plane.projects", PlaneProjectsResult).pipe(tagErrors("BP_REFUSED")),
         createDraft: (params: Params<typeof PlaneCreateDraftParams>) =>
-          callVoid("plane.createDraft", params),
+          callVoid("plane.createDraft", params).pipe(tagErrors("PLANE_EXISTS")),
         create: (params: Params<typeof PlaneCreateParams>) =>
           call("plane.create", PlaneCreateResult, params),
         dispatch: (params: Params<typeof PlaneDispatchParams>) =>
-          call("plane.dispatch", PlaneDispatchResult, params),
+          call("plane.dispatch", PlaneDispatchResult, params).pipe(tagErrors("BP_REFUSED")),
         changed: event("plane.changed", PlanesModel),
       },
     };

@@ -1,6 +1,6 @@
 import { Empty } from "@bitplane/protocol/schema";
 import { Effect, Option, Schema, type Scope, Stream } from "effect";
-import type { ConnectionLost, RpcClient, RpcError } from "./RpcClient";
+import { type ConnectionLost, type RpcClient, RpcError } from "./RpcClient";
 
 // A reply or event did not decode as the protocol's type for it.
 export class BadReply extends Schema.TaggedError<BadReply>()("BadReply", {
@@ -9,6 +9,54 @@ export class BadReply extends Schema.TaggedError<BadReply>()("BadReply", {
 }) {}
 
 export type CallError = RpcError | ConnectionLost | BadReply;
+
+// The protocol errors a screen tells apart; any other code stays an RpcError.
+const ProtocolErrorFields = { message: Schema.String, detail: Schema.Unknown };
+
+// `detail.session` is the session the agent is live in.
+export class AgentLive extends Schema.TaggedError<AgentLive>()("AgentLive", ProtocolErrorFields) {}
+
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", ProtocolErrorFields) {}
+
+export class PlaneExists extends Schema.TaggedError<PlaneExists>()(
+  "PlaneExists",
+  ProtocolErrorFields,
+) {}
+
+// `detail` is bp's error envelope.
+export class BpRefused extends Schema.TaggedError<BpRefused>()("BpRefused", ProtocolErrorFields) {}
+
+export class RootGone extends Schema.TaggedError<RootGone>()("RootGone", ProtocolErrorFields) {}
+
+export class UnknownSession extends Schema.TaggedError<UnknownSession>()(
+  "UnknownSession",
+  ProtocolErrorFields,
+) {}
+
+const protocolErrors = {
+  AGENT_LIVE: AgentLive,
+  NOT_FOUND: NotFound,
+  PLANE_EXISTS: PlaneExists,
+  BP_REFUSED: BpRefused,
+  ROOT_GONE: RootGone,
+  UNKNOWN_SESSION: UnknownSession,
+};
+
+type ProtocolErrorCode = keyof typeof protocolErrors;
+
+type ProtocolError<C extends ProtocolErrorCode> = InstanceType<(typeof protocolErrors)[C]>;
+
+// Turns an RpcError with one of `codes` into its tagged error.
+export const tagErrors =
+  <const C extends ReadonlyArray<ProtocolErrorCode>>(...codes: C) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | ProtocolError<C[number]>, R> =>
+    Effect.mapError(effect, (error) => {
+      if (!(error instanceof RpcError) || !error.data) return error;
+      const { code, detail } = error.data;
+      if (!(codes as ReadonlyArray<string>).includes(code)) return error;
+      const Tagged = protocolErrors[code as C[number]];
+      return new Tagged({ message: error.message, detail }) as ProtocolError<C[number]>;
+    });
 
 // What a method's params are written as: the schema's wire side.
 export type Params<S extends Schema.Top> = S["Encoded"];

@@ -3,7 +3,7 @@ import { Effect, Fiber, Stream } from "effect";
 import { FakeWebSocket, failureOf, run } from "../test/fakeWebSocket";
 import { makeDaemonClient } from "./DaemonClient";
 import { RpcError } from "./RpcClient";
-import { BadReply } from "./rpcMethods";
+import { AgentLive, BadReply, RootGone } from "./rpcMethods";
 
 const HELLO = {
   protocolVersion: 1,
@@ -115,6 +115,151 @@ it("streams one kind of event, decoded", async () => {
 
   expect(changes).toHaveLength(1);
   expect(changes[0]?.session).toMatchObject({ id: "s1", status: { state: "running" } });
+});
+
+const JOB = {
+  id: "j1",
+  kind: "plane.create",
+  detail: { plane: "feat" },
+  startedAt: 1,
+  startedBy: { name: "bitplane-cc", version: "0.9.0" },
+  status: { state: "running" },
+};
+
+it("renames a session and decodes the daemon's reply", async () => {
+  const { request, session } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const rename = yield* Effect.forkChild(daemon.session.rename({ session: "s1", name: "api" }));
+      const request = yield* ws.reply(1, { session: { ...SESSION, name: "api" } });
+      return { request, session: yield* Fiber.join(rename) };
+    }),
+  );
+
+  expect(request).toMatchObject({
+    method: "session.rename",
+    params: { session: "s1", name: "api" },
+  });
+  expect(session.session).toMatchObject({ id: "s1", name: "api" });
+});
+
+it("lists the projects bp can make planes from", async () => {
+  const { request, projects } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const projects = yield* Effect.forkChild(daemon.plane.projects);
+      const request = yield* ws.reply(1, {
+        projects: [{ name: "api", sourceRepoPresent: true }],
+      });
+      return { request, projects: yield* Fiber.join(projects) };
+    }),
+  );
+
+  expect(request.method).toBe("plane.projects");
+  expect(projects).toEqual({ projects: [{ name: "api", sourceRepoPresent: true }] });
+});
+
+it("lists the jobs", async () => {
+  const { request, jobs } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const list = yield* Effect.forkChild(daemon.job.list);
+      const request = yield* ws.reply(1, { jobs: [JOB] });
+      return { request, jobs: yield* Fiber.join(list) };
+    }),
+  );
+
+  expect(request.method).toBe("job.list");
+  expect(jobs.jobs).toEqual([{ ...JOB, phase: null, finishedAt: null }]);
+});
+
+it("streams job changes and removals in the order they arrived", async () => {
+  const events = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const events = yield* daemon.job.events;
+      ws.receive({ jsonrpc: "2.0", method: "job.removed", params: { job: "j0" } });
+      ws.receive({ jsonrpc: "2.0", method: "job.log", params: { job: "j1", lines: ["x"] } });
+      ws.receive({ jsonrpc: "2.0", method: "job.changed", params: { job: JOB } });
+      ws.drop();
+      return yield* Stream.runCollect(events);
+    }),
+  );
+
+  expect(events.map((event) => event.method)).toEqual(["job.removed", "job.changed"]);
+  expect(events[1]?.params).toMatchObject({ job: { id: "j1", status: { state: "running" } } });
+});
+
+it("streams a job's log lines", async () => {
+  const logs = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const logs = yield* daemon.job.log;
+      ws.receive({ jsonrpc: "2.0", method: "job.changed", params: { job: JOB } });
+      ws.receive({
+        jsonrpc: "2.0",
+        method: "job.log",
+        params: { job: "j1", lines: ["fetching", "done"], dropped: 2 },
+      });
+      ws.drop();
+      return yield* Stream.runCollect(logs);
+    }),
+  );
+
+  expect(logs).toEqual([{ job: "j1", lines: ["fetching", "done"], dropped: 2 }]);
+});
+
+it("fails with the tagged error of a code the method lists", async () => {
+  const { open, restart } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const open = yield* Effect.forkChild(Effect.flip(daemon.session.open({ root: "/work" })));
+      yield* ws.replyError(1, {
+        code: -32000,
+        message: "agent is live",
+        data: { code: "AGENT_LIVE", detail: { session: "s2" } },
+      });
+      const restart = yield* Effect.forkChild(
+        Effect.flip(daemon.session.restart({ session: "s1" })),
+      );
+      yield* ws.replyError(2, {
+        code: -32000,
+        message: "root is gone",
+        data: { code: "ROOT_GONE" },
+      });
+      return { open: yield* Fiber.join(open), restart: yield* Fiber.join(restart) };
+    }),
+  );
+
+  expect(open).toBeInstanceOf(AgentLive);
+  expect(open).toMatchObject({ message: "agent is live", detail: { session: "s2" } });
+  expect(restart).toBeInstanceOf(RootGone);
+  expect(restart).toMatchObject({ message: "root is gone", detail: null });
+});
+
+it("keeps an RpcError for a code the method doesn't list", async () => {
+  const { unmapped, other } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const unmapped = yield* Effect.forkChild(Effect.flip(daemon.session.open({ root: "/w" })));
+      yield* ws.replyError(1, {
+        code: -32000,
+        message: "no agent module",
+        data: { code: "MODULE_UNAVAILABLE" },
+      });
+      const other = yield* Effect.forkChild(Effect.flip(daemon.session.close({ session: "s1" })));
+      yield* ws.replyError(2, {
+        code: -32000,
+        message: "root is gone",
+        data: { code: "ROOT_GONE" },
+      });
+      return { unmapped: yield* Fiber.join(unmapped), other: yield* Fiber.join(other) };
+    }),
+  );
+
+  expect(unmapped).toBeInstanceOf(RpcError);
+  expect(unmapped).toMatchObject({ data: { code: "MODULE_UNAVAILABLE" } });
+  expect(other).toBeInstanceOf(RpcError);
 });
 
 // A client of `hostId`'s daemon whose hello the fake daemon answered.
