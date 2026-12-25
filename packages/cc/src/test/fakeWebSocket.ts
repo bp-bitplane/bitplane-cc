@@ -45,7 +45,7 @@ export class FakeWebSocket extends EventTarget {
   /** Waits until a socket is open beyond the first `count`, and returns it. */
   static next(count: number): Effect.Effect<FakeWebSocket> {
     return Effect.gen(function* () {
-      while (FakeWebSocket.opened.length <= count) yield* Effect.sleep("1 millis");
+      while (FakeWebSocket.opened.length <= count) yield* Effect.yieldNow;
       return FakeWebSocket.opened[count] as FakeWebSocket;
     });
   }
@@ -57,11 +57,18 @@ export class FakeWebSocket extends EventTarget {
     );
   }
 
+  /** Answers the `index`th request with a JSON-RPC error, and returns the request. */
+  replyError(index: number, error: { code: number; message: string }) {
+    return Effect.tap(this.request(index), (request) =>
+      Effect.sync(() => this.receive({ jsonrpc: "2.0", id: request.id, error })),
+    );
+  }
+
   /** Waits until the `index`th request (from 0) was sent, and returns it parsed. */
   request(index: number): Effect.Effect<{ id: number; method: string; params?: unknown }> {
     const sent = this.sent;
     return Effect.gen(function* () {
-      while (sent.length <= index) yield* Effect.sleep("1 millis");
+      while (sent.length <= index) yield* Effect.yieldNow;
       return JSON.parse(sent[index] ?? "");
     });
   }
