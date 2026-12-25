@@ -19,18 +19,19 @@ const session = (id: string, seq: number, extra: object = {}) => ({
   ...extra,
 });
 
-const loaded = (sessions: ReturnType<typeof session>[]) =>
+const loaded = (sessions: ReturnType<typeof session>[], planes?: DaemonStateData["planes"]) =>
   AsyncResult.success<DaemonStateData>({
     sessions: new Map(sessions.map((s) => [s.id, s])),
     agents: new Map(),
     kinds: new Map([["claude", { kind: "claude", available: true, error: null }]]),
+    planes,
   });
 
 it("has nothing until the state loads", () => {
   expect(daemonView(AsyncResult.initial())).toEqual({ planes: [], kinds: [], agents: [] });
 });
 
-it("groups sessions by plane, in creation order, and the rest by root", () => {
+it("groups sessions by root, in creation order, until the planes load", () => {
   const view = daemonView(
     loaded([
       session("s3", 3, { plane: "feat", root: "/planes/feat", name: "tests" }),
@@ -41,15 +42,65 @@ it("groups sessions by plane, in creation order, and the rest by root", () => {
 
   expect(view.planes).toEqual([
     {
-      id: "feat",
+      id: "/planes/feat",
       root: "/planes/feat",
-      plane: "feat",
+      plane: null,
+      kind: "ready",
+      findings: [],
       tabs: [
         { id: "s1", label: "shell", kind: "claude" },
         { id: "s3", label: "tests", kind: null },
       ],
     },
-    { id: "/work", root: "/work", plane: null, tabs: [{ id: "s2", label: "vim", kind: null }] },
+    {
+      id: "/work",
+      root: "/work",
+      plane: null,
+      kind: "ready",
+      findings: [],
+      tabs: [{ id: "s2", label: "vim", kind: null }],
+    },
   ]);
   expect(view.kinds).toEqual([{ kind: "claude", available: true, error: null }]);
+});
+
+const row = (id: string, kind: string, findings: string[] = []) => ({
+  id,
+  kind: kind as "plane",
+  root: `/planes/${id}`,
+  findings,
+  members: [],
+});
+
+it("lists the planes by id, each with its sessions, the rest under their root", () => {
+  const view = daemonView(
+    loaded(
+      [
+        session("s1", 1, { plane: "beta", root: "/planes/beta" }),
+        session("s2", 2, { plane: "gone-busy", root: "/planes/gone-busy" }),
+        session("s3", 3, { plane: "elsewhere", root: "/tmp" }),
+      ],
+      {
+        planes: [
+          row("beta", "plane", ["dirty"]),
+          row("alpha", "draft"),
+          row("gone-busy", "gone"),
+          row("gone-idle", "gone"),
+          row("future", "unknown"),
+        ],
+        planesDir: "/planes",
+        planesDirExists: true,
+        listError: null,
+        refreshedAt: 1,
+      },
+    ),
+  );
+
+  expect(view.planes.map((p) => [p.id, p.kind, p.findings, p.tabs.map((t) => t.id)])).toEqual([
+    ["alpha", "draft", [], []],
+    ["beta", "ready", ["dirty"], ["s1"]],
+    ["gone-busy", "gone", [], ["s2"]],
+    ["/tmp", "ready", [], ["s3"]],
+  ]);
+  expect(view.planes[1]).toMatchObject({ root: "/planes/beta", plane: "beta" });
 });

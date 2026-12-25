@@ -1,5 +1,5 @@
-import type { Agent, AgentKindStatus, Session } from "@bitplane/protocol/schema";
-import type { PlaneTab } from "@bitplane/ui/patterns";
+import type { Agent, AgentKindStatus, PlanesModel, Session } from "@bitplane/protocol/schema";
+import type { PlaneKind, PlaneTab } from "@bitplane/ui/patterns";
 import { AsyncResult } from "effect/reactivity";
 import type { DaemonStateData } from "../state/DaemonState";
 
@@ -13,21 +13,45 @@ export interface PlaneView {
   readonly id: string;
   // Where its sessions run; a new one opens there too.
   readonly root: string;
-  // Set when the sessions name a plane; otherwise the root stands in for it.
+  // The plane's id on its host; null for a root outside every plane.
   readonly plane: string | null;
+  readonly kind: PlaneKind;
+  readonly findings: readonly string[];
   readonly tabs: readonly PlaneTab[];
 }
 
-// A host's sessions grouped by plane, a session outside any plane under its root;
-// nothing until the daemon's state loads.
+// A host's planes from its last `bp list`, by id, each with its sessions in creation order;
+// a session outside every listed plane goes under its root. Nothing until the state loads.
 export function daemonView<E>(result: AsyncResult.AsyncResult<DaemonStateData, E>): DaemonView {
   if (!AsyncResult.isSuccess(result)) return EMPTY;
-  const { sessions, kinds, agents } = result.value;
+  const { sessions, kinds, agents, planes: listed } = result.value;
+  const ordered = [...(sessions?.values() ?? [])].sort((a, b) => a.seq - b.seq);
+  const withSessions = new Set(ordered.map((s) => s.plane));
 
   const planes = new Map<string, PlaneView>();
-  for (const session of [...(sessions?.values() ?? [])].sort((a, b) => a.seq - b.seq)) {
-    const id = session.plane ?? session.root;
-    const plane = planes.get(id) ?? { id, root: session.root, plane: session.plane, tabs: [] };
+  for (const row of [...(listed?.planes ?? [])].sort((a, b) => a.id.localeCompare(b.id))) {
+    const kind = KINDS[row.kind];
+    // The daemon keeps a gone plane until it restarts; it shows while sessions are in it.
+    if (kind === undefined || (kind === "gone" && !withSessions.has(row.id))) continue;
+    planes.set(row.id, {
+      id: row.id,
+      root: row.root,
+      plane: row.id,
+      kind,
+      findings: kind === "ready" ? row.findings : [],
+      tabs: [],
+    });
+  }
+  for (const session of ordered) {
+    const id = session.plane !== null && planes.has(session.plane) ? session.plane : session.root;
+    const plane = planes.get(id) ?? {
+      id,
+      root: session.root,
+      plane: null,
+      kind: "ready",
+      findings: [],
+      tabs: [],
+    };
     planes.set(id, { ...plane, tabs: [...plane.tabs, tabView(session)] });
   }
   return {
@@ -36,6 +60,13 @@ export function daemonView<E>(result: AsyncResult.AsyncResult<DaemonStateData, E
     agents: [...(agents?.values() ?? [])],
   };
 }
+
+const KINDS: Record<PlanesModel["planes"][number]["kind"], PlaneKind | undefined> = {
+  plane: "ready",
+  draft: "draft",
+  gone: "gone",
+  unknown: undefined,
+};
 
 const EMPTY: DaemonView = { planes: [], kinds: [], agents: [] };
 

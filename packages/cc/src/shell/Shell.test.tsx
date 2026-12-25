@@ -62,6 +62,8 @@ const feat = {
   id: "feat",
   root: "/planes/feat",
   plane: "feat",
+  kind: "ready" as const,
+  findings: [],
   tabs: [{ id: "s1", label: "vim", kind: null }],
 };
 const daemons = new Map([

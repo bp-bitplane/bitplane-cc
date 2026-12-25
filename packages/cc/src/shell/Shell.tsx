@@ -74,6 +74,8 @@ export function Shell({
                   <PlaneRow
                     key={key}
                     id={p.id}
+                    kind={p.kind}
+                    findings={[...p.findings]}
                     hostTitle={`${host.id} · via ${gatewayUrl}`}
                     tabs={[...p.tabs]}
                     selected={selected?.hostId === host.id && selected.planeId === p.id}

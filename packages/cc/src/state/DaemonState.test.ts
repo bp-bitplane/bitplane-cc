@@ -28,12 +28,26 @@ const agent = (agentSession: string) => ({
 
 const CLAUDE = { kind: "claude", available: true };
 
+const planes = (...ids: string[]) => ({
+  planes: ids.map((id) => ({
+    id,
+    kind: "plane",
+    root: `/planes/${id}`,
+    findings: [],
+    members: [],
+  })),
+  planesDir: "/planes",
+  planesDirExists: true,
+  refreshedAt: 1,
+});
+
 it("loads the sessions, agents and kinds, then follows their events", async () => {
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
       yield* replyTo(ws, "agent.list", { agents: [agent("a1")], kinds: [CLAUDE] });
+      yield* replyTo(ws, "plane.list", planes("feat"));
       yield* until(ref, (d) => d.sessions?.size === 1 && d.kinds?.size === 1);
 
       ws.receive(event("session.changed", { session: session("s2", 2) }));
@@ -54,6 +68,7 @@ it("keeps what an event said while the list was in flight", async () => {
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      yield* replyTo(ws, "plane.list", planes("feat"));
       ws.receive(event("session.removed", { session: "s1" }));
       ws.receive(event("session.changed", { session: { ...session("s2"), name: "new" } }));
       // Lets the events through before the list's reply.
@@ -72,12 +87,14 @@ it("lists no agents from a daemon without the agent module", async () => {
       const { ref, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
       yield* errorTo(ws, "agent.list", { code: -32601, message: "method not found" });
+      yield* errorTo(ws, "plane.list", { code: -32601, message: "method not found" });
       return yield* until(ref, (d) => d.sessions !== undefined && d.kinds !== undefined);
     }),
   );
 
   expect(data.sessions?.size).toBe(1);
   expect(data.kinds?.size).toBe(0);
+  expect(data.planes).toBeUndefined();
 });
 
 it("opens a session on the connected daemon", async () => {
@@ -86,6 +103,7 @@ it("opens a session on the connected daemon", async () => {
       const { state, ws } = yield* connect();
       yield* replyTo(ws, "session.list", { sessions: [] });
       yield* replyTo(ws, "agent.list", { agents: [], kinds: [CLAUDE] });
+      yield* replyTo(ws, "plane.list", planes("feat"));
       yield* until(state.ref, (d) => d.kinds !== undefined);
 
       const open = yield* Effect.forkChild(
@@ -98,6 +116,25 @@ it("opens a session on the connected daemon", async () => {
 
   expect(request.params).toEqual({ root: "/work", plane: "feat", agent: { kind: "claude" } });
   expect(opened.id).toBe("s9");
+});
+
+it("follows the planes, a change in flight winning over the list", async () => {
+  const data = await run(
+    Effect.gen(function* () {
+      const { ref, ws } = yield* connect();
+      yield* replyTo(ws, "session.list", { sessions: [] });
+      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
+      ws.receive(event("plane.changed", planes("new")));
+      yield* Effect.sleep("20 millis");
+      yield* replyTo(ws, "plane.list", planes("old"));
+      yield* until(ref, (d) => d.planes?.planes[0]?.id === "new");
+
+      ws.receive(event("plane.changed", planes("new", "next")));
+      return yield* until(ref, (d) => d.planes?.planes.length === 2);
+    }),
+  );
+
+  expect(data.planes?.planes.map((p) => p.id)).toEqual(["new", "next"]);
 });
 
 // A daemon state on a fresh socket, past the hello.

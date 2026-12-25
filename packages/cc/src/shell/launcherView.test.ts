@@ -2,7 +2,14 @@ import type { Agent } from "@bitplane/protocol/schema";
 import type { DaemonView, PlaneView } from "./daemonView";
 import { launcherItems } from "./launcherView";
 
-const plane: PlaneView = { id: "feat", root: "/planes/feat", plane: "feat", tabs: [] };
+const plane: PlaneView = {
+  id: "feat",
+  root: "/planes/feat",
+  plane: "feat",
+  kind: "ready",
+  findings: [],
+  tabs: [],
+};
 
 const agent = (agentSession: string, extra: Partial<Agent> = {}): Agent => ({
   agentSession,
