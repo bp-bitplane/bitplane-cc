@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # pnpm --filter @bitplane/cc gateway:seed
 # Makes the `testing` plane in the gateway container, from a local sample repo,
-# so the browser cc has a plane to open sessions in. Running it again does nothing.
+# so the browser cc has a plane to open sessions in, and registers the repo as
+# the `sample` project to create planes from. Running it again does nothing.
 set -euo pipefail
 
 docker compose -f "$(dirname "$0")/compose.yaml" exec -T -u dev gateway bash -s <<'SH'
@@ -15,6 +16,9 @@ if [ ! -d "$repo/.git" ]; then
 fi
 if [ ! -d ~/planes/testing ]; then
   bp create "$repo" --id testing --branch testing
+fi
+if ! bp project list --json | grep -q '"project":"sample"'; then
+  bp project add "file://$repo" --name sample
 fi
 bp list
 SH

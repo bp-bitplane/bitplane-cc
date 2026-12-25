@@ -35,6 +35,8 @@ export type PaletteAction =
       readonly plane: PlaneView;
       readonly agent: SessionOpenAgent;
     }
+  | { readonly kind: "createPlane" }
+  | { readonly kind: "duplicate"; readonly plane: SelectedPlane }
   | { readonly kind: "newSession" }
   | { readonly kind: "closeSession"; readonly hostId: string; readonly session: string }
   | { readonly kind: "refresh" }
@@ -80,6 +82,24 @@ export function paletteView({
   const startable = current && current.plane.kind !== "gone" && current.plane.kind !== "creating";
 
   const commands: PaletteItem[] = [
+    {
+      id: "create",
+      label: "Create plane",
+      shortcut: shortcut("createPlane"),
+      action: { kind: "createPlane" },
+    },
+    ...(current?.plane.kind === "ready" && current.plane.plane !== null
+      ? [
+          {
+            id: "duplicate",
+            label: `Duplicate ${current.name}`,
+            action: {
+              kind: "duplicate",
+              plane: { hostId: current.hostId, planeId: current.plane.id },
+            } as const,
+          },
+        ]
+      : []),
     ...(startable
       ? [
           {

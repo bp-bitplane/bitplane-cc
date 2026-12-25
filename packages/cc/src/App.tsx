@@ -23,6 +23,7 @@ import { gatewayUrl } from "./app/gatewayUrl";
 import { Dialogs } from "./dialogs/Dialogs";
 import type { DialogState } from "./dialogs/dialogState";
 import { type PaletteAction, paletteView } from "./dialogs/paletteView";
+import { useCreatePlane } from "./dialogs/useCreatePlane";
 import { detectPlatform } from "./keymap";
 import { bannersView } from "./shell/bannersView";
 import { daemonView, type PlaneView } from "./shell/daemonView";
@@ -85,6 +86,8 @@ export function App() {
       ? { hostId: selected.hostId, session: activeTab.id, label: activeTab.label }
       : null;
 
+  const creates = useCreatePlane({ daemons, hosts, selected, dialog, setDialog });
+
   const report = (what: string) => (exit: Exit.Exit<unknown, unknown>) => {
     if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
       setNotice(`${what}: ${Cause.pretty(exit.cause)}`);
@@ -127,6 +130,7 @@ export function App() {
     nextPlane: () => selectIf(planeAfter(planes, selected, 1)),
     prevPlane: () => selectIf(planeAfter(planes, selected, -1)),
     planeN: (digit) => selectIf(planes[digit - 1]),
+    createPlane: creates.openCreate,
     palette: () => setDialog((open) => (open?.kind === "palette" ? null : { kind: "palette" })),
     refresh: refreshShown,
     sidebarView: toggleSidebarView,
@@ -139,6 +143,10 @@ export function App() {
         return selectPlane(action.plane);
       case "resume":
         return start(action.hostId, action.plane, action.agent);
+      case "createPlane":
+        return creates.openCreate();
+      case "duplicate":
+        return creates.openDuplicate(action.plane);
       case "newSession":
         return openLauncher();
       case "closeSession":
@@ -182,6 +190,7 @@ export function App() {
         platform={platform}
         actions={{
           onRetry: (hostId) => refreshPlanes({ hostId }),
+          onCreatePlane: creates.openCreate,
           onNewSession: openLauncher,
           onRestartHost: (hostId) => restartHost({ hostId }),
           onCancelJob: (hostId, job) => cancelJob({ hostId, job }),
@@ -218,8 +227,11 @@ export function App() {
         daemons={daemonViews}
         states={daemons}
         gatewayUrl={gatewayUrl()}
+        platform={platform}
         actions={{
           onClose: closeDialog,
+          loadProjects: creates.loadProjects,
+          onCreate: creates.onCreate,
           onPalette: runPalette,
           onStart: (hostId, plane, item) => start(hostId, plane, item.agent),
           onCloseSession: close,

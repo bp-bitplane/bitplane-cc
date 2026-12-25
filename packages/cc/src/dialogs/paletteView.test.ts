@@ -35,6 +35,8 @@ it("lists the planes with their badges, the sessions to resume, then the command
     },
   ]);
   expect(labels(groups, "commands")).toEqual([
+    "Create plane ⌘⇧N",
+    "Duplicate feat",
     "New session in feat ⌘T",
     "Refresh planes ⌘⇧R",
     "Show Recent ⌘⇧H",
@@ -51,13 +53,11 @@ it("offers to close the session on screen", () => {
   expect(labels(groups, "commands")).toContain("Close vim ⌘W");
 });
 
-it("starts nothing in a gone plane, nor without one selected", () => {
-  expect(labels(palette({ selected: { hostId: "local", planeId: "old" } }), "commands")).toEqual(
-    expect.not.arrayContaining([expect.stringContaining("New session")]),
-  );
-  expect(labels(palette({}), "commands")).toEqual(
-    expect.not.arrayContaining([expect.stringContaining("New session")]),
-  );
+it("starts and duplicates nothing in a gone plane, nor without one selected", () => {
+  for (const selected of [{ hostId: "local", planeId: "old" }, null]) {
+    const commands = labels(palette({ selected }), "commands");
+    expect(commands.filter((c) => /New session|Duplicate/.test(c))).toEqual([]);
+  }
 });
 
 it("names the host of each plane, and filters the hosts, while there are several", () => {
@@ -65,6 +65,7 @@ it("names the host of each plane, and filters the hosts, while there are several
 
   expect(labels(groups, "planes")).toEqual(["feat on local", "old on local"]);
   expect(labels(groups, "commands")).toEqual([
+    "Create plane ⌘⇧N",
     "Refresh planes ⌘⇧R",
     "Show planes ⌘⇧H",
     "Show all hosts",

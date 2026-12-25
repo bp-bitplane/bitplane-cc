@@ -36,7 +36,7 @@ export type Envelope = typeof Envelope.Type;
 
 export const CREATE_PHASES = [
   { phase: "fetching", label: "Fetching" },
-  { phase: "addingWorktrees", label: "Adding worktrees" },
+  { phase: "addingWorktrees", label: "Adding members" },
   { phase: "runningScripts", label: "Running scripts" },
 ] as const;
 
@@ -67,9 +67,7 @@ export function mainView({
 
   if (selected === null) {
     const first = ready[0];
-    const empty =
-      first !== undefined &&
-      ready.every(({ data }) => rows(data).length === 0 && (data.sessions?.size ?? 0) === 0);
+    const empty = first !== undefined && ready.every(({ data }) => rows(data).length === 0);
     if (!empty || first.data.planes?.kind !== "listed") return { screen: "selectPlane" };
     const { planesDir, planesDirExists } = first.data.planes.model;
     return { screen: planesDirExists ? "noPlanes" : "planesDirMissing", planesDir };
@@ -114,6 +112,9 @@ export function logText(log: WatchedLog): string {
   ).join("\n");
 }
 
+/** bp's error envelope on a create job, once bp refused. */
+export const createEnvelope = (job: Job) => decodeEnvelope(createDetail(job).envelope);
+
 const FAILED = new Set<Job["status"]["state"]>(["nothingCreated", "partial", "failed", "unknown"]);
 
 type PlaneStatus =
@@ -149,7 +150,7 @@ function createView(job: Job, data: DaemonStateData): CreateView {
     phase: CREATE_PHASES.findIndex((p) => p.phase === job.phase),
     log: log && logText(log),
     startedBy: `${job.startedBy.name} ${job.startedBy.version}`,
-    envelope: decodeEnvelope(createDetail(job).envelope),
+    envelope: createEnvelope(job),
   };
 }
 

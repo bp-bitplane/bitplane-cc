@@ -66,6 +66,11 @@ it("invites creating the first plane, or says the planes directory is missing", 
   });
 });
 
+it("offers to create a plane while sessions run outside every plane", () => {
+  const data = daemonData({ sessions: [session("s1", 1, null)] });
+  expect(view(data)).toEqual({ screen: "noPlanes", planesDir: "/planes" });
+});
+
 it("hints at the sidebar while nothing is selected", () => {
   expect(screen(view(daemonData({ planes: listed([row("feat")]) })))).toBe("selectPlane");
   expect(screen(view(undefined))).toBe("selectPlane");

@@ -150,6 +150,8 @@ const daemon: DaemonView = {
   agents: [],
 };
 
+const noProjects = { kind: "loaded", projects: [] } as const;
+
 function show(
   dialog: DialogState,
   actions: Partial<DialogActions> = {},
@@ -178,7 +180,8 @@ function show(
       daemons={daemons}
       states={states}
       gatewayUrl={url}
-      actions={{ onClose: vi.fn(), ...actions }}
+      platform="mac"
+      actions={{ onClose: vi.fn(), loadProjects: async () => noProjects, ...actions }}
     />,
   );
 }

@@ -1,21 +1,17 @@
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from "@bitplane/ui";
+import { Button, DialogDescription, DialogFooter } from "@bitplane/ui";
 import { LogView } from "@bitplane/ui/patterns";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { useRef } from "react";
+import type { Platform } from "../keymap";
 import type { DaemonView, PlaneView } from "../shell/daemonView";
 import { type LauncherItem, launcherItems } from "../shell/launcherView";
 import { logText } from "../shell/mainView";
 import type { HostsView } from "../shell/sidebarView";
 import type { DaemonStateData } from "../state/DaemonState";
+import { CreatePlaneDialog, type CreateProblem, type ProjectsResult } from "./CreatePlaneDialog";
+import type { CreateForm } from "./createPlane";
 import type { DialogState } from "./dialogState";
 import { Launcher } from "./Launcher";
+import { ModalDialog } from "./ModalDialog";
 import { Palette } from "./Palette";
 import type { PaletteAction, PaletteGroup } from "./paletteView";
 
@@ -24,6 +20,12 @@ export interface DialogActions {
   onPalette?: (action: PaletteAction) => void;
   onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
   onCloseSession?: (hostId: string, session: string) => void;
+  onRestartHost?: (hostId: string) => void;
+  loadProjects: (hostId: string) => Promise<ProjectsResult>;
+  onCreate?: (
+    form: CreateForm & { readonly hostId: string },
+    duplicateOf: string | undefined,
+  ) => Promise<CreateProblem | undefined>;
 }
 
 /** Whichever dialog is open, from the state it shows. */
@@ -34,6 +36,7 @@ export function Dialogs({
   daemons,
   states,
   gatewayUrl,
+  platform,
   actions,
 }: {
   dialog: DialogState | null;
@@ -43,6 +46,7 @@ export function Dialogs({
   /** Each host's daemon state, for the watched log and the hello reply. */
   states: ReadonlyMap<string, DaemonStateData | undefined>;
   gatewayUrl: string;
+  platform: Platform;
   actions: DialogActions;
 }) {
   const { onClose } = actions;
@@ -67,6 +71,22 @@ export function Dialogs({
         />
       );
     }
+    case "create":
+      return (
+        <CreatePlaneDialog
+          initial={dialog.initial}
+          failure={dialog.failure}
+          duplicateOf={dialog.duplicateOf}
+          hosts={hosts.hosts}
+          planeIds={(hostId) => planeIds(states.get(hostId))}
+          platform={platform}
+          loadProjects={actions.loadProjects}
+          onCreate={(form) =>
+            actions.onCreate?.(form, dialog.duplicateOf) ?? Promise.resolve(undefined)
+          }
+          onClose={onClose}
+        />
+      );
     case "createLog": {
       const log = states.get(dialog.hostId)?.jobLog;
       return (
@@ -88,6 +108,17 @@ export function Dialogs({
           }}
         />
       );
+    case "confirmRestart":
+      return (
+        <ConfirmRestartDialog
+          planes={daemons.get(dialog.hostId)?.planes ?? []}
+          onClose={onClose}
+          onConfirm={() => {
+            onClose();
+            actions.onRestartHost?.(dialog.hostId);
+          }}
+        />
+      );
     case "daemonInfo":
       return (
         <DaemonInfoDialog
@@ -99,32 +130,6 @@ export function Dialogs({
         />
       );
   }
-}
-
-/** A dialog that Escape, the backdrop and `onClose` close. */
-export function ModalDialog({
-  title,
-  wide = false,
-  initialFocus,
-  onClose,
-  children,
-}: {
-  title: string;
-  wide?: boolean;
-  initialFocus?: RefObject<HTMLElement | null>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size={wide ? "wide" : "default"} initialFocus={initialFocus}>
-        <DialogBody className="select-text">
-          <DialogTitle>{title}</DialogTitle>
-          {children}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 function PostCreateLogDialog({
@@ -166,6 +171,45 @@ function CloseSessionDialog({
         <Button onClick={onClose}>Cancel</Button>
         <Button ref={close} variant="primary" onClick={onConfirm}>
           Close
+        </Button>
+      </DialogFooter>
+    </ModalDialog>
+  );
+}
+
+function ConfirmRestartDialog({
+  planes,
+  onClose,
+  onConfirm,
+}: {
+  planes: readonly PlaneView[];
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const sessions = planes.flatMap((plane) => plane.tabs.map((tab) => ({ plane: plane.id, tab })));
+  return (
+    <ModalDialog title="Restart the session daemon?" onClose={onClose}>
+      <DialogDescription>
+        Every session's processes end. Sessions come back as fresh shells in their planes, and
+        agents resume their conversations.
+      </DialogDescription>
+      {sessions.length > 0 && (
+        <ul
+          aria-label="Running sessions"
+          className="m-0 flex max-h-40 list-none flex-col overflow-auto rounded-md border p-0 text-sm"
+        >
+          {sessions.map(({ plane, tab }) => (
+            <li key={tab.id} className="flex items-center gap-2 border-b px-3 py-1 last:border-b-0">
+              <span className="truncate">{tab.label}</span>
+              <span className="truncate text-muted-foreground">{plane}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <DialogFooter>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={onConfirm}>
+          Restart
         </Button>
       </DialogFooter>
     </ModalDialog>
@@ -217,3 +261,7 @@ function DaemonInfoDialog({
     </ModalDialog>
   );
 }
+
+// Every id in the host's planes directory.
+const planeIds = (data: DaemonStateData | undefined): string[] =>
+  data?.planes?.kind === "listed" ? data.planes.model.planes.map((row) => row.id) : [];

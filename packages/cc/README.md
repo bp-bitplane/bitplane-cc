@@ -10,7 +10,7 @@ Needs Docker, and ghostty vendored once in the sibling sessiond checkout (`bitpl
 setopt interactivecomments
 # build and start this app's own gateway in Docker, on 127.0.0.1:7422
 pnpm web:gateway
-# make the `testing` plane in it, from a sample repo; safe to run again
+# make the `testing` plane and the `sample` project in it, from a sample repo; safe to run again
 pnpm --filter @bitplane/cc gateway:seed
 # serve the app on http://localhost:5173
 pnpm web

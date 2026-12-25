@@ -171,7 +171,7 @@ it("follows a create's phases and log, and cancels it", () => {
     />,
   );
 
-  expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Adding worktrees");
+  expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Adding members");
   expect(screen.getByRole("log")).toHaveTextContent("Fetching @bp/cc");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onCancelJob).toHaveBeenCalledWith("local", "j1");
