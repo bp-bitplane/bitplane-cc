@@ -8,6 +8,7 @@ import {
 } from "@bitplane/ui/patterns";
 import type { DaemonStateData } from "../state/DaemonState";
 import type { GatewayStateData } from "../state/GatewayState";
+import type { SelectedPlane } from "../state/UiState";
 import type { DaemonView, TabView } from "./daemonView";
 import { type HostView, hostView } from "./gatewayView";
 
@@ -137,6 +138,30 @@ export function recentView({
       .map((s) => ({ ...s, time: s.tab.lastActiveAt > 0 ? ago(s.tab.lastActiveAt, now) : "" }));
     return rows.length > 0 ? [{ id, label, sessions: rows }] : [];
   });
+}
+
+/** The planes of the shown hosts, in Sidebar order: what ⌘⌥↑/↓ and ⌘⌥1…9 step through. */
+export function shownPlanes(
+  hosts: HostsView,
+  daemons: ReadonlyMap<string, DaemonView>,
+): SelectedPlane[] {
+  return hosts.shown.flatMap((host) =>
+    (daemons.get(host.id)?.planes ?? []).map((plane) => ({ hostId: host.id, planeId: plane.id })),
+  );
+}
+
+/** The plane `delta` rows from `selected`, wrapping; from none, the first or the last. */
+export function planeAfter(
+  planes: readonly SelectedPlane[],
+  selected: SelectedPlane | null,
+  delta: number,
+): SelectedPlane | undefined {
+  if (planes.length === 0) return undefined;
+  const index = planes.findIndex(
+    (p) => p.hostId === selected?.hostId && p.planeId === selected.planeId,
+  );
+  const start = index === -1 ? (delta > 0 ? -1 : 0) : index;
+  return planes[(start + delta + planes.length) % planes.length];
 }
 
 /** What covers the selected plane's sessions while its host's daemon is out of reach. */

@@ -18,13 +18,17 @@ import {
   watchJobAtom,
 } from "./app/atoms";
 import { gatewayUrl } from "./app/gatewayUrl";
+import { detectPlatform } from "./keymap";
 import { bannersView } from "./shell/bannersView";
 import { daemonView } from "./shell/daemonView";
 import { gatewayView } from "./shell/gatewayView";
 import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
-import { hostsView, recentView } from "./shell/sidebarView";
-import { DEFAULT_UI_STATE } from "./state/UiState";
+import { hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
+import { DEFAULT_UI_STATE, type SelectedPlane } from "./state/UiState";
+import { useShortcuts } from "./useShortcuts";
+
+const platform = detectPlatform();
 
 export function App() {
   const gatewayResult = useAtomValue(gatewayStateAtom);
@@ -56,6 +60,18 @@ export function App() {
   const hosts = hostsView({ gateway: gatewayData, daemons, filter: ui.hostFilter });
   const daemonViews = new Map([...daemonResults].map(([hostId, d]) => [hostId, daemonView(d)]));
   const now = useNow(30_000);
+  const planes = shownPlanes(hosts, daemonViews);
+  const selectIf = (plane: SelectedPlane | undefined) => plane && selectPlane(plane);
+
+  useShortcuts(platform, {
+    nextPlane: () => selectIf(planeAfter(planes, ui.selected, 1)),
+    prevPlane: () => selectIf(planeAfter(planes, ui.selected, -1)),
+    planeN: (digit) => selectIf(planes[digit - 1]),
+    refresh: () => {
+      for (const host of hosts.shown) refreshPlanes({ hostId: host.id });
+    },
+    sidebarView: () => setSidebarView(ui.sidebarView === "planes" ? "recent" : "planes"),
+  });
 
   // The create on screen streams its log.
   const [watchedHost, watchedJob] =
@@ -82,6 +98,7 @@ export function App() {
       })}
       selected={ui.selected}
       activeTab={ui.activeTab}
+      platform={platform}
       onStart={(hostId, plane, item) =>
         openSession({ hostId, root: plane.root, plane: plane.plane, agent: item.agent })
       }

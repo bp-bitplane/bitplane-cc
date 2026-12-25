@@ -1,5 +1,6 @@
 import { CommandPalette, KindIcon, MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { useState } from "react";
+import { detectPlatform, type Platform } from "../keymap";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
@@ -25,6 +26,7 @@ export function Shell({
   banners = [],
   selected = null,
   activeTab = {},
+  platform = detectPlatform(),
   onStart,
   actions = {},
 }: {
@@ -37,6 +39,7 @@ export function Shell({
   banners?: readonly BannerView[];
   selected?: SelectedPlane | null;
   activeTab?: UiStateData["activeTab"];
+  platform?: Platform;
   onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
   actions?: Omit<MainActions, "onNewSession"> & BannerActions & Omit<SidebarActions, "onRefresh">;
 }) {
@@ -72,6 +75,7 @@ export function Shell({
           view={main}
           gatewayUrl={gatewayUrl}
           root={plane?.root}
+          platform={platform}
           actions={{ ...actions, onNewSession: () => setLaunching(true) }}
         />
         {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}

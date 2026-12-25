@@ -3,7 +3,14 @@ import { hostColour } from "@bitplane/ui/patterns";
 import type { DaemonStateData } from "../state/DaemonState";
 import { daemonData, host } from "../test/daemonData";
 import type { DaemonView, PlaneView, TabView } from "./daemonView";
-import { hostFailure, hostsView, recentView, sessionOverlay } from "./sidebarView";
+import {
+  hostFailure,
+  hostsView,
+  planeAfter,
+  recentView,
+  sessionOverlay,
+  shownPlanes,
+} from "./sidebarView";
 
 const hosts = ({
   list = [host("local"), host("build")],
@@ -102,22 +109,6 @@ describe("hostFailure", () => {
 
 describe("recentView", () => {
   const now = new Date(2026, 11, 25, 15).getTime();
-  const tab = (id: string, seq: number, lastActiveAt: number): TabView => ({
-    id,
-    label: id,
-    kind: null,
-    seq,
-    lastActiveAt,
-  });
-  const plane = (id: string, tabs: TabView[]): PlaneView => ({
-    id,
-    root: `/planes/${id}`,
-    plane: id,
-    kind: "ready",
-    findings: [],
-    tabs,
-  });
-  const daemon = (...planes: PlaneView[]): DaemonView => ({ planes, kinds: [], agents: [] });
   const daemons = new Map([
     [
       "local",
@@ -162,3 +153,52 @@ it("covers the sessions of a host out of reach", () => {
   ]);
   expect(sessionOverlay(undefined)).toBeUndefined();
 });
+
+describe("stepping through the planes", () => {
+  const view = hosts({ filter: null });
+  const daemons = new Map([
+    ["local", daemon(plane("feat", []), plane("fix", []))],
+    ["build", daemon(plane("train", []))],
+  ]);
+  const planes = shownPlanes(view, daemons);
+  const at = (planeId: string) => planes.find((p) => p.planeId === planeId) ?? null;
+
+  it("follows the Sidebar's order across the shown hosts", () => {
+    expect(planes.map((p) => `${p.hostId}/${p.planeId}`)).toEqual([
+      "local/feat",
+      "local/fix",
+      "build/train",
+    ]);
+    expect(shownPlanes(hosts({ filter: "build" }), daemons)).toEqual([
+      { hostId: "build", planeId: "train" },
+    ]);
+  });
+
+  it("wraps around, and starts at an end when none is selected", () => {
+    expect(planeAfter(planes, at("fix"), 1)).toEqual(at("train"));
+    expect(planeAfter(planes, at("train"), 1)).toEqual(at("feat"));
+    expect(planeAfter(planes, at("feat"), -1)).toEqual(at("train"));
+    expect(planeAfter(planes, null, 1)).toEqual(at("feat"));
+    expect(planeAfter(planes, null, -1)).toEqual(at("train"));
+    expect(planeAfter([], null, 1)).toBeUndefined();
+  });
+});
+
+const tab = (id: string, seq: number, lastActiveAt: number): TabView => ({
+  id,
+  label: id,
+  kind: null,
+  seq,
+  lastActiveAt,
+});
+
+const plane = (id: string, tabs: TabView[]): PlaneView => ({
+  id,
+  root: `/planes/${id}`,
+  plane: id,
+  kind: "ready",
+  findings: [],
+  tabs,
+});
+
+const daemon = (...planes: PlaneView[]): DaemonView => ({ planes, kinds: [], agents: [] });

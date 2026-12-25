@@ -1,6 +1,7 @@
 import { Button } from "@bitplane/ui";
 import { CreateProgress, EmptyState, FailureEnvelope } from "@bitplane/ui/patterns";
 import type { ReactNode } from "react";
+import { labelFor, type Platform } from "../keymap";
 import { CREATE_PHASES, type Envelope, type MainView } from "./mainView";
 
 export interface MainActions {
@@ -16,10 +17,13 @@ export function MainScreen({
   view,
   gatewayUrl,
   root,
+  platform,
   actions = {},
 }: {
   view: MainView;
   gatewayUrl: string;
+  /** Whose shortcuts the screens name. */
+  platform: Platform;
   /** The selected plane's root, for the placeholder over its tabs. */
   root?: string;
   actions?: MainActions;
@@ -29,7 +33,7 @@ export function MainScreen({
   );
   const createPlane = actions.onCreatePlane && (
     <Button variant="primary" onClick={actions.onCreatePlane}>
-      Create plane (⌘N)
+      Create plane ({labelFor(platform, "createPlane")})
     </Button>
   );
   const newSession = (
@@ -92,7 +96,9 @@ export function MainScreen({
     case "selectPlane":
       return (
         <EmptyState title="Select a plane">
-          <p>Pick a plane in the sidebar, or press ⌘P to switch to one.</p>
+          <p>
+            Pick a plane in the sidebar, or press {labelFor(platform, "palette")} to switch to one.
+          </p>
         </EmptyState>
       );
     case "loading":
@@ -109,7 +115,7 @@ export function MainScreen({
     case "noSessions":
       return (
         <EmptyState title={`No sessions in ${view.planeId}`} actions={newSession}>
-          <p>Press ⌘T to start a terminal or an agent in the plane.</p>
+          <p>Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.</p>
         </EmptyState>
       );
     case "tabs":
