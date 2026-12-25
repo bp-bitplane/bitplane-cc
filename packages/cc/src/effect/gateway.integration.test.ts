@@ -3,6 +3,7 @@ import net from "node:net";
 import { Effect, Layer, type Scope, Stream, SubscriptionRef } from "effect";
 import { Socket } from "effect/socket";
 import { Config } from "./Config";
+import { makeDaemonClient } from "./DaemonClient";
 import { DefaultGatewayState, GatewayState } from "./GatewayState";
 import { makeRpcClient, RpcError } from "./RpcClient";
 
@@ -42,6 +43,20 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
     expect(error).toBeInstanceOf(RpcError);
     expect(error).toMatchObject({ code: -32601 });
   });
+
+  it("says hello to the local host's daemon and lists its sessions", async () => {
+    const { hello, sessions } = await run(
+      `ws://${GATEWAY.host}:${GATEWAY.port}`,
+      Effect.gen(function* () {
+        const daemon = yield* makeDaemonClient("local");
+        return { hello: daemon.hello, sessions: yield* daemon.session.list };
+      }),
+      "15 seconds",
+    );
+
+    expect(hello).toMatchObject({ protocolVersion: 1, daemon: { name: "bitplane-sessiond" } });
+    expect(sessions).toMatchObject({ sessions: expect.any(Array) });
+  }, 20_000);
 
   it("loads the hosts into the state", async () => {
     const state = await run(

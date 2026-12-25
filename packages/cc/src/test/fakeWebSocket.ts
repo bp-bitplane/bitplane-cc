@@ -58,7 +58,7 @@ export class FakeWebSocket extends EventTarget {
   }
 
   /** Answers the `index`th request with a JSON-RPC error, and returns the request. */
-  replyError(index: number, error: { code: number; message: string }) {
+  replyError(index: number, error: { code: number; message: string; data?: unknown }) {
     return Effect.tap(this.request(index), (request) =>
       Effect.sync(() => this.receive({ jsonrpc: "2.0", id: request.id, error })),
     );

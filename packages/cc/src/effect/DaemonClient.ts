@@ -1,0 +1,127 @@
+import { MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "@bitplane/protocol";
+import {
+  AgentKindStatus,
+  AgentListResult,
+  AgentRef,
+  AgentResult,
+  Blob,
+  type DaemonShutdownParams,
+  FsChanged,
+  FsListResult,
+  type FsPathParams,
+  type FsReadParams,
+  GitRepo,
+  type GitShowParams,
+  type GitStatusParams,
+  GitStatusResult,
+  HelloResult,
+  JobChanged,
+  JobListResult,
+  JobLog,
+  JobRef,
+  type JobWatchParams,
+  type PlaneCreateDraftParams,
+  type PlaneCreateParams,
+  PlaneCreateResult,
+  type PlaneDispatchParams,
+  PlaneDispatchResult,
+  PlaneProjectsResult,
+  PlanesModel,
+  SessionBusyResult,
+  SessionListResult,
+  type SessionOpenParams,
+  SessionRef,
+  type SessionRenameParams,
+  SessionResult,
+  Settings,
+  type SettingsSetParams,
+  type WatchParams,
+} from "@bitplane/protocol/schema";
+import { Effect } from "effect";
+import { CLIENT } from "./GatewayClient";
+import { makeRpcClient } from "./RpcClient";
+import { type Params, rpcMethods } from "./rpcMethods";
+
+// A connection to the daemon of gateway host `hostId` that has said hello;
+// it closes with its scope. Attachments are missing: their output comes as
+// binary frames, which RpcClient doesn't read yet.
+export const makeDaemonClient = (hostId: string) =>
+  Effect.gen(function* () {
+    const rpc = yield* makeRpcClient(`/ws/hosts/${encodeURIComponent(hostId)}`);
+    const { call, callVoid, event } = rpcMethods(rpc);
+
+    const hello = yield* call("hello", HelloResult, {
+      protocolVersion: PROTOCOL_VERSION,
+      minProtocolVersion: MIN_PROTOCOL_VERSION,
+      client: CLIENT,
+    });
+
+    return {
+      hello,
+      closed: rpc.closed,
+      daemon: {
+        shutdown: (params: Params<typeof DaemonShutdownParams>) =>
+          callVoid("daemon.shutdown", params),
+      },
+      settings: {
+        get: call("settings.get", Settings),
+        set: (params: Params<typeof SettingsSetParams>) => call("settings.set", Settings, params),
+      },
+      job: {
+        list: call("job.list", JobListResult),
+        watch: (params: Params<typeof JobWatchParams>) => callVoid("job.watch", params),
+        cancel: (params: Params<typeof JobRef>) => callVoid("job.cancel", params),
+        dismiss: (params: Params<typeof JobRef>) => callVoid("job.dismiss", params),
+        changed: event("job.changed", JobChanged),
+        removed: event("job.removed", JobRef),
+        log: event("job.log", JobLog),
+      },
+      session: {
+        list: call("session.list", SessionListResult),
+        open: (params: Params<typeof SessionOpenParams>) =>
+          call("session.open", SessionResult, params),
+        close: (params: Params<typeof SessionRef>) => callVoid("session.close", params),
+        restart: (params: Params<typeof SessionRef>) =>
+          call("session.restart", SessionResult, params),
+        busy: (params: Params<typeof SessionRef>) =>
+          call("session.busy", SessionBusyResult, params),
+        rename: (params: Params<typeof SessionRenameParams>) =>
+          call("session.rename", SessionResult, params),
+        changed: event("session.changed", SessionResult),
+        removed: event("session.removed", SessionRef),
+      },
+      agent: {
+        list: call("agent.list", AgentListResult),
+        changed: event("agent.changed", AgentResult),
+        removed: event("agent.removed", AgentRef),
+        kindChanged: event("agent.kind.changed", AgentKindStatus),
+      },
+      fs: {
+        list: (params: Params<typeof FsPathParams>) => call("fs.list", FsListResult, params),
+        read: (params: Params<typeof FsReadParams>) => call("fs.read", Blob, params),
+        watch: (params: Params<typeof WatchParams>) => callVoid("fs.watch", params),
+        changed: event("fs.changed", FsChanged),
+      },
+      git: {
+        status: (params: Params<typeof GitStatusParams>) =>
+          call("git.status", GitStatusResult, params),
+        show: (params: Params<typeof GitShowParams>) => call("git.show", Blob, params),
+        watch: (params: Params<typeof WatchParams>) => callVoid("git.watch", params),
+        changed: event("git.changed", GitRepo),
+      },
+      plane: {
+        list: call("plane.list", PlanesModel),
+        refresh: callVoid("plane.refresh"),
+        projects: call("plane.projects", PlaneProjectsResult),
+        createDraft: (params: Params<typeof PlaneCreateDraftParams>) =>
+          callVoid("plane.createDraft", params),
+        create: (params: Params<typeof PlaneCreateParams>) =>
+          call("plane.create", PlaneCreateResult, params),
+        dispatch: (params: Params<typeof PlaneDispatchParams>) =>
+          call("plane.dispatch", PlaneDispatchResult, params),
+        changed: event("plane.changed", PlanesModel),
+      },
+    };
+  });
+
+export type DaemonClient = Effect.Success<ReturnType<typeof makeDaemonClient>>;
