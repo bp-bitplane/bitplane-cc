@@ -10,7 +10,7 @@ GitHub issues across the `bp-bitplane` repos, collected on org Project #1; cross
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
+`GLOSSARY.md` at the repo root holds cc's own terms; the shared ones are in `bitplane-protocol`. See `docs/agents/domain.md`.
 
 ## The bundled gateway
 
