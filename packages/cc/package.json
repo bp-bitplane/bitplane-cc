@@ -7,18 +7,22 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc",
+    "typecheck": "tsc && effect-language-service diagnostics --project tsconfig.json --format text",
     "test": "vitest run",
     "gateway:up": "docker compose -f dev/compose.yaml up --build --detach",
     "gateway:down": "docker compose -f dev/compose.yaml down",
     "gateway:logs": "docker compose -f dev/compose.yaml logs --follow"
   },
   "dependencies": {
+    "@bitplane/protocol": "file:../../../bitplane-protocol/ts",
     "@bitplane/ui": "workspace:*",
+    "@effect/atom-react": "^4.2.1",
+    "effect": "^4.2.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@effect/language-service": "^0.87.5",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

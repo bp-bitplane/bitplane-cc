@@ -1,14 +1,20 @@
-import { EmptyState } from "@bitplane/ui/patterns";
-import { HelloPanel } from "./hello/HelloPanel";
+import { useAtomValue } from "@effect/atom-react";
+import { Effect } from "effect";
+import { Atom } from "effect/reactivity";
+import { makeAppLayer } from "./effect/AppLayer";
+import { GatewayState } from "./effect/GatewayState";
+import { gatewayUrl } from "./gateway";
+import { gatewayView } from "./shell/gatewayView";
+import { Shell } from "./shell/Shell";
 
-export function App({ gatewayUrl }: { gatewayUrl: string }) {
-  return (
-    <main className="flex h-full bg-background text-foreground">
-      <EmptyState title="bitplane Command Center" actions={<HelloPanel gatewayUrl={gatewayUrl} />}>
-        <p className="m-0 text-muted-foreground">
-          Gateway: <code>{gatewayUrl}</code>
-        </p>
-      </EmptyState>
-    </main>
-  );
+const runtime = Atom.runtime(makeAppLayer());
+
+export const gatewayStateAtom = runtime.subscriptionRef(
+  GatewayState.use((link) => Effect.succeed(link.ref)),
+);
+
+export function App() {
+  const state = useAtomValue(gatewayStateAtom);
+
+  return <Shell gateway={gatewayView(state)} gatewayUrl={gatewayUrl()} />;
 }
