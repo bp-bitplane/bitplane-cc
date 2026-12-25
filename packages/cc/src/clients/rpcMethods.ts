@@ -35,24 +35,46 @@ export const rpcMethods = (rpc: RpcClient["Service"]) => {
       method: string,
       params: Schema.Codec<A, I>,
     ): Effect.Effect<Stream.Stream<A>, never, Scope.Scope> =>
-      Effect.map(rpc.notifications, (notifications) =>
-        notifications.pipe(
-          Stream.filter((n) => n.method === method),
-          Stream.mapEffect((n) =>
-            decode(
-              params,
-              method,
-            )(n.params).pipe(
-              Effect.tapError((error) => Effect.logWarning("Dropped a bad event", error)),
-              Effect.option,
-            ),
-          ),
-          Stream.filter(Option.isSome),
-          Stream.map((value) => value.value),
-        ),
+      Effect.map(
+        events(rpc, { [method]: params }),
+        Stream.map((event) => event.params as A),
       ),
+
+    // Like `event` for several methods in one stream, in the order they arrived.
+    events: <const M extends EventSchemas>(methods: M) => events(rpc, methods),
   };
 };
+
+// Event schemas by method.
+// biome-ignore lint/suspicious/noExplicitAny: a codec of any type and wire form
+type EventSchemas = Record<string, Schema.Codec<any, any>>;
+
+// One of the events of `M`, tagged with its method.
+export type EventOf<M extends EventSchemas> = {
+  [K in keyof M & string]: { readonly method: K; readonly params: M[K]["Type"] };
+}[keyof M & string];
+
+const events = <M extends EventSchemas>(
+  rpc: RpcClient["Service"],
+  methods: M,
+): Effect.Effect<Stream.Stream<EventOf<M>>, never, Scope.Scope> =>
+  Effect.map(rpc.notifications, (notifications) =>
+    notifications.pipe(
+      Stream.filter((n) => Object.hasOwn(methods, n.method)),
+      Stream.mapEffect((n) =>
+        decode(
+          methods[n.method] as Schema.Codec<unknown, unknown>,
+          n.method,
+        )(n.params).pipe(
+          Effect.map((params) => ({ method: n.method, params }) as EventOf<M>),
+          Effect.tapError((error) => Effect.logWarning("Dropped a bad event", error)),
+          Effect.option,
+        ),
+      ),
+      Stream.filter(Option.isSome),
+      Stream.map((value) => value.value),
+    ),
+  );
 
 const decode =
   <A, I>(schema: Schema.Codec<A, I>, method: string) =>

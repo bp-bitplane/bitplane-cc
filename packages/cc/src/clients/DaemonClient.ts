@@ -48,7 +48,7 @@ import { type Params, rpcMethods } from "./rpcMethods";
 export const makeDaemonClient = (hostId: string) =>
   Effect.gen(function* () {
     const rpc = yield* makeRpcClient(`/ws/hosts/${encodeURIComponent(hostId)}`);
-    const { call, callVoid, event } = rpcMethods(rpc);
+    const { call, callVoid, event, events } = rpcMethods(rpc);
 
     const hello = yield* call("hello", HelloResult, {
       protocolVersion: PROTOCOL_VERSION,
@@ -89,12 +89,19 @@ export const makeDaemonClient = (hostId: string) =>
           call("session.rename", SessionResult, params),
         changed: event("session.changed", SessionResult),
         removed: event("session.removed", SessionRef),
+        // `changed` and `removed` in one stream, so their order holds.
+        events: events({ "session.changed": SessionResult, "session.removed": SessionRef }),
       },
       agent: {
         list: call("agent.list", AgentListResult),
         changed: event("agent.changed", AgentResult),
         removed: event("agent.removed", AgentRef),
         kindChanged: event("agent.kind.changed", AgentKindStatus),
+        events: events({
+          "agent.changed": AgentResult,
+          "agent.removed": AgentRef,
+          "agent.kind.changed": AgentKindStatus,
+        }),
       },
       fs: {
         list: (params: Params<typeof FsPathParams>) => call("fs.list", FsListResult, params),
