@@ -15,8 +15,10 @@ test("shows the selected plane, and keeps it selected across a reload", async ({
     .getByRole("navigation", { name: "Planes" })
     .getByText("testing", { exact: true })
     .click();
-  // Without sessions the plane offers one; with them, its tabs' placeholder shows.
-  const plane = page.getByRole("heading", { name: /^(No sessions in )?testing$/ });
+  // Without sessions the plane offers one; with them, its tabs show.
+  const plane = page
+    .getByRole("heading", { name: "No sessions in testing" })
+    .or(page.getByRole("tablist", { name: "Tabs in testing" }));
   await expect(plane).toBeVisible();
 
   await page.reload();

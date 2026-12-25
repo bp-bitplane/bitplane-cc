@@ -10,7 +10,9 @@ import {
   gatewayStateAtom,
   openSessionAtom,
   refreshPlanesAtom,
+  renameSessionAtom,
   restartHostAtom,
+  restartSessionAtom,
   selectPlaneAtom,
   sessionBusyAtom,
   setActiveTabAtom,
@@ -32,6 +34,7 @@ import type { LauncherItem } from "./shell/launcherView";
 import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
 import { hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
+import { activeAfterClosing, activeTabOf, paneView, tabAfter } from "./shell/tabsView";
 import { DEFAULT_UI_STATE, type SelectedPlane } from "./state/UiState";
 import { useShortcuts } from "./useShortcuts";
 
@@ -43,6 +46,8 @@ export function App() {
   const ui = AsyncResult.getOrElse(useAtomValue(uiStateAtom), () => DEFAULT_UI_STATE);
   const openSession = useAtomSet(openSessionAtom, { mode: "promiseExit" });
   const closeSession = useAtomSet(closeSessionAtom, { mode: "promiseExit" });
+  const renameSession = useAtomSet(renameSessionAtom, { mode: "promiseExit" });
+  const restartSession = useAtomSet(restartSessionAtom, { mode: "promiseExit" });
   const sessionBusy = useAtomSet(sessionBusyAtom, { mode: "promiseExit" });
   const selectPlane = useAtomSet(selectPlaneAtom);
   const refreshPlanes = useAtomSet(refreshPlanesAtom);
@@ -74,13 +79,9 @@ export function App() {
   const selected = ui.selected;
   const selectedPlane =
     selected && daemonViews.get(selected.hostId)?.planes.find((p) => p.id === selected.planeId);
-  // The session whose tab is on screen: the plane's last active one, else its first.
+  const activeId = selected ? ui.activeTab[selected.hostId]?.[selected.planeId] : undefined;
   const activeTab =
-    main.screen === "tabs" && selected && selectedPlane
-      ? (selectedPlane.tabs.find(
-          (t) => t.id === ui.activeTab[selected.hostId]?.[selected.planeId],
-        ) ?? selectedPlane.tabs[0])
-      : undefined;
+    main.screen === "tabs" && selectedPlane ? activeTabOf(selectedPlane, activeId) : undefined;
   const activeSession =
     selected && activeTab
       ? { hostId: selected.hostId, session: activeTab.id, label: activeTab.label }
@@ -92,12 +93,21 @@ export function App() {
     if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
       setNotice(`${what}: ${Cause.pretty(exit.cause)}`);
   };
-  const start = (hostId: string, plane: PlaneView, agent: LauncherItem["agent"]) =>
-    openSession({ hostId, root: plane.root, plane: plane.plane, agent }).then(
-      report("Couldn't start the session"),
-    );
-  const close = (hostId: string, session: string) =>
-    closeSession({ hostId, session }).then(report("Couldn't close the session"));
+  // The session it opens becomes its plane's active tab.
+  const start = async (hostId: string, plane: PlaneView, agent: LauncherItem["agent"]) => {
+    const exit = await openSession({ hostId, root: plane.root, plane: plane.plane, agent });
+    report("Couldn't start the session")(exit);
+    if (Exit.isSuccess(exit))
+      setActiveTab({ plane: { hostId, planeId: plane.id }, session: exit.value.id });
+  };
+  const close = async (hostId: string, session: string) => {
+    const daemon = daemonViews.get(hostId);
+    const next = daemon && activeAfterClosing(daemon, ui.activeTab[hostId], session);
+    const exit = await closeSession({ hostId, session });
+    report("Couldn't close the session")(exit);
+    if (Exit.isSuccess(exit) && next)
+      setActiveTab({ plane: { hostId, planeId: next.planeId }, session: next.session });
+  };
   // Asks first when something other than the shell runs in it.
   const requestClose = async (hostId: string, session: string) => {
     if (daemons.get(hostId)?.sessions?.get(session)?.status.state === "running") {
@@ -121,12 +131,17 @@ export function App() {
   const refreshShown = () => {
     for (const host of hosts.shown) refreshPlanes({ hostId: host.id });
   };
+  const selectTab = (tab: { readonly id: string } | undefined) =>
+    selected && tab && setActiveTab({ plane: selected, session: tab.id });
   const toggleSidebarView = () => setSidebarView(ui.sidebarView === "planes" ? "recent" : "planes");
   const selectIf = (plane: SelectedPlane | undefined) => plane && selectPlane(plane);
 
   useShortcuts(platform, {
     newTab: openLauncher,
     closeTab: () => activeSession && requestClose(activeSession.hostId, activeSession.session),
+    nextTab: () => selectedPlane && activeTab && selectTab(tabAfter(selectedPlane, activeId, 1)),
+    prevTab: () => selectedPlane && activeTab && selectTab(tabAfter(selectedPlane, activeId, -1)),
+    tabN: (digit) => activeTab && selectTab(selectedPlane?.tabs[digit - 1]),
     nextPlane: () => selectIf(planeAfter(planes, selected, 1)),
     prevPlane: () => selectIf(planeAfter(planes, selected, -1)),
     planeN: (digit) => selectIf(planes[digit - 1]),
@@ -187,12 +202,17 @@ export function App() {
         banners={bannersView({ gateway: gatewayData, daemons, ui, notice })}
         selected={selected}
         activeTab={ui.activeTab}
+        pane={
+          selected && activeTab
+            ? paneView(daemons.get(selected.hostId), activeTab.id, selectedPlane?.kind === "gone")
+            : undefined
+        }
         platform={platform}
         actions={{
           onRetry: (hostId) => refreshPlanes({ hostId }),
           onCreatePlane: creates.openCreate,
           onNewSession: openLauncher,
-          onRestartHost: (hostId) => restartHost({ hostId }),
+          onRestartHost: (hostId) => setDialog({ kind: "confirmRestart", hostId }),
           onCancelJob: (hostId, job) => cancelJob({ hostId, job }),
           onDismissJob: (hostId, job) => dismissJob({ hostId, job }),
           onViewLog: (hostId, job) => {
@@ -207,6 +227,11 @@ export function App() {
             selectPlane(plane);
             setActiveTab({ plane, session });
           },
+          onCloseSession: requestClose,
+          onRenameSession: (hostId, session, name) =>
+            renameSession({ hostId, session, name }).then(report("Couldn't rename the session")),
+          onRestartSession: (hostId, session) =>
+            restartSession({ hostId, session }).then(report("Couldn't restart the session")),
         }}
       />
       <Dialogs
@@ -235,6 +260,7 @@ export function App() {
           onPalette: runPalette,
           onStart: (hostId, plane, item) => start(hostId, plane, item.agent),
           onCloseSession: close,
+          onRestartHost: (hostId) => restartHost({ hostId }),
         }}
       />
     </>

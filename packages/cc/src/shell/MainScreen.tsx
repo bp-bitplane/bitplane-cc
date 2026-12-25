@@ -12,20 +12,17 @@ export interface MainActions {
   onDismissJob?: (hostId: string, job: string) => void;
 }
 
-/** The screen in the main area when no tab is on it, or the placeholder over a plane's tabs. */
+/** The screen in the main area when no tab is on it. */
 export function MainScreen({
   view,
   gatewayUrl,
-  root,
   platform,
   actions = {},
 }: {
-  view: MainView;
+  view: Exclude<MainView, { screen: "tabs" }>;
   gatewayUrl: string;
   /** Whose shortcuts the screens name. */
   platform: Platform;
-  /** The selected plane's root, for the placeholder over its tabs. */
-  root?: string;
   actions?: MainActions;
 }) {
   const retry = (hostId: string) => (
@@ -116,12 +113,6 @@ export function MainScreen({
       return (
         <EmptyState title={`No sessions in ${view.planeId}`} actions={newSession}>
           <p>Press {labelFor(platform, "newTab")} to start a terminal or an agent in the plane.</p>
-        </EmptyState>
-      );
-    case "tabs":
-      return (
-        <EmptyState title={view.planeId} actions={newSession}>
-          <code>{root}</code>
         </EmptyState>
       );
   }

@@ -14,6 +14,7 @@ import { useState } from "react";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
 import type { DaemonView, PlaneView } from "./daemonView";
 import { type HostsView, hostFailure, type RecentGroupView, type SidebarHost } from "./sidebarView";
+import { activeTabOf } from "./tabsView";
 
 export interface SidebarActions {
   onViewChange?: (view: SidebarView) => void;
@@ -36,6 +37,7 @@ export function HostsSidebar({
   gatewayUrl,
   selected,
   activeTab,
+  numbered = false,
   actions,
 }: {
   view: SidebarView;
@@ -45,6 +47,8 @@ export function HostsSidebar({
   gatewayUrl: string;
   selected: SelectedPlane | null;
   activeTab: UiStateData["activeTab"];
+  /** Numbers the selected plane's tabs while the go-to-tab modifier is held. */
+  numbered?: boolean;
   actions: SidebarActions;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -57,7 +61,9 @@ export function HostsSidebar({
     selected?.hostId === hostId && selected.planeId === planeId;
   // The session whose tab is on screen in the plane: its last active one, else its first.
   const currentOf = (hostId: string, plane: PlaneView) =>
-    isSelected(hostId, plane.id) ? (activeTab[hostId]?.[plane.id] ?? plane.tabs[0]?.id) : undefined;
+    isSelected(hostId, plane.id)
+      ? activeTabOf(plane, activeTab[hostId]?.[plane.id])?.id
+      : undefined;
   const restart = (hostId: string) => () => actions.onRestartHost?.(hostId);
 
   const planeRows = (host: SidebarHost) =>
@@ -75,6 +81,7 @@ export function HostsSidebar({
           tabs={[...p.tabs]}
           selected={isSelected(host.id, p.id)}
           currentTabId={currentOf(host.id, p)}
+          numbered={numbered && isSelected(host.id, p.id)}
           expanded={expanded.has(key)}
           onToggle={() => setExpanded(toggled(key))}
           onSelect={() => actions.onSelect?.(plane)}

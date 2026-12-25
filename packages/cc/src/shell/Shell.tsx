@@ -1,19 +1,17 @@
 import { MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { detectPlatform, type Platform } from "../keymap";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
+import { useNumbersShown } from "../useNumbersShown";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
 import type { DaemonView } from "./daemonView";
 import { HostsSidebar, type SidebarActions } from "./HostsSidebar";
 import { type MainActions, MainScreen } from "./MainScreen";
 import type { MainView } from "./mainView";
+import { PlaneTabBar, type SessionActions, SessionPane } from "./SessionTabs";
 import { type HostsView, type RecentGroupView, sessionOverlay } from "./sidebarView";
+import { activeTabOf, type PaneView } from "./tabsView";
 
-/**
- * The cc window: the Sidebar with the planes of `hosts` the filter shows, from their daemons in
- * `daemons`, or their sessions under Recent; and the main area with its banners and `main`'s
- * screen.
- */
 export function Shell({
   hosts = NO_HOSTS,
   daemons = new Map(),
@@ -24,6 +22,7 @@ export function Shell({
   banners = [],
   selected = null,
   activeTab = {},
+  pane,
   platform = detectPlatform(),
   actions = {},
 }: {
@@ -36,15 +35,16 @@ export function Shell({
   banners?: readonly BannerView[];
   selected?: SelectedPlane | null;
   activeTab?: UiStateData["activeTab"];
+  pane?: PaneView;
   platform?: Platform;
-  actions?: MainActions & BannerActions & Omit<SidebarActions, "onRefresh">;
+  actions?: MainActions & BannerActions & Omit<SidebarActions, "onRefresh"> & SessionActions;
 }) {
+  const numbered = useNumbersShown(platform);
   const daemon = selected && daemons.get(selected.hostId);
   const plane = daemon?.planes.find((p) => p.id === selected?.planeId);
-  const overlay =
-    main.screen === "tabs"
-      ? sessionOverlay(hosts.hosts.find((h) => h.id === main.hostId))
-      : undefined;
+  const host = main.screen === "tabs" ? hosts.hosts.find((h) => h.id === main.hostId) : undefined;
+  const overlay = host && sessionOverlay(host);
+  const tab = selected && plane && activeTabOf(plane, activeTab[selected.hostId]?.[plane.id]);
 
   return (
     <div className="flex h-full bg-background text-foreground">
@@ -56,22 +56,36 @@ export function Shell({
         gatewayUrl={gatewayUrl}
         selected={selected}
         activeTab={activeTab}
+        numbered={numbered}
         actions={{ ...actions, onRefresh: actions.onRetry }}
       />
       <MainArea
+        tabBar={
+          main.screen === "tabs" &&
+          host &&
+          plane && (
+            <PlaneTabBar
+              host={host}
+              plane={plane}
+              active={tab?.id}
+              numbered={numbered}
+              gatewayUrl={gatewayUrl}
+              platform={platform}
+              actions={actions}
+            />
+          )
+        }
         banners={
           banners.length > 0 && (
             <Banners banners={banners} gatewayUrl={gatewayUrl} actions={actions} />
           )
         }
       >
-        <MainScreen
-          view={main}
-          gatewayUrl={gatewayUrl}
-          root={plane?.root}
-          platform={platform}
-          actions={actions}
-        />
+        {main.screen !== "tabs" ? (
+          <MainScreen view={main} gatewayUrl={gatewayUrl} platform={platform} actions={actions} />
+        ) : (
+          tab && <SessionPane hostId={main.hostId} tab={tab} pane={pane} actions={actions} />
+        )}
         {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
       </MainArea>
     </div>

@@ -107,6 +107,22 @@ describe("closing a busy session", () => {
   });
 });
 
+describe("restarting the session daemon", () => {
+  it("lists the sessions that end, and restarts only once confirmed", () => {
+    const actions = { onClose: vi.fn(), onRestartHost: vi.fn() };
+    show({ kind: "confirmRestart", hostId: "local" }, actions);
+
+    const dialog = screen.getByRole("dialog", { name: "Restart the session daemon?" });
+    expect(within(dialog).getByRole("list", { name: "Running sessions" })).toHaveTextContent(
+      "vimfeat",
+    );
+    expect(actions.onRestartHost).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
+    expect(actions.onRestartHost).toHaveBeenCalledWith("local");
+  });
+});
+
 describe("the session daemon info", () => {
   it("shows the gateway, the daemon, its status and its last hello reply", () => {
     show({ kind: "daemonInfo", hostId: "local" });
