@@ -210,17 +210,17 @@ importers:
         specifier: 2.7.3
         version: 2.7.3
       '@wterm/core':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/dom':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/ghostty':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/react':
-        specifier: 0.5.4
-        version: 0.5.4(@wterm/dom@0.5.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.6.1
+        version: 0.6.1(@wterm/dom@0.6.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react:
         specifier: 1.77.0
         version: 1.77.0(@types/react@19.2.2)(react@19.2.8)
@@ -301,17 +301,17 @@ importers:
         specifier: ^4.2.1
         version: 4.2.2(effect@4.2.2)(react@19.2.8)(scheduler@0.27.0)
       '@wterm/core':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/dom':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/ghostty':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.6.1
+        version: 0.6.1
       '@wterm/react':
-        specifier: 0.5.4
-        version: 0.5.4(@wterm/dom@0.5.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.6.1
+        version: 0.6.1(@wterm/dom@0.6.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       effect:
         specifier: ^4.2.1
         version: 4.2.2
@@ -3685,19 +3685,19 @@ packages:
   '@webassemblyjs/wast-printer@1.14.1':
     resolution: {integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==}
 
-  '@wterm/core@0.5.4':
-    resolution: {integrity: sha512-yIhbn27ELHDjEDtduDIycHWEEaobJGhqR+WqKgCoSPYReCIrR+skJS67PBk3Wp6+yLImfQ3Fv1CJ4hLXKLa7Fg==}
+  '@wterm/core@0.6.1':
+    resolution: {integrity: sha512-eMA3w6mmkl1s37CdQ66Hw8Q86wbBtsOsnh+gfSD5nPkUZxegXL/5ewRZIjyyyE3BPnBsxCbPZfTVZSxEd7HxDw==}
 
-  '@wterm/dom@0.5.4':
-    resolution: {integrity: sha512-9zxZq52BFpBtVEkBEbZF5a+9dX+eIADQdlTRq6YgGxHP/G/aDXyRja+tebQtAYqx9KY8qJVm20vNOhQxwBe/FQ==}
+  '@wterm/dom@0.6.1':
+    resolution: {integrity: sha512-NjBEilwXt+UxdFmSRpbxTvtDZu7nhMiUWS03pOlB0c/TutPVzsos/eDEYpizmsgJ7pqR9DLDkduvLjPZL1lijA==}
 
-  '@wterm/ghostty@0.5.4':
-    resolution: {integrity: sha512-W6wlGhHiGf/2tF/uZo8qHtaYqA3Ebf+6VhdPidiWuqEU37Kj+YSkuXCXP/qORSD0roec/5Z16qYRyF5HsC9XJg==}
+  '@wterm/ghostty@0.6.1':
+    resolution: {integrity: sha512-cVettxrATTlL4yf/1d9dSoWYI1pLnCw8NjVW9jpDLEzCMFkOiOxNHvHTNr2jYVR8PkgibS0SPjRkh533cNvkKQ==}
 
-  '@wterm/react@0.5.4':
-    resolution: {integrity: sha512-6piarasJdCddCQMXIoCTQGKfmzu55XFL6U3sb1xXy/AIqFhO/3cgYC/n5XmCtfg9YBT4RhQjekAjtG8ZJL/KGg==}
+  '@wterm/react@0.6.1':
+    resolution: {integrity: sha512-ucydKl7gR+L23VuvHpcLZvRQzDizV+w2ugUYuhYwppZAe89iSBhfNc6BDS3UEuslmAeN4h0y3bJP252KnkmUEw==}
     peerDependencies:
-      '@wterm/dom': 0.5.4
+      '@wterm/dom': 0.6.1
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
@@ -11620,19 +11620,19 @@ snapshots:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
 
-  '@wterm/core@0.5.4': {}
+  '@wterm/core@0.6.1': {}
 
-  '@wterm/dom@0.5.4':
+  '@wterm/dom@0.6.1':
     dependencies:
-      '@wterm/core': 0.5.4
+      '@wterm/core': 0.6.1
 
-  '@wterm/ghostty@0.5.4':
+  '@wterm/ghostty@0.6.1':
     dependencies:
-      '@wterm/core': 0.5.4
+      '@wterm/core': 0.6.1
 
-  '@wterm/react@0.5.4(@wterm/dom@0.5.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@wterm/react@0.6.1(@wterm/dom@0.6.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@wterm/dom': 0.5.4
+      '@wterm/dom': 0.6.1
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
