@@ -36,7 +36,3 @@ pnpm --filter @bitplane/cc e2e:ui
 ```
 
 Tests close the sessions they open. Planes they create take an `e2e-<timestamp>` id: the protocol can't delete a plane, so recreate the container (`gateway:down`, then `docker volume rm bitplane-cc-web_home`) to reset.
-
-## The hello exchange
-
-"Say hello to the gateway" runs `src/hello/gatewayHello.ts`: it opens `/ws` and exchanges `gateway.hello` with plain `WebSocket` code, no Effect, and the page lists every message. A refused origin shows only as a close before the socket opened: browsers hide the HTTP 403 from JavaScript.
