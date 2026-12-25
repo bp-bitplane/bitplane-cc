@@ -1,0 +1,102 @@
+import { Effect, Exit, Layer, Option, type Scope } from "effect";
+import { Socket } from "effect/socket";
+import { Config } from "../app/Config";
+
+/** An open WebSocket that records what is sent and lets a test play the server. */
+export class FakeWebSocket extends EventTarget {
+  static readonly CLOSED = 3;
+  // Every socket opened so far, the latest last.
+  static readonly opened: FakeWebSocket[] = [];
+  readyState = 1;
+  readonly sent: string[] = [];
+
+  constructor(readonly url: string) {
+    super();
+    FakeWebSocket.opened.push(this);
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+  }
+
+  close(code = 1000, reason = "") {
+    if (this.readyState === FakeWebSocket.CLOSED) return;
+    this.readyState = FakeWebSocket.CLOSED;
+    this.dispatchEvent(Object.assign(new Event("close"), { code, reason, wasClean: true }));
+  }
+
+  /** The server hangs up. */
+  drop() {
+    this.close(1006, "gone");
+  }
+
+  receive(message: unknown) {
+    const data =
+      typeof message === "string" || message instanceof Uint8Array
+        ? message
+        : JSON.stringify(message);
+    this.dispatchEvent(Object.assign(new Event("message"), { data }));
+  }
+
+  static get last(): FakeWebSocket | undefined {
+    return FakeWebSocket.opened.at(-1);
+  }
+
+  /** Waits until a socket is open beyond the first `count`, and returns it. */
+  static next(count: number): Effect.Effect<FakeWebSocket> {
+    return Effect.gen(function* () {
+      while (FakeWebSocket.opened.length <= count) yield* Effect.yieldNow;
+      return FakeWebSocket.opened[count] as FakeWebSocket;
+    });
+  }
+
+  /** Answers the `index`th request with `result`, and returns the request. */
+  reply(index: number, result: unknown) {
+    return Effect.tap(this.request(index), (request) =>
+      Effect.sync(() => this.receive({ jsonrpc: "2.0", id: request.id, result })),
+    );
+  }
+
+  /** Answers the `index`th request with a JSON-RPC error, and returns the request. */
+  replyError(index: number, error: { code: number; message: string; data?: unknown }) {
+    return Effect.tap(this.request(index), (request) =>
+      Effect.sync(() => this.receive({ jsonrpc: "2.0", id: request.id, error })),
+    );
+  }
+
+  /** Waits until the `index`th request (from 0) was sent, and returns it parsed. */
+  request(index: number): Effect.Effect<{ id: number; method: string; params?: unknown }> {
+    const sent = this.sent;
+    return Effect.gen(function* () {
+      while (sent.length <= index) yield* Effect.yieldNow;
+      return JSON.parse(sent[index] ?? "");
+    });
+  }
+}
+
+/** A `gateway.hello` reply. */
+export const GATEWAY_HELLO = {
+  protocolVersion: 1,
+  daemonVersion: "0.1.0",
+  gateway: { name: "bpg-server", version: "0.1.0", instance: "i-1", mode: "explicit" },
+};
+
+export const fakeSocket = Layer.mergeAll(
+  Layer.succeed(Config, { gatewayUrl: "ws://gateway.test" }),
+  Layer.succeed(
+    Socket.WebSocketConstructor,
+    (url) => new FakeWebSocket(url) as unknown as Socket.WebSocketLike,
+  ),
+);
+
+export function run<A, E>(
+  effect: Effect.Effect<A, E, Scope.Scope | Config | Socket.WebSocketConstructor>,
+): Promise<A> {
+  return Effect.runPromise(
+    effect.pipe(Effect.scoped, Effect.provide(fakeSocket), Effect.timeout("2 seconds")),
+  );
+}
+
+export function failureOf<A, E>(exit: Exit.Exit<A, E>): E | undefined {
+  return Option.getOrUndefined(Exit.findErrorOption(exit));
+}

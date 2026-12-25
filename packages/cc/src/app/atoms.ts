@@ -1,0 +1,127 @@
+import { Effect, Stream, SubscriptionRef } from "effect";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { type DaemonState, NotConnected } from "../state/DaemonState";
+import { DaemonStates } from "../state/DaemonStates";
+import { GatewayState } from "../state/GatewayState";
+import { type SelectedPlane, UiState, type UiStateData } from "../state/UiState";
+import { makeAppLayer } from "./AppLayer";
+
+export const runtime = Atom.runtime(makeAppLayer());
+
+export const gatewayStateAtom = runtime.subscriptionRef(
+  GatewayState.use((state) => Effect.succeed(state.ref)),
+);
+
+export const restartHostAtom = runtime.fn(({ hostId }: { readonly hostId: string }) =>
+  GatewayState.use((gateway) => gateway.restartHost(hostId)),
+);
+
+// One atom per host: the daemon state DaemonStates holds for it now, undefined while
+// it holds none. A host that's removed and re-added gets a new daemon state.
+export const daemonStateAtom = Atom.family((hostId: string) =>
+  runtime.atom(
+    Stream.unwrap(
+      DaemonStates.useSync(({ state }) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.map((states) => states.get(hostId)),
+          Stream.changesWith((a, b) => a === b),
+          Stream.switchMap((daemon) =>
+            daemon === undefined ? Stream.succeed(undefined) : SubscriptionRef.changes(daemon.ref),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+// The daemon state of every host the gateway lists, by host id.
+export const daemonStatesAtom = Atom.make((get) => {
+  const gateway = get(gatewayStateAtom);
+  const hosts = AsyncResult.isSuccess(gateway) ? (gateway.value.hosts ?? []) : [];
+  return new Map(hosts.map((host) => [host.id, get(daemonStateAtom(host.id))] as const));
+});
+
+// The actions on a host's daemon state; each result holds the last attempt's outcome.
+export const openSessionAtom = hostFn((daemon, params: Parameters<DaemonState["openSession"]>[0]) =>
+  daemon.openSession(params),
+);
+
+export const closeSessionAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["closeSession"]>[0]) => daemon.closeSession(params),
+);
+
+export const renameSessionAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["renameSession"]>[0]) => daemon.renameSession(params),
+);
+
+export const restartSessionAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["restartSession"]>[0]) => daemon.restartSession(params),
+);
+
+export const sessionBusyAtom = hostFn((daemon, params: Parameters<DaemonState["sessionBusy"]>[0]) =>
+  daemon.sessionBusy(params),
+);
+
+export const refreshPlanesAtom = hostFn((daemon) => daemon.refreshPlanes);
+
+export const planeProjectsAtom = hostFn((daemon) => daemon.planeProjects);
+
+export const createPlaneAtom = hostFn((daemon, params: Parameters<DaemonState["createPlane"]>[0]) =>
+  daemon.createPlane(params),
+);
+
+export const createDraftAtom = hostFn((daemon, params: Parameters<DaemonState["createDraft"]>[0]) =>
+  daemon.createDraft(params),
+);
+
+export const dispatchPlaneAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["dispatchPlane"]>[0]) => daemon.dispatchPlane(params),
+);
+
+export const cancelJobAtom = hostFn((daemon, { job }: { readonly job: string }) =>
+  daemon.cancelJob(job),
+);
+
+export const dismissJobAtom = hostFn((daemon, { job }: { readonly job: string }) =>
+  daemon.dismissJob(job),
+);
+
+// `job` null stops following the watched job's log.
+export const watchJobAtom = hostFn((daemon, { job }: { readonly job: string | null }) =>
+  daemon.watchJob(job),
+);
+
+export const uiStateAtom = runtime.subscriptionRef(UiState.use((ui) => Effect.succeed(ui.ref)));
+
+export const selectPlaneAtom = runtime.fn((plane: SelectedPlane | null) =>
+  UiState.use((ui) => ui.select(plane)),
+);
+
+export const setActiveTabAtom = runtime.fn(
+  ({ plane, session }: { readonly plane: SelectedPlane; readonly session: string | null }) =>
+    UiState.use((ui) => ui.setActiveTab(plane, session)),
+);
+
+export const setHostFilterAtom = runtime.fn((hostId: string | null) =>
+  UiState.use((ui) => ui.setHostFilter(hostId)),
+);
+
+export const setSidebarViewAtom = runtime.fn((view: UiStateData["sidebarView"]) =>
+  UiState.use((ui) => ui.setSidebarView(view)),
+);
+
+// An action atom taking `{ hostId, ...params }`, which runs `call` on the host's
+// daemon state, or fails with NotConnected while DaemonStates holds none.
+function hostFn<P extends object, A, E>(
+  call: (daemon: DaemonState, params: P) => Effect.Effect<A, E>,
+) {
+  return runtime.fn(({ hostId, ...params }: { readonly hostId: string } & P) =>
+    DaemonStates.use(({ state }) =>
+      Effect.gen(function* () {
+        const daemon = (yield* SubscriptionRef.get(state)).get(hostId);
+        if (daemon === undefined) return yield* new NotConnected({ hostId });
+        return yield* call(daemon, params as unknown as P);
+      }),
+    ),
+  );
+}
