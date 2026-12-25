@@ -1,100 +1,66 @@
-import {
-  CommandPalette,
-  HostSection,
-  hostColour,
-  KindIcon,
-  MainArea,
-  PlaneRow,
-  Sidebar,
-  type SidebarView,
-} from "@bitplane/ui/patterns";
+import { CommandPalette, KindIcon, MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { useState } from "react";
-import type { SelectedPlane } from "../state/UiState";
+import type { SelectedPlane, UiStateData } from "../state/UiState";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
 import type { DaemonView, PlaneView } from "./daemonView";
-import type { GatewayView } from "./gatewayView";
+import { HostsSidebar, type SidebarActions } from "./HostsSidebar";
 import { type LauncherItem, launcherItems } from "./launcherView";
 import { type MainActions, MainScreen } from "./MainScreen";
 import type { MainView } from "./mainView";
+import { type HostsView, type RecentGroupView, sessionOverlay } from "./sidebarView";
 
 /**
- * The cc window: the Sidebar with a section per host of the gateway, listing the planes of
- * the host's daemon in `daemons`, and the main area with its banners and `main`'s screen,
- * from which the Launcher starts a session in the selected plane through `onStart`.
+ * The cc window: the Sidebar with the planes of `hosts` the filter shows, from their daemons in
+ * `daemons`, or their sessions under Recent; and the main area with its banners and `main`'s
+ * screen, from which the Launcher starts a session in the selected plane through `onStart`.
  */
 export function Shell({
-  gateway,
+  hosts = NO_HOSTS,
   daemons = new Map(),
+  recent = [],
+  sidebarView = "planes",
   gatewayUrl,
   main,
   banners = [],
   selected = null,
-  onSelect,
+  activeTab = {},
   onStart,
   actions = {},
 }: {
-  gateway: GatewayView;
+  hosts?: HostsView;
   daemons?: ReadonlyMap<string, DaemonView>;
+  recent?: readonly RecentGroupView[];
+  sidebarView?: UiStateData["sidebarView"];
   gatewayUrl: string;
   main: MainView;
   banners?: readonly BannerView[];
   selected?: SelectedPlane | null;
-  onSelect?: (plane: SelectedPlane) => void;
+  activeTab?: UiStateData["activeTab"];
   onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
-  actions?: Omit<MainActions, "onNewSession"> & BannerActions;
+  actions?: Omit<MainActions, "onNewSession"> & BannerActions & Omit<SidebarActions, "onRefresh">;
 }) {
-  const [view, setView] = useState<SidebarView>("planes");
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [launching, setLaunching] = useState(false);
-  const hosts = gateway.kind === "connected" ? gateway.hosts : [];
 
   const daemon = selected && daemons.get(selected.hostId);
   const plane = daemon?.planes.find((p) => p.id === selected?.planeId);
+  const overlay =
+    main.screen === "tabs"
+      ? sessionOverlay(hosts.hosts.find((h) => h.id === main.hostId))
+      : undefined;
 
   return (
     <div className="flex h-full bg-background text-foreground">
-      <Sidebar
-        view={view}
-        onViewChange={setView}
-        onExpandAll={() => setCollapsed(new Set())}
-        onCollapseAll={() => setCollapsed(new Set(hosts.map((host) => host.id)))}
-      >
-        {view === "planes" &&
-          hosts.map((host, index) => (
-            <HostSection
-              key={host.id}
-              label={host.id}
-              title={`${host.id} · via ${gatewayUrl}`}
-              icon={host.icon}
-              colour={hostColour(index)}
-              state={host.state}
-              error={host.error}
-              planes={daemons.get(host.id)?.planes.length ?? 0}
-              collapsed={collapsed.has(host.id)}
-              onToggle={() => setCollapsed(toggled(host.id))}
-            >
-              {daemons.get(host.id)?.planes.map((p) => {
-                const key = `${host.id}/${p.id}`;
-                return (
-                  <PlaneRow
-                    key={key}
-                    id={p.id}
-                    kind={p.kind}
-                    findings={[...p.findings]}
-                    hostTitle={`${host.id} · via ${gatewayUrl}`}
-                    tabs={[...p.tabs]}
-                    selected={selected?.hostId === host.id && selected.planeId === p.id}
-                    expanded={expanded.has(key)}
-                    onToggle={() => setExpanded(toggled(key))}
-                    onSelect={() => onSelect?.({ hostId: host.id, planeId: p.id })}
-                  />
-                );
-              })}
-            </HostSection>
-          ))}
-      </Sidebar>
+      <HostsSidebar
+        view={sidebarView}
+        hosts={hosts}
+        daemons={daemons}
+        recent={recent}
+        gatewayUrl={gatewayUrl}
+        selected={selected}
+        activeTab={activeTab}
+        actions={{ ...actions, onRefresh: actions.onRetry }}
+      />
       <MainArea
         banners={
           banners.length > 0 && (
@@ -108,6 +74,7 @@ export function Shell({
           root={plane?.root}
           actions={{ ...actions, onNewSession: () => setLaunching(true) }}
         />
+        {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
       </MainArea>
       {selected && daemon && plane && (
         <Launcher
@@ -167,9 +134,9 @@ function Launcher({
   );
 }
 
-// Adds `id` to a set state, or takes it out.
-const toggled = (id: string) => (current: ReadonlySet<string>) => {
-  const next = new Set(current);
-  if (!next.delete(id)) next.add(id);
-  return next;
+const NO_HOSTS: HostsView = {
+  gateway: { status: "connecting" },
+  hosts: [],
+  filter: null,
+  shown: [],
 };

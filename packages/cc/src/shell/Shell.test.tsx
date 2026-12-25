@@ -1,82 +1,38 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { createJob } from "../test/daemonData";
+import { createJob, daemonData, host } from "../test/daemonData";
 import type { MainView } from "./mainView";
 import { Shell } from "./Shell";
+import { hostsView } from "./sidebarView";
 
 const url = "ws://127.0.0.1:7422";
 const selectPlane = { screen: "selectPlane" } as const;
 
 it("shows the gateway it is connecting to", () => {
-  render(
-    <Shell gateway={{ kind: "connecting" }} gatewayUrl={url} main={{ screen: "connecting" }} />,
-  );
+  render(<Shell gatewayUrl={url} main={{ screen: "connecting" }} />);
 
   expect(screen.getByRole("status")).toHaveTextContent("Connecting to the gateway");
   expect(screen.getByText(url)).toBeInTheDocument();
 });
 
 it("shows why the gateway can't be reached", () => {
-  render(
-    <Shell
-      gateway={{ kind: "failed", message: "ConnectionLost" }}
-      gatewayUrl={url}
-      main={{ screen: "gatewayFailed", message: "ConnectionLost" }}
-    />,
-  );
+  render(<Shell gatewayUrl={url} main={{ screen: "gatewayFailed", message: "ConnectionLost" }} />);
 
   expect(screen.getByRole("alert")).toHaveTextContent("Can't reach the gateway");
   expect(screen.getByText("ConnectionLost")).toBeInTheDocument();
 });
 
-it("lists the gateway's hosts in the Sidebar", () => {
-  render(
-    <Shell
-      gateway={{
-        kind: "connected",
-        hosts: [
-          { id: "local", icon: "laptop", state: "ready" },
-          {
-            id: "lab",
-            icon: "server",
-            state: "error",
-            error: { phase: "ssh", message: "timed out" },
-          },
-        ],
-      }}
-      gatewayUrl={url}
-      main={selectPlane}
-    />,
-  );
-
-  const planes = screen.getByRole("navigation", { name: "Planes" });
-  expect(planes).toHaveTextContent("local");
-  expect(screen.getByRole("region", { name: "lab" })).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: "lab unreachable" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Select a plane" })).toBeInTheDocument();
+const hosts = hostsView({
+  gateway: { hosts: [host("local")], error: undefined },
+  daemons: new Map([["local", daemonData()]]),
+  filter: null,
 });
-
-it("collapses a host section on click", () => {
-  render(
-    <Shell
-      gateway={{ kind: "connected", hosts: [{ id: "local", icon: "laptop", state: "ready" }] }}
-      gatewayUrl={url}
-      main={selectPlane}
-    />,
-  );
-
-  const header = screen.getByRole("button", { expanded: true });
-  fireEvent.click(header);
-  expect(header).toHaveAttribute("aria-expanded", "false");
-});
-
-const local = { id: "local", icon: "laptop", state: "ready" as const };
 const feat = {
   id: "feat",
   root: "/planes/feat",
   plane: "feat",
   kind: "ready" as const,
   findings: [],
-  tabs: [{ id: "s1", label: "vim", kind: null }],
+  tabs: [{ id: "s1", label: "vim", kind: null, seq: 1, lastActiveAt: 0 }],
 };
 const daemons = new Map([
   [
@@ -86,16 +42,9 @@ const daemons = new Map([
 ]);
 
 it("lists a host's planes with their sessions", () => {
-  render(
-    <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
-      daemons={daemons}
-      gatewayUrl={url}
-      main={selectPlane}
-    />,
-  );
+  render(<Shell hosts={hosts} daemons={daemons} gatewayUrl={url} main={selectPlane} />);
 
-  const region = screen.getByRole("region", { name: "local" });
+  const region = screen.getByRole("navigation", { name: "Planes" });
   expect(region).toHaveTextContent("feat");
   fireEvent.click(screen.getByRole("button", { name: "Expand feat" }));
   expect(region).toHaveTextContent("vim");
@@ -105,11 +54,11 @@ it("selects a plane from the Sidebar", () => {
   const onSelect = vi.fn();
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       daemons={daemons}
       gatewayUrl={url}
       main={selectPlane}
-      onSelect={onSelect}
+      actions={{ onSelect }}
     />,
   );
 
@@ -121,7 +70,7 @@ it("starts a session in the selected plane from the Launcher", async () => {
   const onStart = vi.fn();
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       daemons={daemons}
       gatewayUrl={url}
       main={{ screen: "noSessions", ...selected }}
@@ -194,7 +143,7 @@ it.each<[string, MainView, string]>([
   ["gone", { screen: "gone", ...selected }, "feat is gone"],
   ["no sessions", { screen: "noSessions", ...selected }, "No sessions in feat"],
 ])("shows %s in the main area", (_, main, title) => {
-  render(<Shell gateway={{ kind: "connected", hosts: [local] }} gatewayUrl={url} main={main} />);
+  render(<Shell hosts={hosts} gatewayUrl={url} main={main} />);
 
   expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
 });
@@ -203,7 +152,7 @@ it("retries listing the planes", () => {
   const onRetry = vi.fn();
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       gatewayUrl={url}
       main={{ screen: "listFailed", hostId: "local", message: "bp list exited with code 2" }}
       actions={{ onRetry }}
@@ -219,7 +168,7 @@ it("follows a create's phases and log, and cancels it", () => {
   const onCancelJob = vi.fn();
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       gatewayUrl={url}
       main={{ screen: "creating", ...selected, ...create, envelope: undefined }}
       actions={{ onCancelJob }}
@@ -236,7 +185,7 @@ it("shows why a create failed, and dismisses it", () => {
   const onDismissJob = vi.fn();
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       gatewayUrl={url}
       main={{
         screen: "createFailed",
@@ -261,7 +210,7 @@ it("stacks the banners, each with its actions", () => {
   const actions = { onRestartHost: vi.fn(), onDismissJob: vi.fn(), onDismissNotice: vi.fn() };
   render(
     <Shell
-      gateway={{ kind: "connected", hosts: [local] }}
+      hosts={hosts}
       gatewayUrl={url}
       main={{ screen: "tabs", ...selected }}
       banners={[

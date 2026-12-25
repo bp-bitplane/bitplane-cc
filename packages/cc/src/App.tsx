@@ -11,6 +11,9 @@ import {
   refreshPlanesAtom,
   restartHostAtom,
   selectPlaneAtom,
+  setActiveTabAtom,
+  setHostFilterAtom,
+  setSidebarViewAtom,
   uiStateAtom,
   watchJobAtom,
 } from "./app/atoms";
@@ -20,6 +23,7 @@ import { daemonView } from "./shell/daemonView";
 import { gatewayView } from "./shell/gatewayView";
 import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
+import { hostsView, recentView } from "./shell/sidebarView";
 import { DEFAULT_UI_STATE } from "./state/UiState";
 
 export function App() {
@@ -29,6 +33,9 @@ export function App() {
   const [opened, openSession] = useAtom(openSessionAtom);
   const selectPlane = useAtomSet(selectPlaneAtom);
   const refreshPlanes = useAtomSet(refreshPlanesAtom);
+  const setActiveTab = useAtomSet(setActiveTabAtom);
+  const setHostFilter = useAtomSet(setHostFilterAtom);
+  const setSidebarView = useAtomSet(setSidebarViewAtom);
   const restartHost = useAtomSet(restartHostAtom);
   const cancelJob = useAtomSet(cancelJobAtom);
   const dismissJob = useAtomSet(dismissJobAtom);
@@ -45,6 +52,10 @@ export function App() {
     ]),
   );
   const main = mainView({ gateway, daemons, selected: ui.selected });
+  const gatewayData = AsyncResult.isSuccess(gatewayResult) ? gatewayResult.value : undefined;
+  const hosts = hostsView({ gateway: gatewayData, daemons, filter: ui.hostFilter });
+  const daemonViews = new Map([...daemonResults].map(([hostId, d]) => [hostId, daemonView(d)]));
+  const now = useNow(30_000);
 
   // The create on screen streams its log.
   const [watchedHost, watchedJob] =
@@ -57,18 +68,20 @@ export function App() {
 
   return (
     <Shell
-      gateway={gateway}
-      daemons={new Map([...daemonResults].map(([hostId, d]) => [hostId, daemonView(d)]))}
+      hosts={hosts}
+      daemons={daemonViews}
+      recent={recentView({ hosts: hosts.shown.map((h) => h.id), daemons: daemonViews, now })}
+      sidebarView={ui.sidebarView}
       gatewayUrl={gatewayUrl()}
       main={main}
       banners={bannersView({
-        gateway: AsyncResult.isSuccess(gatewayResult) ? gatewayResult.value : undefined,
+        gateway: gatewayData,
         daemons,
         ui,
         notice: failure && `Couldn't start the session: ${Cause.pretty(failure.cause)}`,
       })}
       selected={ui.selected}
-      onSelect={selectPlane}
+      activeTab={ui.activeTab}
       onStart={(hostId, plane, item) =>
         openSession({ hostId, root: plane.root, plane: plane.plane, agent: item.agent })
       }
@@ -78,7 +91,24 @@ export function App() {
         onCancelJob: (hostId, job) => cancelJob({ hostId, job }),
         onDismissJob: (hostId, job) => dismissJob({ hostId, job }),
         onDismissNotice: () => setDismissed(failure),
+        onViewChange: setSidebarView,
+        onHostFilter: setHostFilter,
+        onSelect: selectPlane,
+        onSelectSession: (plane, session) => {
+          selectPlane(plane);
+          setActiveTab({ plane, session });
+        },
       }}
     />
   );
+}
+
+// The time now, again every `every` ms.
+function useNow(every: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(timer);
+  }, [every]);
+  return now;
 }
