@@ -1,3 +1,4 @@
+import "@wterm/dom/css";
 import { applyAccent, DEFAULT_ACCENT } from "@bitplane/ui/accent";
 import { RegistryProvider } from "@effect/atom-react";
 import { createRoot } from "react-dom/client";

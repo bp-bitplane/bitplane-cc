@@ -1,6 +1,6 @@
 # @bitplane/cc
 
-cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, and starts sessions from the Launcher.
+cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, starts sessions from the Launcher, and shows each session's terminal.
 
 ## Run it
 
@@ -35,4 +35,4 @@ pnpm --filter @bitplane/cc e2e
 pnpm --filter @bitplane/cc e2e:ui
 ```
 
-Tests close the sessions they open. Planes they create take an `e2e-<timestamp>` id: the protocol can't delete a plane, so recreate the container (`gateway:down`, then `docker volume rm bitplane-cc-web_home`) to reset.
+The session tests type commands into real shells on the gateway's `local` host and read the terminal's rendered rows. Tests close the sessions they open. Planes they create take an `e2e-<timestamp>` id: the protocol can't delete a plane, so recreate the container (`gateway:down`, then `docker volume rm bitplane-cc-web_home`) to reset.

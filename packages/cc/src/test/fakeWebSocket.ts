@@ -9,14 +9,17 @@ export class FakeWebSocket extends EventTarget {
   static readonly opened: FakeWebSocket[] = [];
   readyState = 1;
   readonly sent: string[] = [];
+  // Binary messages, apart from the text ones in `sent`.
+  readonly sentBinary: Uint8Array[] = [];
 
   constructor(readonly url: string) {
     super();
     FakeWebSocket.opened.push(this);
   }
 
-  send(data: string) {
-    this.sent.push(data);
+  send(data: string | Uint8Array) {
+    if (typeof data === "string") this.sent.push(data);
+    else this.sentBinary.push(data);
   }
 
   close(code = 1000, reason = "") {

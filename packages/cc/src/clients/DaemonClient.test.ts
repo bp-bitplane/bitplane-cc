@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { encodeFrame } from "@bitplane/protocol";
 import { Effect, Fiber, Stream } from "effect";
 import { FakeWebSocket, failureOf, run } from "../test/fakeWebSocket";
 import { makeDaemonClient } from "./DaemonClient";
@@ -261,6 +262,72 @@ it("keeps an RpcError for a code the method doesn't list", async () => {
   expect(unmapped).toMatchObject({ data: { code: "MODULE_UNAVAILABLE" } });
   expect(other).toBeInstanceOf(RpcError);
 });
+
+it("opens an attachment and streams its frames", async () => {
+  const { request, opened, frames } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const stream = yield* daemon.attachment.frames;
+      const taken = yield* Effect.forkChild(Stream.runCollect(Stream.take(stream, 1)));
+      const open = yield* Effect.forkChild(
+        daemon.attachment.open({ session: "s1", cols: 80, rows: 24 }),
+      );
+      const request = yield* ws.reply(1, { attachment: 3, session: SESSION });
+      ws.receive(encodeFrame({ kind: "snapshot", attachment: 3, offset: 0, data: bytes("$ ") }));
+      return { request, opened: yield* Fiber.join(open), frames: yield* Fiber.join(taken) };
+    }),
+  );
+
+  expect(request).toMatchObject({
+    method: "session.attachment.open",
+    params: { session: "s1", cols: 80, rows: 24 },
+  });
+  expect(opened).toMatchObject({ attachment: 3, session: { id: "s1" } });
+  expect(Array.from(frames)).toEqual([
+    { kind: "snapshot", attachment: 3, offset: 0, data: bytes("$ ") },
+  ]);
+});
+
+it("sends input as a frame and acks as a notification", async () => {
+  const { binary, ack } = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      yield* daemon.attachment.input(3, bytes("ls\r"));
+      yield* daemon.attachment.ack({ attachment: 3, bytes: 2 });
+      return { binary: ws.sentBinary, ack: yield* ws.request(1) };
+    }),
+  );
+
+  expect(binary).toEqual([encodeFrame({ kind: "input", attachment: 3, data: bytes("ls\r") })]);
+  expect(ack).toEqual({
+    jsonrpc: "2.0",
+    method: "session.attachment.ack",
+    params: { attachment: 3, bytes: 2 },
+  });
+});
+
+it("streams attachment errors", async () => {
+  const errors = await run(
+    Effect.gen(function* () {
+      const { ws, daemon } = yield* connect("box");
+      const stream = yield* daemon.attachment.error;
+      const taken = yield* Effect.forkChild(Stream.runCollect(Stream.take(stream, 1)));
+      yield* Effect.yieldNow;
+      ws.receive({
+        jsonrpc: "2.0",
+        method: "session.attachment.error",
+        params: { attachment: 3, code: "UNKNOWN_ATTACHMENT", message: "gone" },
+      });
+      return yield* Fiber.join(taken);
+    }),
+  );
+
+  expect(Array.from(errors)).toEqual([
+    { attachment: 3, code: "UNKNOWN_ATTACHMENT", message: "gone" },
+  ]);
+});
+
+const bytes = (text: string) => new TextEncoder().encode(text);
 
 // A client of `hostId`'s daemon whose hello the fake daemon answered.
 const connect = (hostId: string) =>

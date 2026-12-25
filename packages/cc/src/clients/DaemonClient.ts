@@ -1,9 +1,15 @@
-import { MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "@bitplane/protocol";
+import { type Frame, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "@bitplane/protocol";
 import {
   AgentKindStatus,
   AgentListResult,
   AgentRef,
   AgentResult,
+  type AttachmentAckParams,
+  AttachmentError,
+  type AttachmentOpenParams,
+  AttachmentOpenResult,
+  type AttachmentRef,
+  type AttachmentResizeParams,
   Blob,
   type DaemonShutdownParams,
   FsChanged,
@@ -37,14 +43,13 @@ import {
   type SettingsSetParams,
   type WatchParams,
 } from "@bitplane/protocol/schema";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { CLIENT } from "./GatewayClient";
 import { makeRpcClient } from "./RpcClient";
 import { type Params, rpcMethods, tagErrors } from "./rpcMethods";
 
 // A connection to the daemon of gateway host `hostId` that has said hello;
-// it closes with its scope. Attachments are missing: their output comes as
-// binary frames, which RpcClient doesn't read yet.
+// it closes with its scope.
 export const makeDaemonClient = (hostId: string) =>
   Effect.gen(function* () {
     const rpc = yield* makeRpcClient(`/ws/hosts/${encodeURIComponent(hostId)}`);
@@ -97,6 +102,24 @@ export const makeDaemonClient = (hostId: string) =>
         // `changed` and `removed` in one stream, so their order holds.
         events: events({ "session.changed": SessionResult, "session.removed": SessionRef }),
       },
+      attachment: {
+        open: (params: Params<typeof AttachmentOpenParams>) =>
+          call("session.attachment.open", AttachmentOpenResult, params).pipe(
+            tagErrors("UNKNOWN_SESSION"),
+          ),
+        close: (params: Params<typeof AttachmentRef>) =>
+          callVoid("session.attachment.close", params).pipe(tagErrors("UNKNOWN_ATTACHMENT")),
+        resize: (params: Params<typeof AttachmentResizeParams>) =>
+          callVoid("session.attachment.resize", params).pipe(tagErrors("UNKNOWN_ATTACHMENT")),
+        ack: (params: Params<typeof AttachmentAckParams>) =>
+          rpc.notify("session.attachment.ack", params),
+        // An INPUT frame; a failure comes back as an `error` event.
+        input: (attachment: number, data: Uint8Array) =>
+          rpc.send({ kind: "input", attachment, data }),
+        // The SNAPSHOT and OUTPUT frames of every attachment on this connection.
+        frames: Effect.map(rpc.frames, Stream.filter(isOutput)),
+        error: event("session.attachment.error", AttachmentError),
+      },
       agent: {
         list: call("agent.list", AgentListResult),
         changed: event("agent.changed", AgentResult),
@@ -137,3 +160,9 @@ export const makeDaemonClient = (hostId: string) =>
   });
 
 export type DaemonClient = Effect.Success<ReturnType<typeof makeDaemonClient>>;
+
+// A frame an attachment draws: a SNAPSHOT or OUTPUT.
+export type OutputFrame = Extract<Frame, { kind: "snapshot" | "output" }>;
+
+const isOutput = (frame: Frame): frame is OutputFrame =>
+  frame.kind === "snapshot" || frame.kind === "output";

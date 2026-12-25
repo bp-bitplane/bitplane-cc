@@ -3,6 +3,7 @@ import { Cause, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import {
+  attachmentsByHostAtom,
   cancelJobAtom,
   closeSessionAtom,
   daemonStatesAtom,
@@ -35,6 +36,7 @@ import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
 import { hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
 import { activeAfterClosing, activeTabOf, paneView, tabAfter } from "./shell/tabsView";
+import type { DaemonStateData } from "./state/DaemonState";
 import { DEFAULT_UI_STATE, type SelectedPlane } from "./state/UiState";
 import { useShortcuts } from "./useShortcuts";
 
@@ -43,6 +45,7 @@ const platform = detectPlatform();
 export function App() {
   const gatewayResult = useAtomValue(gatewayStateAtom);
   const daemonResults = useAtomValue(daemonStatesAtom);
+  const attachments = useAtomValue(attachmentsByHostAtom);
   const ui = AsyncResult.getOrElse(useAtomValue(uiStateAtom), () => DEFAULT_UI_STATE);
   const openSession = useAtomSet(openSessionAtom, { mode: "promiseExit" });
   const closeSession = useAtomSet(closeSessionAtom, { mode: "promiseExit" });
@@ -208,6 +211,7 @@ export function App() {
             : undefined
         }
         platform={platform}
+        terminals={{ live: liveSessions(daemons), attachments }}
         actions={{
           onRetry: (hostId) => refreshPlanes({ hostId }),
           onCreatePlane: creates.openCreate,
@@ -275,4 +279,15 @@ function useNow(every: number): number {
     return () => clearInterval(timer);
   }, [every]);
   return now;
+}
+
+// Each host's session ids, for the hosts whose sessions have loaded.
+function liveSessions(
+  daemons: ReadonlyMap<string, DaemonStateData | undefined>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const live = new Map<string, ReadonlySet<string>>();
+  for (const [hostId, daemon] of daemons) {
+    if (daemon?.sessions) live.set(hostId, new Set(daemon.sessions.keys()));
+  }
+  return live;
 }

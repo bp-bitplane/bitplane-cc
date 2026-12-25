@@ -19,7 +19,7 @@ const agents = [
   agent("s3", { agentSession: "a-s3", state: { kind: "waiting", reason: "permission" } }),
 ];
 
-it("shows the plane's tabs and a placeholder for the active one's terminal", () => {
+it("shows the plane's tabs and the active one's pane", () => {
   renderTabs([shell, busy]);
 
   const tabs = screen.getByRole("tablist", { name: "Tabs in feat" });
@@ -29,9 +29,8 @@ it("shows the plane's tabs and a placeholder for the active one's terminal", () 
       .map((t) => t.getAttribute("aria-label")),
   ).toEqual(["1 · zsh", "2 · shell"]);
   expect(screen.getByRole("tab", { name: "1 · zsh" })).toHaveAttribute("aria-selected", "true");
-  const pane = screen.getByRole("region", { name: "zsh" });
-  expect(pane).toHaveTextContent("The terminal isn't available in the browser yet.");
-  expect(pane).toHaveTextContent("/planes/feat");
+  expect(screen.getByRole("region", { name: "zsh" })).toBeInTheDocument();
+  expect(screen.queryByText(/isn't available in the browser/)).toBeNull();
 });
 
 it("shows the tab last active in the plane", () => {

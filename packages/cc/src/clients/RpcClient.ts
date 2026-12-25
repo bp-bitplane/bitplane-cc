@@ -1,3 +1,4 @@
+import { decodeFrame, encodeFrame, type Frame } from "@bitplane/protocol";
 import { ErrorData, Notification, Response } from "@bitplane/protocol/schema";
 import { Context, Deferred, Effect, PubSub, Result, Schema, type Scope, Stream } from "effect";
 import { Socket } from "effect/socket";
@@ -10,6 +11,12 @@ export class RpcClient extends Context.Service<
     call: (method: string, params?: unknown) => Effect.Effect<unknown, RpcError | ConnectionLost>;
     // The notifications that arrive from now on; the stream ends when the connection closes.
     notifications: Effect.Effect<Stream.Stream<Notification>, never, Scope.Scope>;
+    // A JSON-RPC notification: no id, no reply.
+    notify: (method: string, params?: unknown) => Effect.Effect<void, ConnectionLost>;
+    // A binary frame, such as INPUT.
+    send: (frame: Frame) => Effect.Effect<void, ConnectionLost>;
+    // The binary frames that arrive from now on; the stream ends when the connection closes.
+    frames: Effect.Effect<Stream.Stream<Frame>, never, Scope.Scope>;
   }
 >()("bitplane/RpcClient") {}
 
@@ -42,6 +49,9 @@ export const makeRpcClient = (path: string) =>
     const notifications = yield* PubSub.unbounded<Notification>();
     yield* Effect.addFinalizer(() => PubSub.shutdown(notifications));
 
+    const frames = yield* PubSub.unbounded<Frame>();
+    yield* Effect.addFinalizer(() => PubSub.shutdown(frames));
+
     yield* Effect.forkScoped(
       Effect.gen(function* () {
         yield* Deferred.await(closed);
@@ -51,6 +61,7 @@ export const makeRpcClient = (path: string) =>
         pending.clear();
 
         yield* PubSub.shutdown(notifications);
+        yield* PubSub.shutdown(frames);
       }),
     );
 
@@ -66,7 +77,12 @@ export const makeRpcClient = (path: string) =>
 
           for (const raw of result.success) {
             if (typeof raw !== "string") {
-              yield* Effect.logWarning("Unsupported format");
+              const frame = Result.try(() => decodeFrame(raw));
+              if (Result.isFailure(frame)) {
+                yield* Effect.logWarning("Not a frame", frame.failure);
+              } else {
+                yield* PubSub.publish(frames, frame.success);
+              }
               continue;
             }
 
@@ -104,8 +120,28 @@ export const makeRpcClient = (path: string) =>
       ),
     );
 
+    // Writes `data` unless the connection is closed; a failed write closes it.
+    const writeOrLose = (data: string | Uint8Array) =>
+      Effect.gen(function* () {
+        if (yield* Deferred.isDone(closed)) {
+          return yield* new ConnectionLost();
+        }
+        yield* write(data).pipe(
+          Effect.catch(() =>
+            Effect.andThen(
+              Deferred.succeed(closed, Result.fail(new ConnectionLost())),
+              Effect.fail(new ConnectionLost()),
+            ),
+          ),
+        );
+      });
+
     return RpcClient.of({
       closed,
+      notify: (method: string, params?: unknown) =>
+        writeOrLose(JSON.stringify({ jsonrpc: "2.0", method, params })),
+      send: (frame: Frame) => writeOrLose(encodeFrame(frame)),
+      frames: PubSub.subscribe(frames).pipe(Effect.map(Stream.fromSubscription)),
       call: (method: string, params: unknown) =>
         Effect.gen(function* () {
           if (yield* Deferred.isDone(closed)) {
