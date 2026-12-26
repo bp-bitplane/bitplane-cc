@@ -13,9 +13,10 @@ import {
   TurnStopped,
   UserMessage,
 } from "@bitplane/ui/patterns";
-import { type ComponentProps, Fragment, useState } from "react";
+import { type ComponentProps, memo, useCallback, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { PermissionMode } from "../clients/adjutant";
 import type {
   AgentPart,
   Ask,
@@ -29,12 +30,16 @@ import type {
 } from "./conversation";
 import type { Answer } from "./record";
 
-/** The turns of a conversation, as the rows of an AdjutantPane. */
-export function ConversationView({
+/**
+ * The turns of a conversation, as the rows of an AdjutantPane. Give it callbacks that stay the same: it
+ * is drawn next to a draft that changes with every key.
+ */
+export const ConversationView = memo(function ConversationView({
   conversation: { turns, asks },
   kind,
   name,
   root,
+  status,
   onContinue,
   onRetry,
 }: {
@@ -45,70 +50,114 @@ export function ConversationView({
   name: string;
   /** Where the agent runs; paths under it are shown relative to it. */
   root: string;
+  /** What the running turn says instead of that it works. */
+  status?: string;
   onContinue?: () => void;
   onRetry?: () => void;
 }) {
-  const relative = (text: string) => text.replaceAll(`${root}/`, "");
   const steps = new Set(turns.flatMap((turn) => turn.parts.map((part) => "id" in part && part.id)));
   // A sub-agent's call has no step of its own, so its card goes where the user looks.
   const cards = asks.filter((ask) => !steps.has(ask.stepId));
   return turns.map((turn, i) => {
     const last = i === turns.length - 1;
-    const stopped = turn.end && STOPPED[turn.end.type];
+    const asked = turn.parts.some((part) => "id" in part && asks.some((a) => a.stepId === part.id));
     return (
-      <Fragment key={turn.id}>
-        {turn.prompt !== undefined && <UserMessage id={turn.id}>{turn.prompt}</UserMessage>}
-        <AgentTurn
-          id={`${turn.id}-agent`}
-          kind={kind}
-          running={!turn.end && asks.length === 0}
-          footer={footer(turn)}
-        >
-          {rows(turn).map(([first, ...more], row) =>
-            first.type === "text" ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
-              <Text key={row}>{first.text}</Text>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
-              <Steps key={row}>
-                {[first, ...more].map((part, n) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
-                  <Step key={n} part={part} asks={asks} relative={relative} />
-                ))}
-              </Steps>
-            ),
-          )}
-          {last && cards.length > 0 && (
-            <Steps>
-              {cards.map((ask) => (
-                <AskedStep key={ask.id} ask={ask} relative={relative} />
-              ))}
-            </Steps>
-          )}
-          {turn.end?.type === "failed" && (
-            <TurnError onRetry={onRetry}>{turn.end.message}</TurnError>
-          )}
-          {stopped && (
-            <TurnStopped onContinue={last && turn.end?.type === "limit" ? onContinue : undefined}>
-              {stopped(name)}
-            </TurnStopped>
-          )}
-        </AgentTurn>
-      </Fragment>
+      <TurnView
+        key={turn.id}
+        turn={turn}
+        kind={kind}
+        name={name}
+        root={root}
+        asks={asked || last ? asks : NO_ASKS}
+        cards={last && cards.length > 0 ? cards : NO_ASKS}
+        status={last ? status : undefined}
+        onContinue={last ? onContinue : undefined}
+        onRetry={last ? onRetry : undefined}
+      />
     );
   });
-}
+});
+
+/** Drawn again only when it changes: every piece of live text changes the last turn alone. */
+const TurnView = memo(function TurnView({
+  turn,
+  kind,
+  name,
+  root,
+  asks,
+  cards,
+  status,
+  onContinue,
+  onRetry,
+}: {
+  turn: Turn;
+  kind: string;
+  name: string;
+  root: string;
+  asks: readonly Ask[];
+  /** The asks to show at the turn's end. */
+  cards: readonly Ask[];
+  status?: string;
+  onContinue?: () => void;
+  onRetry?: () => void;
+}) {
+  const relative = useCallback((text: string) => text.replaceAll(`${root}/`, ""), [root]);
+  const stopped = turn.end && STOPPED[turn.end.type];
+  return (
+    <>
+      {turn.prompt !== undefined && <UserMessage id={turn.id}>{turn.prompt}</UserMessage>}
+      <AgentTurn
+        id={`${turn.id}-agent`}
+        kind={kind}
+        running={!turn.end && asks.length === 0}
+        status={status}
+        footer={footer(turn)}
+      >
+        {rows(turn).map(([first, ...more], row) =>
+          first.type === "text" ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
+            <Text key={row}>{first.text}</Text>
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
+            <Steps key={row}>
+              {[first, ...more].map((part, n) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: parts are only ever added at the end
+                <Step key={n} part={part} asks={asks} relative={relative} />
+              ))}
+            </Steps>
+          ),
+        )}
+        {cards.length > 0 && (
+          <Steps>
+            {cards.map((ask) => (
+              <AskedStep key={ask.id} ask={ask} relative={relative} />
+            ))}
+          </Steps>
+        )}
+        {turn.end?.type === "failed" && <TurnError onRetry={onRetry}>{turn.end.message}</TurnError>}
+        {stopped && (
+          <TurnStopped onContinue={turn.end?.type === "limit" ? onContinue : undefined}>
+            {stopped(name)}
+          </TurnStopped>
+        )}
+      </AgentTurn>
+    </>
+  );
+});
 
 /** What the agent waits for, in the Composer's place. Give each ask its own `key`. */
 export function AskChoice({
   ask,
   conversation,
   name,
+  modes = [],
   onAnswer,
 }: {
   ask: Ask;
   conversation: Conversation;
   name: string;
+  /** The permission modes the agent has. */
+  modes?: readonly PermissionMode[];
   onAnswer: (answer: Answer) => void;
 }) {
   if (ask.type === "questions") return <Questions questions={ask.questions} onAnswer={onAnswer} />;
@@ -116,7 +165,7 @@ export function AskChoice({
   const parts = conversation.turns.flatMap((turn) => turn.parts);
   const agent = parts.find((part) => part.type === "agent" && part.id === ask.agentStepId);
   const from = agent?.type === "agent" ? `Sub-agent “${agent.task}”: ` : "";
-  const { title, cancelLabel, options } = ask.type === "plan" ? PLAN : approval(ask);
+  const { title, cancelLabel, options } = ask.type === "plan" ? plan(modes) : approval(ask, modes);
   const deny = `${cancelLabel}, and tell ${name} what to ${ask.type === "plan" ? "change" : "do instead"}`;
   const choices = [...options, { label: deny }];
   return (
@@ -141,26 +190,31 @@ function Questions({
   const current = questions.find(({ id }) => !(id in answers));
   if (!current) return null;
   const { id, question, options, multiple } = current;
-  const other = multiple ? "Several, or something else…" : "Something else…";
-  const choices: ChoiceOption[] = [...options, { label: other, input: true }];
+  const choices: ChoiceOption[] = [...options, { label: "Something else…", input: true }];
+  const answer = (texts: string[]) => {
+    const next = { ...answers, [id]: texts };
+    setAnswers(next);
+    if (Object.keys(next).length === questions.length) onAnswer({ type: "answers", answers: next });
+  };
+  const labels = (indexes: number[]) => indexes.flatMap((index) => options[index]?.label ?? []);
   return (
     <Choice
       key={id}
       title={question}
       cancelLabel="skip"
       options={choices}
-      onAnswer={(index, text) => {
-        const next = { ...answers, [id]: [text ?? choices[index]?.label ?? ""] };
-        setAnswers(next);
-        if (Object.keys(next).length === questions.length)
-          onAnswer({ type: "answers", answers: next });
-      }}
+      onAnswer={(index, text) => answer(text ? [text] : labels([index]))}
+      onAnswerAll={
+        multiple
+          ? (indexes, text) => answer([...labels(indexes), ...(text ? [text] : [])])
+          : undefined
+      }
       onCancel={() => onAnswer({ type: "deny" })}
     />
   );
 }
 
-function Step({
+const Step = memo(function Step({
   part,
   asks,
   relative,
@@ -191,7 +245,7 @@ function Step({
   return (
     <Call call={part} state={shownState(part.state)} output={part.output} relative={relative} />
   );
-}
+});
 
 /** A call that waits for the user, with all of what they allow in view. */
 function AskedStep({ ask, relative }: { ask: Ask; relative: (text: string) => string }) {
@@ -239,13 +293,13 @@ function Call({
   );
 }
 
-function Text({ children }: { children: string }) {
+const Text = memo(function Text({ children }: { children: string }) {
   return (
     <Prose>
       <Markdown remarkPlugins={[remarkGfm]}>{children}</Markdown>
     </Prose>
   );
-}
+});
 
 function Diff({ lines }: { lines: readonly string[] }) {
   return (
@@ -273,27 +327,44 @@ function rows({ parts, live }: Turn): Row[] {
   return rows;
 }
 
-function approval({ tool, action }: Extract<Ask, { type: "approval" }>) {
+function approval(
+  { tool, action }: Extract<Ask, { type: "approval" }>,
+  modes: readonly PermissionMode[],
+) {
   const allow = { type: "allow" } as const;
   if (action !== "edit") {
     const title = action === "command" ? "Run this command?" : `Allow ${tool}?`;
     return { title, cancelLabel: "Deny", options: [{ label: "Allow once", answer: allow }] };
   }
+  const switches = offered(modes, "edit").map(({ value, label }) => ({
+    label: `Allow, and switch to “${label}”`,
+    answer: { ...allow, mode: value },
+  }));
   return {
     title: "Make this edit?",
     cancelLabel: "Deny",
-    options: [
-      { label: "Allow this edit", answer: allow },
-      { label: "Allow all edits in this session", answer: ACCEPT_EDITS },
-    ],
+    options: [{ label: "Allow this edit", answer: allow }, ...switches],
   };
 }
 
-// The components draw a refused call like a failed one; its output says who refused it.
-function shownState(state: StepState) {
-  if (state === "denied") return "failed";
-  return state === "waiting" ? "running" : state;
+function plan(modes: readonly PermissionMode[]) {
+  const options = offered(modes, "plan").map(({ value, label }) => ({
+    label: `Yes, and go on in “${label}”`,
+    answer: { type: "allow", mode: value } as const,
+  }));
+  const yes = { label: "Yes", answer: { type: "allow" } as const };
+  return {
+    title: "Go ahead with this plan?",
+    cancelLabel: "Keep planning",
+    options: options.length > 0 ? options : [yes],
+  };
 }
+
+const offered = (modes: readonly PermissionMode[], approval: string) =>
+  modes.filter(({ offerWith }) => offerWith.includes(approval));
+
+// A waiting call without its ask in view: the answer is on its way.
+const shownState = (state: StepState) => (state === "waiting" ? "running" : state);
 
 function counts(diff: readonly string[]) {
   const count = (sign: string) => diff.filter((line) => line.startsWith(sign)).length;
@@ -319,17 +390,7 @@ function price(dollars: number): string {
   return dollars < 0.01 ? "<$0.01" : `$${dollars.toFixed(2)}`;
 }
 
-// Claude's names for the modes, until the daemon reports each agent's own.
-const ACCEPT_EDITS = { type: "allow", mode: "acceptEdits" } as const;
-
-const PLAN = {
-  title: "Go ahead with this plan?",
-  cancelLabel: "Keep planning",
-  options: [
-    { label: "Yes, and ask before each edit", answer: { type: "allow", mode: "default" } },
-    { label: "Yes, and accept edits", answer: ACCEPT_EDITS },
-  ],
-} as const;
+const NO_ASKS: readonly Ask[] = [];
 
 const STOPPED: Partial<Record<TurnEnd["type"], (name: string) => string>> = {
   stopped: (name) => `You stopped ${name}. Edits it already made are kept.`,

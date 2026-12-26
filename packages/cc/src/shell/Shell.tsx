@@ -1,5 +1,6 @@
 import { cn } from "@bitplane/ui";
 import { MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
+import type { ReactNode } from "react";
 import { detectPlatform, type Platform } from "../keymap";
 import type { Attachments } from "../state/Attachments";
 import { type FileTab, fileTabKey, type PlaneFileTabs } from "../state/fileTabs";
@@ -42,6 +43,7 @@ export function Shell({
   terminals,
   fileTabs,
   fileTab,
+  adjutantTab,
   tools,
   actions = {},
 }: {
@@ -65,6 +67,8 @@ export function Shell({
   fileTabs?: PlaneFileTabs;
   // How the active file tab reads and shows its file.
   fileTab?: FileTabPaneView;
+  // The active tab's conversation, when it is an Adjutant tab.
+  adjutantTab?: ReactNode;
   // The tool bar and panel; the panel shows while `open`.
   tools?: {
     readonly open: boolean;
@@ -89,8 +93,11 @@ export function Shell({
   const overlay = host && sessionOverlay(host);
   const tab = selected && plane && activeTabOf(plane, activeTab[selected.hostId]?.[plane.id]);
   const file = fileTabs?.tabs.find((t) => fileTabKey(t) === fileTabs.active);
+  const inAdjutant = tab?.adjutant === true && !file;
   const shown =
-    main.screen === "tabs" && tab && !file ? { hostId: main.hostId, session: tab.id } : null;
+    main.screen === "tabs" && tab && !file && !inAdjutant
+      ? { hostId: main.hostId, session: tab.id }
+      : null;
 
   return (
     <div className="flex h-full bg-background text-foreground">
@@ -153,10 +160,13 @@ export function Shell({
             view={fileTab}
             actions={actions}
           />
+        ) : inAdjutant ? (
+          adjutantTab
         ) : (
           tab && <SessionPane hostId={main.hostId} tab={tab} pane={pane} actions={actions} />
         )}
-        {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
+        {/* An Adjutant tab says it itself, and can still be read and written in. */}
+        {overlay && !inAdjutant && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
       </MainArea>
       {tools?.open && (
         <ToolPanel

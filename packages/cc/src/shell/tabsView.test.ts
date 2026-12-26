@@ -27,7 +27,7 @@ const plane: PlaneView = {
   members: [],
   tabs: [tab("s1", 1), tab("s2", 2), tab("s3", 3)],
 };
-const daemon: DaemonView = { planes: [plane], kinds: [], agents: [] };
+const daemon: DaemonView = { planes: [plane], kinds: [], agents: [], adjutant: { on: false } };
 
 describe("activeTabOf", () => {
   it("is the tab last active in the plane", () => {

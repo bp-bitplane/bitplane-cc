@@ -1,10 +1,11 @@
-import { DEFAULT_GATEWAY_URL } from "../src/app/gatewayUrl";
+import { gatewayUrl } from "../src/app/gatewayUrl";
 
 // The suite runs against the Docker gateway with the seeded `testing` plane;
 // it never starts Docker itself.
 export default async function globalSetup() {
-  const planes = await listPlanes(`${DEFAULT_GATEWAY_URL}/ws/hosts/local`).catch((error) => {
-    throw notReady(`the gateway at ${DEFAULT_GATEWAY_URL} didn't answer (${error})`);
+  const gateway = gatewayUrl({ VITE_GATEWAY_URL: process.env.VITE_GATEWAY_URL });
+  const planes = await listPlanes(`${gateway}/ws/hosts/local`).catch((error) => {
+    throw notReady(`the gateway at ${gateway} didn't answer (${error})`);
   });
   if (!planes.includes("testing")) {
     throw notReady(`the local daemon has no \`testing\` plane (it has: ${planes.join(", ")})`);

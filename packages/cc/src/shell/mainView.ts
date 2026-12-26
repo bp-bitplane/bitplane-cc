@@ -86,7 +86,7 @@ export function mainView({
       ...create,
     };
   }
-  const sessions = [...data.sessions.values()].filter(
+  const sessions = [...data.sessions.values(), ...(data.adjutant?.values() ?? [])].filter(
     (s) => s.plane === selected.planeId || s.root === selected.planeId,
   );
   if (sessions.length > 0) return { screen: "tabs", ...selected };

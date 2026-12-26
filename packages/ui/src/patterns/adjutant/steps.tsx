@@ -1,4 +1,4 @@
-import { Ban, Bot, ChevronRight, CircleDashed, Hand, X } from "lucide-react";
+import { Ban, Bot, ChevronRight, CircleDashed, Hand, ShieldX, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { stopFollowing } from "#components/message-scroller";
 import { Popover, PopoverContent, PopoverTrigger } from "#components/popover";
@@ -14,8 +14,11 @@ import {
 } from "#components/trace";
 import { cn } from "#lib/cn";
 
-/** `interrupted`: the turn stopped before the call ended, which is not a failure. */
-export type StepState = "done" | "running" | "waiting" | "failed" | "interrupted";
+/**
+ * `denied`: the user or a rule refused the call. `interrupted`: the turn stopped before it ended.
+ * Neither is a failure.
+ */
+export type StepState = "done" | "running" | "waiting" | "failed" | "denied" | "interrupted";
 
 /** What the agent did between two pieces of prose: ToolSteps and Thinking, one line each. */
 export function Steps({ children }: { children: ReactNode }) {
@@ -64,7 +67,7 @@ export function ToolStep({
         <TraceLine status={TRACE_STATUS[state]}>
           <StepIcon state={state} />
           {label}
-          {state === "interrupted" && <span className="shrink-0 text-xs">interrupted</span>}
+          {NOT_DONE.has(state) && <span className="shrink-0 text-xs">{state}</span>}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className={BOX}>{children}</TraceCollapsibleContent>
@@ -109,9 +112,7 @@ export function SubAgentStep({
           <Bot className="size-3.5 shrink-0" aria-hidden />
           <TraceTitle>{agent}</TraceTitle>
           <TraceDescription className="flex-1">{task}</TraceDescription>
-          <span className="shrink-0 text-xs">
-            {state === "interrupted" ? "interrupted" : stats}
-          </span>
+          <span className="shrink-0 text-xs">{NOT_DONE.has(state) ? state : stats}</span>
         </TraceLine>
         {state === "running" && activity && (
           <span className="max-w-full truncate pb-1 pl-10.5 font-mono text-xs">{activity}</span>
@@ -233,6 +234,7 @@ function StepIcon({ state }: { state: Exclude<StepState, "waiting"> }) {
         <CircleDashed className="animate-spin text-primary" aria-label="Running" />
       )}
       {state === "failed" && <X className="text-destructive" aria-label="Failed" />}
+      {state === "denied" && <ShieldX className="text-warning" aria-hidden />}
       {state === "interrupted" && <Ban aria-hidden />}
     </TraceIcon>
   );
@@ -242,8 +244,12 @@ const TRACE_STATUS = {
   done: undefined,
   running: "running",
   failed: "error",
+  denied: "interrupted",
   interrupted: "interrupted",
 } as const;
+
+/** The states a step says in words. */
+const NOT_DONE = new Set<StepState>(["denied", "interrupted"]);
 
 /** What a step opens to. */
 const BOX = "max-h-80 overflow-auto rounded-md border bg-background";

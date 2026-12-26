@@ -204,4 +204,9 @@ const plane = (id: string, tabs: TabView[]): PlaneView => ({
   tabs,
 });
 
-const daemon = (...planes: PlaneView[]): DaemonView => ({ planes, kinds: [], agents: [] });
+const daemon = (...planes: PlaneView[]): DaemonView => ({
+  planes,
+  kinds: [],
+  agents: [],
+  adjutant: { on: false },
+});

@@ -19,6 +19,7 @@ import {
 import { useState } from "react";
 import type { SelectedPlane, UiStateData } from "../state/UiState";
 import type { DaemonView, PlaneView } from "./daemonView";
+import { tabIcon } from "./SessionTabs";
 import { type HostsView, hostFailure, type RecentGroupView, type SidebarHost } from "./sidebarView";
 import { activeTabOf } from "./tabsView";
 
@@ -164,7 +165,9 @@ export function HostsSidebar({
               return (
                 <RecentRow
                   key={`${hostId}/${tab.id}`}
-                  slot={<SessionSlot kind={tab.kind} agentState={tab.agentState} />}
+                  slot={
+                    <SessionSlot kind={tab.kind} icon={tabIcon(tab)} agentState={tab.agentState} />
+                  }
                   label={tab.label}
                   plane={planeId}
                   chip={

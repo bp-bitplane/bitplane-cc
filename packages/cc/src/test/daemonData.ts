@@ -7,6 +7,7 @@ import type {
   PlanesModel,
   Session,
 } from "@bitplane/protocol/schema";
+import type { AdjutantSession } from "../clients/adjutant";
 import type { DaemonStateData } from "../state/DaemonState";
 
 /** A loaded daemon state holding what is given, and nothing else. */
@@ -17,13 +18,18 @@ export function daemonData({
   planes,
   capabilities = [],
   jobLog,
+  adjutant = [],
 }: {
   sessions?: Session[];
   agents?: Agent[];
   jobs?: Job[];
   planes?: DaemonStateData["planes"];
-  capabilities?: (Pick<Capability, "module" | "available"> & { reason?: string })[];
+  capabilities?: (Pick<Capability, "module" | "available"> & {
+    reason?: string;
+    info?: unknown;
+  })[];
   jobLog?: DaemonStateData["jobLog"];
+  adjutant?: AdjutantSession[];
 } = {}): DaemonStateData {
   return {
     hello: {
@@ -37,6 +43,7 @@ export function daemonData({
     jobs: new Map(jobs.map((j) => [j.id, j])),
     planes: planes ?? listed([]),
     jobLog,
+    adjutant: new Map(adjutant.map((s) => [s.id, s])),
   };
 }
 
@@ -78,6 +85,27 @@ export const session = (id: string, seq: number, plane: string | null): Session 
   title: null,
 });
 
+export const adjutantSession = (
+  id: string,
+  seq: number,
+  plane: string,
+  extra: Partial<AdjutantSession> = {},
+): AdjutantSession => ({
+  id,
+  kind: "claude",
+  agentSession: `a-${id}`,
+  root: `/planes/${plane}`,
+  plane,
+  name: null,
+  seq,
+  lastActiveAt: 0,
+  state: "idle",
+  background: 0,
+  settings: {},
+  notices: [],
+  ...extra,
+});
+
 export const agent = (session: string, extra: Partial<Agent> = {}): Agent => ({
   kind: "claude",
   agentSession: `a-${session}`,
@@ -87,6 +115,7 @@ export const agent = (session: string, extra: Partial<Agent> = {}): Agent => ({
   tracking: "hooks",
   name: null,
   lastError: null,
+  runBy: null,
   ...(extra as object),
 });
 

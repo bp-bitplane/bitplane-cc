@@ -17,10 +17,12 @@ services:
     network_mode: bridge
     volumes:
       - home:/home/dev
+      # Adjutant tabs without an account; see the script.
+      - ./fake-claude.sh:/usr/local/bin/claude:ro
     environment:
       RUST_LOG: ${RUST_LOG:-info}
       # The Vite dev and preview servers (vite.config.ts).
-      BPG_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
+      BPG_ALLOWED_ORIGINS: http://localhost:${CC_DEV_PORT:-5173},http://127.0.0.1:${CC_DEV_PORT:-5173},http://localhost:4173,http://127.0.0.1:4173
 
 volumes:
   home:

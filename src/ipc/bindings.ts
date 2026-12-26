@@ -204,6 +204,7 @@ export type BusyInfo = {
 	processName: string | null,
 };
 
+/**  Capturing the login shell's environment, the base layer of every session's environment. */
 export type Capture = {
 	enabled: boolean,
 	timeoutSecs: number,
@@ -248,6 +249,7 @@ export type ClaudeCommand = {
 	source: ClaudeCommandSource,
 };
 
+/**  Where the `claude` command came from. */
 export type ClaudeCommandSource = 
 /**  `[agent.claude] command`. */
 "setting" | 
@@ -431,6 +433,7 @@ export type FilesEvent = {
 	dirs: string[],
 };
 
+/**  Who started the gateway, which decides when it exits. */
 export type GatewayMode = 
 /**  Started by cc; exits a while after its last client. */
 "onDemand" | 
@@ -496,6 +499,7 @@ export type HostDaemonStatus = {
 	status: DaemonStatus,
 };
 
+/**  Where reaching the host failed. */
 export type HostErrorPhase = 
 /**  `ssh` failed; the message is its stderr. */
 "ssh" | 
@@ -533,6 +537,7 @@ export type HostSnapshot = {
 	agentKinds: AgentKindInfo[],
 };
 
+/**  The gateway's link to the host's daemon. */
 export type HostStatus = 
 /**  No host connection; the last one ended cleanly. */
 { state: "idle" } | 
@@ -593,6 +598,7 @@ export type ModuleStatus = {
 	reason: string | null,
 };
 
+/**  What the next daemon start would run, and the file's warnings. */
 export type NextSettings = {
 	warnings: SettingsWarning[],
 } & Resolved;
@@ -656,6 +662,7 @@ export type RepoState = { kind: "ready"; status: Status } |
 /**  The worktree folder is gone (bp's `member_worktree_missing`). */
 { kind: "missing" } | { kind: "failed"; message: string };
 
+/**  Settings with defaults applied and `${VAR}` expanded. */
 export type Resolved = {
 	/**  Only the variables the file names; `null` is unset. */
 	env: { [key in string]: string | null },
@@ -754,12 +761,14 @@ export type SettingsFile = {
 	document: unknown | null,
 };
 
+/**  The file as this daemon instance loaded it at startup. */
 export type SettingsLoaded = {
 	revision: string | null,
 	status: FileStatus,
 	warnings: SettingsWarning[],
 };
 
+/**  One edit; `path` is the TOML key path, such as `["terminal", "shell"]`. */
 export type SettingsOp = { op: "set"; path: string[]; value: SettingValue } | { op: "remove"; path: string[] };
 
 /**
@@ -788,11 +797,13 @@ export type SettingsWarning = {
 	message: string,
 };
 
+/**  The login shell a session runs unless it is an agent terminal. */
 export type Shell = {
 	path: string,
 	source: ShellSource,
 };
 
+/**  Where the shell came from. */
 export type ShellSource = 
 /**  `[terminal] shell`. */
 "setting" | 
@@ -823,6 +834,7 @@ export type Tracking = {
 
 export type WaitingReason = "permission" | "input" | "other";
 
+/**  What is wrong with a settings entry. */
 export type WarningKind = 
 /**  `${VAR}` names a variable the layer below doesn't define. */
 "undefinedVariable" | 

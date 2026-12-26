@@ -9,15 +9,23 @@ cc narrows one of them: every session it shows belongs to exactly one plane, and
 ## Language
 
 **Tab**:
-One entry in a plane's tab bar: a session tab or a file tab.
+One entry in a plane's tab bar: a session tab, an Adjutant tab or a file tab.
 _Avoid_: Session (when meaning the UI element)
 
 **Session tab**:
 The UI handle of one session; there is always exactly one session tab per session, including sessions another client opened.
 _Avoid_: Terminal tab
 
+**Adjutant session**:
+A conversation with an agent that the session daemon runs without a terminal, through its `adjutant` module; it goes on without a client, and every client shows it. The daemon counts it apart from its sessions, but gives both their place in one order.
+_Avoid_: Session (that has a terminal), chat
+
+**Adjutant tab**:
+The UI handle of one Adjutant session, with its conversation in place of a terminal; there is always exactly one per open Adjutant session, also one that another client opened. Closing it closes the session, which can then be resumed in a terminal. Only the browser cc has it.
+_Avoid_: Chat tab, session tab
+
 **Launcher**:
-The palette that starts something in a plane: a terminal, an agent terminal of a kind the daemon can launch, or one of the plane's agent sessions resumed; "+", ⌘T and an empty plane open it.
+The palette that starts something in a plane: a terminal, an agent of a kind the daemon can launch, in a terminal or in an Adjutant tab, or one of the plane's agent sessions resumed; "+", ⌘T and an empty plane open it.
 _Avoid_: New-session dialog
 
 **Tab name**:
@@ -29,7 +37,7 @@ A tab showing one file of a plane, as a diff or its plain contents; the daemon k
 _Avoid_: Editor, diff tab, file view
 
 **Recent sessions**:
-The sidebar tab listing every open session ungrouped, the one whose agent last finished a turn first.
+The sidebar tab listing every open session and Adjutant session ungrouped, the one whose agent last finished a turn first.
 _Avoid_: History, activity feed
 
 **Host icon**:

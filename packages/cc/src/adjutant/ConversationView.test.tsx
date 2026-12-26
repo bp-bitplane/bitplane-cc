@@ -35,11 +35,18 @@ const choose = (name: string, askNth: number) => {
       ask={ask}
       conversation={conversation}
       name="Claude"
+      modes={MODES}
       onAnswer={(a) => answers.push(a)}
     />,
   );
   return answers;
 };
+
+const MODES = [
+  { value: "default", label: "Ask", offerWith: ["plan"] },
+  { value: "acceptEdits", label: "Accept edits", offerWith: ["plan", "edit"] },
+  { value: "plan", label: "Plan", offerWith: [] },
+];
 
 it.each(FIXTURES)("renders %s to its end without anything left open", (name) => {
   const { turns } = show(name);
@@ -94,13 +101,22 @@ describe("while something is asked", () => {
     await userEvent.click(screen.getByRole("button", { name: /Czech/ }));
     expect(answers).toEqual([]);
     const second = screen.getByRole("group", { name: /Which extras/ });
-    await userEvent.type(within(second).getByRole("textbox"), "Titles, Emoji{Enter}");
+    const [, title, emoji] = within(second).getAllByRole("button");
+    if (!title || !emoji) throw new Error("There are fewer options");
+    await userEvent.click(emoji);
+    await userEvent.click(title);
+    expect(title).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(within(second).getByRole("textbox"), "Pirate{Enter}");
     expect(answers).toEqual([
       {
         type: "answers",
         answers: {
           "Which language should greet() use?": ["Czech"],
-          "Which extras should greet() support? (select all that apply)": ["Titles, Emoji"],
+          "Which extras should greet() support? (select all that apply)": [
+            "Titles",
+            "Emoji",
+            "Pirate",
+          ],
         },
       },
     ]);
@@ -108,7 +124,9 @@ describe("while something is asked", () => {
 
   it("approves a plan with the permission mode picked", async () => {
     const answers = choose("plan", 1);
-    await userEvent.click(screen.getByRole("button", { name: /accept edits/ }));
+    const options = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(options[0]).toMatch(/“Ask”/);
+    await userEvent.click(screen.getByRole("button", { name: /Accept edits/ }));
     expect(answers).toEqual([{ type: "allow", mode: "acceptEdits" }]);
   });
 });

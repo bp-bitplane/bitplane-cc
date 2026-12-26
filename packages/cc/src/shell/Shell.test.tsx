@@ -41,7 +41,12 @@ const feat = {
 const daemons = new Map([
   [
     "local",
-    { planes: [feat], kinds: [{ kind: "claude", available: true, error: null }], agents: [] },
+    {
+      planes: [feat],
+      kinds: [{ kind: "claude", available: true, error: null }],
+      agents: [],
+      adjutant: { on: false },
+    },
   ],
 ]);
 

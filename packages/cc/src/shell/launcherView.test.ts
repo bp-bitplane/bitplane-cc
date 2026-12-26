@@ -18,6 +18,7 @@ const agent = (agentSession: string, extra: Partial<Agent> = {}): Agent => ({
   kind: "claude",
   lastError: null,
   name: null,
+  runBy: null,
   session: null,
   state: { kind: "exited" },
   tracking: "hooks",
@@ -37,6 +38,7 @@ it("offers a terminal, each agent kind and the plane's agents to resume", () => 
       agent("a3", { state: { kind: "idle" } }),
       agent("a4", { cwd: "/planes/feature" }),
     ],
+    adjutant: { on: false },
   };
 
   expect(launcherItems(daemon, plane)).toEqual([
@@ -65,4 +67,37 @@ it("offers a terminal, each agent kind and the plane's agents to resume", () => 
       agent: { kind: "claude", resume: "a1", cwd: "/planes/feat/sub" },
     },
   ]);
+});
+
+describe("an Adjutant tab", () => {
+  const items = (adjutant: DaemonView["adjutant"], available = true) =>
+    launcherItems(
+      {
+        planes: [plane],
+        kinds: [
+          { kind: "claude", available, error: available ? null : "not installed" },
+          { kind: "codex", available: true, error: null },
+        ],
+        agents: [],
+        adjutant,
+      },
+      plane,
+    ).filter((item) => item.adjutant);
+
+  it("can be started for each kind whose conversations cc shows", () => {
+    expect(items({ on: true })).toMatchObject([
+      { label: "Claude in an Adjutant tab", kind: "claude", disabled: false },
+    ]);
+  });
+
+  it("says why it can't be started", () => {
+    expect(items({ on: true }, false)).toMatchObject([{ disabled: true, reason: "not installed" }]);
+    expect(items({ on: false, reason: "too new" })).toMatchObject([
+      { disabled: true, reason: "too new" },
+    ]);
+  });
+
+  it("isn't offered by a daemon without the module", () => {
+    expect(items({ on: false })).toEqual([]);
+  });
 });

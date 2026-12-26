@@ -1,6 +1,15 @@
 import type { GatewayHost } from "@bitplane/protocol/schema";
 import type { DaemonStateData } from "../state/DaemonState";
-import { agent, createJob, daemonData, host, listed, row, session } from "../test/daemonData";
+import {
+  adjutantSession,
+  agent,
+  createJob,
+  daemonData,
+  host,
+  listed,
+  row,
+  session,
+} from "../test/daemonData";
 import { bannersView } from "./bannersView";
 
 const feat = { hostId: "local", planeId: "feat" };
@@ -131,4 +140,18 @@ it("stacks the notice last", () => {
   expect(
     banners({ data, selected: feat, notice: "Couldn't start the session" }).map((b) => b.kind),
   ).toEqual(["moduleUnavailable", "postCreateFailed", "notice"]);
+});
+
+it("doesn't show a terminal's agent troubles over an Adjutant tab", () => {
+  const data = daemonData({
+    planes: listed([row("feat")]),
+    sessions: [session("s2", 2, "feat")],
+    agents: [agent("s2", { tracking: "poll" })],
+    adjutant: [adjutantSession("a1", 1, "feat")],
+  });
+  expect(banners({ data, selected: feat })).toEqual([]);
+  expect(banners({ data, selected: feat, activeTab: { local: { feat: "a1" } } })).toEqual([]);
+  expect(banners({ data, selected: feat, activeTab: { local: { feat: "s2" } } })).toEqual([
+    { kind: "hooksBlocked" },
+  ]);
 });

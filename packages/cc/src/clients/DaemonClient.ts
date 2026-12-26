@@ -44,6 +44,7 @@ import {
   type WatchParams,
 } from "@bitplane/protocol/schema";
 import { Effect, Stream } from "effect";
+import { adjutantMethods } from "./adjutant";
 import { CLIENT } from "./GatewayClient";
 import { makeRpcClient } from "./RpcClient";
 import { type Params, rpcMethods, tagErrors } from "./rpcMethods";
@@ -64,6 +65,7 @@ export const makeDaemonClient = (hostId: string) =>
     return {
       hello,
       closed: rpc.closed,
+      adjutant: adjutantMethods({ call, events, notify: rpc.notify }),
       daemon: {
         shutdown: (params: Params<typeof DaemonShutdownParams>) =>
           callVoid("daemon.shutdown", params),

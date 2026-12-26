@@ -1,5 +1,6 @@
 import type { Agent, SessionOpenAgent } from "@bitplane/protocol/schema";
 import { agentKindName } from "@bitplane/ui/patterns";
+import { reducerOf } from "../adjutant/reducers";
 import type { DaemonView, PlaneView } from "./daemonView";
 
 export interface LauncherItem {
@@ -11,10 +12,12 @@ export interface LauncherItem {
   readonly reason?: string;
   // What `session.open` runs; null for the login shell.
   readonly agent: SessionOpenAgent | null;
+  // It opens in an Adjutant tab instead of a terminal.
+  readonly adjutant?: boolean;
 }
 
 // What can be started in a plane: a terminal, each agent kind the daemon knows
-// (an unavailable one disabled, with why), then the plane's agent sessions to resume.
+// (an unavailable one disabled, with why) in a terminal and in an Adjutant tab, then the plane's agent sessions to resume.
 export function launcherItems(daemon: DaemonView, plane: PlaneView): LauncherItem[] {
   return [
     { id: "terminal", label: "Terminal", kind: null, disabled: false, agent: null },
@@ -28,6 +31,7 @@ export function launcherItems(daemon: DaemonView, plane: PlaneView): LauncherIte
         agent: { kind: k.kind, resume: null, cwd: null },
       }),
     ),
+    ...adjutantItems(daemon),
     ...resumableAgents(daemon, plane).map(
       (a): LauncherItem => ({
         id: `resume:${a.agentSession}`,
@@ -38,6 +42,26 @@ export function launcherItems(daemon: DaemonView, plane: PlaneView): LauncherIte
       }),
     ),
   ];
+}
+
+// None from a daemon without the module, or for a kind whose conversations cc can't show.
+function adjutantItems({ adjutant, kinds }: DaemonView): LauncherItem[] {
+  if (!adjutant.on && adjutant.reason === undefined) return [];
+  return kinds
+    .filter((k) => reducerOf(k.kind) !== undefined)
+    .map((k) => {
+      const off = adjutant.on ? undefined : adjutant.reason;
+      const reason = off ?? (k.available ? undefined : (k.error ?? "unavailable"));
+      return {
+        id: `adjutant:${k.kind}`,
+        label: `${agentKindName(k.kind)} in an Adjutant tab`,
+        kind: k.kind,
+        disabled: reason !== undefined,
+        reason,
+        agent: { kind: k.kind, resume: null, cwd: null },
+        adjutant: true,
+      };
+    });
 }
 
 // The plane's agent sessions that ended without a tab left, which can resume where they ran.
