@@ -47,6 +47,7 @@ export function HostsSidebar({
   selected,
   activeTab,
   numbered = false,
+  envWarning,
   actions,
 }: {
   view: SidebarView;
@@ -59,6 +60,8 @@ export function HostsSidebar({
   activeTab: UiStateData["activeTab"];
   /** Numbers the selected plane's tabs while the go-to-tab modifier is held. */
   numbered?: boolean;
+  /** Why some hosts' sessions don't get their login-shell environment. */
+  envWarning?: string;
   actions: SidebarActions;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -113,6 +116,7 @@ export function HostsSidebar({
       view={view}
       onViewChange={actions.onViewChange}
       onSettings={actions.onSettings}
+      envWarning={envWarning}
       onExpandAll={() => {
         setCollapsed(new Set());
         setExpanded(

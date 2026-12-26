@@ -33,6 +33,7 @@ export function Shell({
   daemons = new Map(),
   recent = [],
   sidebarView = "planes",
+  envWarning,
   gatewayUrl,
   gatewayName: named,
   main,
@@ -51,6 +52,7 @@ export function Shell({
   daemons?: ReadonlyMap<string, DaemonView>;
   recent?: readonly RecentGroupView[];
   sidebarView?: UiStateData["sidebarView"];
+  envWarning?: string;
   gatewayUrl: string;
   // The name cc's settings give the gateway; its URL's host without one.
   gatewayName?: string;
@@ -108,6 +110,7 @@ export function Shell({
         selected={selected}
         activeTab={activeTab}
         numbered={numbered}
+        envWarning={envWarning}
         actions={{ ...actions, onRefresh: actions.onRetry }}
       />
       <MainArea

@@ -4,6 +4,7 @@ import type { DaemonStateData } from "../state/DaemonState";
 import { daemonData, host } from "../test/daemonData";
 import type { DaemonView, PlaneView, TabView } from "./daemonView";
 import {
+  envWarning,
   hostFailure,
   hostsView,
   planeAfter,
@@ -205,3 +206,40 @@ const plane = (id: string, tabs: TabView[]): PlaneView => ({
 });
 
 const daemon = (...planes: PlaneView[]): DaemonView => ({ planes, kinds: [], agents: [] });
+
+describe("the env warning", () => {
+  const capturing = (captureError: string | null) => {
+    const data = daemonData();
+    return {
+      ...data,
+      hello: data.hello && { ...data.hello, settings: { warnings: 0, error: null, captureError } },
+    };
+  };
+  const warning = (data: Record<string, DaemonStateData | undefined>) =>
+    envWarning(
+      hosts({ list: Object.keys(data).map((id) => host(id)), data: new Map(Object.entries(data)) }),
+      new Map(Object.entries(data)),
+    );
+
+  it("is absent while every host's capture works", () => {
+    expect(warning({ mac: capturing(null), box: capturing(null) })).toBeUndefined();
+  });
+
+  it("names the one host whose capture failed, and why", () => {
+    expect(warning({ mac: capturing("timed out after 5s"), box: capturing(null) })).toBe(
+      "Login-shell environment failed on mac: timed out after 5s; its sessions use the daemon's own environment.",
+    );
+  });
+
+  it("counts several hosts, by name", () => {
+    expect(warning({ mac: capturing("timed out"), box: capturing("no shell") })).toBe(
+      "Login-shell environment failed on 2 hosts (mac, box); their sessions use the daemon's own environment.",
+    );
+  });
+
+  it("skips a host cc isn't connected to", () => {
+    expect(
+      warning({ mac: { ...capturing("timed out"), hello: undefined }, box: capturing(null) }),
+    ).toBeUndefined();
+  });
+});

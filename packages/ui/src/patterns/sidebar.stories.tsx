@@ -65,7 +65,7 @@ export const MacTitlebarWithWarning: StoryObj = {
         titlebarInset
         shortcuts={SHORTCUTS}
         refreshTitle="~/planes · refreshed 14:02:11"
-        envWarning="Login-shell environment timed out; using cc's own."
+        envWarning="Login-shell environment failed on mac: timed out after 5s; its sessions use the daemon's own environment."
         hostFilter={<HostFilter gateways={GATEWAYS} />}
       >
         <PlaneRow id="bitplane-cc-refactor" kind="ready" tabs={[]} />

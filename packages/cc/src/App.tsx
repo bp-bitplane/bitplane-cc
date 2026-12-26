@@ -52,7 +52,7 @@ import { gatewayView } from "./shell/gatewayView";
 import type { LauncherItem } from "./shell/launcherView";
 import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
-import { hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
+import { envWarning, hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
 import {
   activeAfterClosing,
   activeTabOf,
@@ -360,6 +360,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
         daemons={daemonViews}
         recent={recentView({ hosts: hosts.shown.map((h) => h.id), daemons: daemonViews, now })}
         sidebarView={ui.sidebarView}
+        envWarning={envWarning(hosts, daemons)}
         gatewayUrl={gatewayUrl()}
         gatewayName={gatewayName(gatewayUrl(), cc?.gateways ?? [])}
         main={main}

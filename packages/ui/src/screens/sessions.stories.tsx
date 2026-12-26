@@ -149,7 +149,7 @@ export const EnvWarning: StoryObj = {
     <AppShell
       plane={PLANE}
       activeTab="s1"
-      envWarning="Login-shell environment timed out after 5s; sessions use cc's own environment."
+      envWarning="Login-shell environment failed on mac: timed out after 5s; its sessions use the daemon's own environment."
     >
       <TerminalPane />
     </AppShell>
