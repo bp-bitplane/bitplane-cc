@@ -63,6 +63,7 @@ it("groups sessions by root, in creation order, until the planes load", () => {
       plane: null,
       kind: "ready",
       findings: [],
+      members: [],
       tabs: [
         tab({ id: "s1", label: "shell", kind: "claude", seq: 1 }),
         tab({ id: "s3", label: "tests", name: "tests", kind: null, seq: 3 }),
@@ -74,6 +75,7 @@ it("groups sessions by root, in creation order, until the planes load", () => {
       plane: null,
       kind: "ready",
       findings: [],
+      members: [],
       tabs: [tab({ id: "s2", label: "vim", program: "vim", kind: null, seq: 2 })],
     },
   ]);
@@ -147,4 +149,26 @@ it("badges an agent tab with its live agent's state, else its last one's", () =>
   const [s1, s2] = view.planes[0]?.tabs ?? [];
   expect(s1).toMatchObject({ agentState: "waiting", agentLabel: "waiting for permission" });
   expect(s2?.agentState).toBeUndefined();
+});
+
+it("gives each plane its members' worktrees", () => {
+  const view = daemonView(
+    loaded([], {
+      planes: [
+        {
+          ...row("feat", "plane"),
+          members: [
+            { member: "@api", path: "/planes/feat/repos/api" },
+            { member: "../web", path: "/planes/feat/web" },
+          ],
+        },
+      ],
+      planesDir: "/planes",
+      planesDirExists: true,
+      listError: null,
+      refreshedAt: 1,
+    }),
+  );
+
+  expect(view.planes[0]?.members).toEqual(["/planes/feat/repos/api", "/planes/feat/web"]);
 });

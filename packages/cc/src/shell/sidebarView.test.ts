@@ -200,6 +200,7 @@ const plane = (id: string, tabs: TabView[]): PlaneView => ({
   plane: id,
   kind: "ready",
   findings: [],
+  members: [],
   tabs,
 });
 

@@ -81,6 +81,7 @@ const feat: PlaneView = {
   plane: "feat",
   kind: "ready",
   findings: [],
+  members: [],
   tabs: [
     { id: "s1", label: "vim", name: null, program: "vim", kind: null, seq: 1, lastActiveAt: 0 },
   ],

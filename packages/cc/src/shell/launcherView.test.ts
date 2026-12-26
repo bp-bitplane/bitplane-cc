@@ -8,6 +8,7 @@ const plane: PlaneView = {
   plane: "feat",
   kind: "ready",
   findings: [],
+  members: [],
   tabs: [],
 };
 

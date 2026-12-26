@@ -8,7 +8,8 @@ export interface PlaneToolsClient {
   readonly git: Pick<DaemonClient["git"], "status" | "watch" | "changed">;
 }
 
-// The plane the tool panel shows: its root and its members' paths, relative to the root.
+// The plane the tool panel shows: its root and its members' worktrees, absolute or
+// relative to the root.
 export interface ToolTarget {
   readonly planeId: string;
   readonly root: string;
@@ -93,12 +94,9 @@ export const makePlaneTools = Effect.gen(function* () {
       } else {
         yield* update((data) => {
           const shown = data.sourceControl.kind === "ready" ? data.sourceControl.repos : [];
-          const repos = reply.success.repos.map((repo, i) => {
+          const repos = reply.success.repos.map((repo) => {
             const newer = (lastGitChange.get(repo.path) ?? 0) > since;
-            return (
-              (newer && shown.find((r) => r.path === repo.path)) ||
-              toRepo(target.members[i] ?? "", repo)
-            );
+            return (newer && shown.find((r) => r.path === repo.path)) || toRepo(target.root, repo);
           });
           return { ...data, sourceControl: { kind: "ready", repos } };
         });
@@ -178,9 +176,9 @@ export const makePlaneTools = Effect.gen(function* () {
       if (!data.target) return;
       if (data.sourceControl.kind === "error") return yield* readGit(c);
       if (data.sourceControl.kind !== "ready") return;
-      const target = data.target;
-      const repos = data.sourceControl.repos.map((r, i) =>
-        r.path === repo.path ? toRepo(target.members[i] ?? "", repo) : r,
+      const root = data.target.root;
+      const repos = data.sourceControl.repos.map((r) =>
+        r.path === repo.path ? toRepo(root, repo) : r,
       );
       yield* update((d) => ({ ...d, sourceControl: { kind: "ready", repos } }));
     });
@@ -281,8 +279,9 @@ const empty = (target: ToolTarget | null, expanded?: readonly string[] | null): 
 
 const repoPaths = (target: ToolTarget) => target.members.map((m) => join(target.root, m));
 
-const toRepo = (member: string, repo: GitRepo): Repo => ({
-  name: member || basename(repo.path),
+// A repo is named by its path in the plane, or by its folder when it's the root or outside.
+const toRepo = (root: string, repo: GitRepo): Repo => ({
+  name: relative(root, repo.path) || basename(repo.path),
   path: repo.path,
   state: repo.status
     ? { kind: "ready", status: repo.status }

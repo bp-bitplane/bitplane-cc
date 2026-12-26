@@ -17,6 +17,7 @@ const plane: PlaneView = {
   plane: "feat",
   kind: "ready",
   findings: [],
+  members: [],
   tabs: [tab("s1", 1), tab("s2", 2), tab("s3", 3)],
 };
 const daemon: DaemonView = { planes: [plane], kinds: [], agents: [] };
