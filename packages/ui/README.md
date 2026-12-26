@@ -60,6 +60,6 @@ The Screens stories draw every cc screen and state (main area, hosts, sessions, 
 ## Scripts
 
 ```sh
-pnpm --filter @bitplane/ui storybook   # component and token docs on :6006
+pnpm --filter @bitplane/ui storybook   # component and token docs on :6006, and cc's own stories
 pnpm --filter @bitplane/ui test        # contrast and accent tests
 ```
