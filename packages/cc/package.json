@@ -17,7 +17,7 @@
     "gateway:logs": "docker compose -f dev/compose.yaml logs --follow"
   },
   "dependencies": {
-    "@bitplane/protocol": "github:bp-bitplane/bitplane-protocol#ff94d0c94f2605e8f6c923f890fa3274c036e07f&path:/ts",
+    "@bitplane/protocol": "github:bp-bitplane/bitplane-protocol#8324d6f0cfb493b90e7e8bdbcdfe541cd7b91503&path:/ts",
     "@bitplane/ui": "workspace:*",
     "@effect/atom-react": "^4.2.1",
     "@pierre/diffs": "1.5.2",
