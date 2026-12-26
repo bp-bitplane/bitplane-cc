@@ -70,7 +70,10 @@ export const makeDaemonClient = (hostId: string) =>
       },
       settings: {
         get: call("settings.get", Settings),
-        set: (params: Params<typeof SettingsSetParams>) => call("settings.set", Settings, params),
+        set: (params: Params<typeof SettingsSetParams>) =>
+          call("settings.set", Settings, params).pipe(
+            tagErrors("SETTINGS_CHANGED", "SETTINGS_INVALID"),
+          ),
       },
       job: {
         list: call("job.list", JobListResult),

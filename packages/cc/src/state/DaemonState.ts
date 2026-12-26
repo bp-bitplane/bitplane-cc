@@ -13,6 +13,7 @@ import type {
   SessionOpenParams,
   SessionRef,
   SessionRenameParams,
+  SettingsSetParams,
 } from "@bitplane/protocol/schema";
 import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
@@ -27,6 +28,7 @@ import {
 import { makeAttachments } from "./Attachments";
 import { makeBackoff } from "./backoff";
 import type { FileRef } from "./fileTabs";
+import { makeHostSettings } from "./hostSettings";
 import { makePlaneTools } from "./PlaneTools";
 
 // What a daemon holds; each collection is undefined until its first list loads.
@@ -318,6 +320,15 @@ export const makeDaemonState = (hostId: string) =>
     const fileIsFolder = (root: string, path: string) =>
       connected((daemon) => isFolder(daemon, root, path));
 
+    // Changes reach the daemon's file only; they apply at its next start.
+    const getSettings = connected((daemon) => daemon.settings.get);
+
+    const setSettings = (params: Params<typeof SettingsSetParams>) =>
+      connected((daemon) => daemon.settings.set(params));
+
+    // The host's Settings page, read each time it opens.
+    const hostSettings = yield* makeHostSettings({ get: getSettings, set: setSettings });
+
     return {
       ref,
       // Ends the wait before the next reconnect, and the backoff with it.
@@ -341,6 +352,7 @@ export const makeDaemonState = (hostId: string) =>
       fileText,
       fileContents,
       fileIsFolder,
+      hostSettings,
     };
   });
 

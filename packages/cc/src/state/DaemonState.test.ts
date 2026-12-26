@@ -2,8 +2,12 @@
 import { Effect, Fiber, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import { UnknownSession } from "../clients/rpcMethods";
+import { SHELL, withEdit } from "../settings/host/draft";
 import { FakeWebSocket, run } from "../test/fakeWebSocket";
+import { settingsReply } from "../test/settingsData";
 import { type DaemonStateData, makeDaemonState, NotConnected } from "./DaemonState";
+
+const DOC = { terminal: { shell: "/bin/zsh" } };
 
 const HELLO = {
   protocolVersion: 1,
@@ -197,6 +201,29 @@ it("fails a rename of a session the daemon doesn't have", async () => {
   );
 
   expect(error).toBeInstanceOf(UnknownSession);
+});
+
+it("points the page at the field whose op the daemon refused", async () => {
+  const page = await run(
+    Effect.gen(function* () {
+      const { state, ws } = yield* loaded();
+      const host = state.hostSettings;
+      const load = yield* Effect.forkChild(host.load);
+      yield* replyTo(ws, "settings.get", settingsReply(DOC, { revision: "r1" }));
+      yield* Fiber.join(load);
+      yield* host.setEdits(withEdit(DOC, {}, SHELL, "/bin/fish"));
+      const save = yield* Effect.forkChild(host.save);
+      yield* errorTo(ws, "settings.set", {
+        code: -32602,
+        message: "shell must be absolute",
+        data: { code: "SETTINGS_INVALID", detail: { op: 0 } },
+      });
+      yield* Fiber.join(save);
+      return yield* SubscriptionRef.get(host.ref);
+    }),
+  );
+
+  expect(page.invalid).toEqual({ path: SHELL, message: "shell must be absolute" });
 });
 
 it("fails an action while the daemon isn't connected", async () => {

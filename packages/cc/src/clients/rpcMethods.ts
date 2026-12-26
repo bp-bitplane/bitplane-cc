@@ -38,6 +38,18 @@ export class UnknownAttachment extends Schema.TaggedError<UnknownAttachment>()(
   ProtocolErrorFields,
 ) {}
 
+// The file changed since the revision the client read; nothing was written.
+export class SettingsChanged extends Schema.TaggedError<SettingsChanged>()(
+  "SettingsChanged",
+  ProtocolErrorFields,
+) {}
+
+// `detail.op` is the index of the op that can't apply; without it the file is already unloadable.
+export class SettingsInvalid extends Schema.TaggedError<SettingsInvalid>()(
+  "SettingsInvalid",
+  ProtocolErrorFields,
+) {}
+
 const protocolErrors = {
   AGENT_LIVE: AgentLive,
   NOT_FOUND: NotFound,
@@ -46,6 +58,8 @@ const protocolErrors = {
   ROOT_GONE: RootGone,
   UNKNOWN_SESSION: UnknownSession,
   UNKNOWN_ATTACHMENT: UnknownAttachment,
+  SETTINGS_CHANGED: SettingsChanged,
+  SETTINGS_INVALID: SettingsInvalid,
 };
 
 type ProtocolErrorCode = keyof typeof protocolErrors;
