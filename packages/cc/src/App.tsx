@@ -362,6 +362,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
           onViewChange: setSidebarView,
           onHostFilter: setHostFilter,
           onSelect: selectPlane,
+          onDuplicate: creates.openDuplicate,
           onSelectSession: (plane, session) => {
             selectPlane(plane);
             focusSession(plane, session);

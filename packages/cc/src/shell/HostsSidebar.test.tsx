@@ -60,6 +60,7 @@ function renderShell({
     onSelectSession: vi.fn(),
     onRestartHost: vi.fn(),
     onRetry: vi.fn(),
+    onDuplicate: vi.fn(),
   };
   render(
     <Shell
@@ -249,3 +250,12 @@ function press(element: HTMLElement) {
   fireEvent.mouseUp(element);
   fireEvent.click(element);
 }
+
+it("duplicates a plane from its row's context menu", async () => {
+  const actions = renderShell();
+
+  const local = screen.getByRole("region", { name: "local" });
+  fireEvent.contextMenu(within(local).getByText("fix"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate plane…" }));
+  expect(actions.onDuplicate).toHaveBeenCalledWith({ hostId: "local", planeId: "fix" });
+});

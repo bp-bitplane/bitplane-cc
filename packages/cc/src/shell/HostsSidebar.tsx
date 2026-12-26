@@ -1,4 +1,10 @@
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuEntries,
+  ContextMenuTrigger,
+} from "@bitplane/ui";
+import {
   HostAlert,
   HostChip,
   HostFilter,
@@ -23,6 +29,7 @@ export interface SidebarActions {
   onSelectSession?: (plane: SelectedPlane, session: string) => void;
   onRestartHost?: (hostId: string) => void;
   onRefresh?: (hostId: string) => void;
+  onDuplicate?: (plane: SelectedPlane) => void;
 }
 
 /**
@@ -71,22 +78,30 @@ export function HostsSidebar({
       const key = `${host.id}/${p.id}`;
       const plane = { hostId: host.id, planeId: p.id };
       return (
-        <PlaneRow
-          key={key}
-          id={p.id}
-          kind={p.kind}
-          stale={host.stale}
-          findings={[...p.findings]}
-          hostTitle={title(host.id)}
-          tabs={[...p.tabs]}
-          selected={isSelected(host.id, p.id)}
-          currentTabId={currentOf(host.id, p)}
-          numbered={numbered && isSelected(host.id, p.id)}
-          expanded={expanded.has(key)}
-          onToggle={() => setExpanded(toggled(key))}
-          onSelect={() => actions.onSelect?.(plane)}
-          onSelectTab={(tab) => actions.onSelectSession?.(plane, tab.id)}
-        />
+        <ContextMenu key={key}>
+          <ContextMenuTrigger>
+            <PlaneRow
+              id={p.id}
+              kind={p.kind}
+              stale={host.stale}
+              findings={[...p.findings]}
+              hostTitle={title(host.id)}
+              tabs={[...p.tabs]}
+              selected={isSelected(host.id, p.id)}
+              currentTabId={currentOf(host.id, p)}
+              numbered={numbered && isSelected(host.id, p.id)}
+              expanded={expanded.has(key)}
+              onToggle={() => setExpanded(toggled(key))}
+              onSelect={() => actions.onSelect?.(plane)}
+              onSelectTab={(tab) => actions.onSelectSession?.(plane, tab.id)}
+            />
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuEntries
+              entries={[{ label: "Duplicate plane…", run: () => actions.onDuplicate?.(plane) }]}
+            />
+          </ContextMenuContent>
+        </ContextMenu>
       );
     });
 
