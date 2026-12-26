@@ -2,8 +2,13 @@ import { cn } from "@bitplane/ui";
 import { MainArea, ReconnectingOverlay } from "@bitplane/ui/patterns";
 import { detectPlatform, type Platform } from "../keymap";
 import type { Attachments } from "../state/Attachments";
-import type { SelectedPlane, UiStateData } from "../state/UiState";
+import type { FileTab } from "../state/fileTabs";
+import type { PlaneToolsData } from "../state/PlaneTools";
+import type { SelectedPlane, Tool, UiStateData } from "../state/UiState";
 import { TerminalStack } from "../terminal/TerminalStack";
+import { ToolBar } from "../tools/ToolBar";
+import { ToolPanel, type ToolPanelActions } from "../tools/ToolPanel";
+import type { ToolPanelView } from "../tools/toolPanelView";
 import { useNumbersShown } from "../useNumbersShown";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
@@ -28,6 +33,7 @@ export function Shell({
   pane,
   platform = detectPlatform(),
   terminals,
+  tools,
   actions = {},
 }: {
   hosts?: HostsView;
@@ -46,7 +52,21 @@ export function Shell({
     readonly live: ReadonlyMap<string, ReadonlySet<string>>;
     readonly attachments: ReadonlyMap<string, Attachments | undefined>;
   };
-  actions?: MainActions & BannerActions & Omit<SidebarActions, "onRefresh"> & SessionActions;
+  // The tool bar and panel; the panel shows while `open`.
+  tools?: {
+    readonly open: boolean;
+    readonly tool: Tool;
+    readonly width: number;
+    readonly view: ToolPanelView;
+    readonly data: PlaneToolsData | undefined;
+    readonly activeFileTab: FileTab | undefined;
+    readonly collapsed?: ReadonlySet<string>;
+  };
+  actions?: MainActions &
+    BannerActions &
+    Omit<SidebarActions, "onRefresh"> &
+    SessionActions &
+    ToolPanelActions & { onPickTool?: (tool: Tool) => void };
 }) {
   const numbered = useNumbersShown(platform);
   const daemon = selected && daemons.get(selected.hostId);
@@ -112,6 +132,25 @@ export function Shell({
         )}
         {overlay && <ReconnectingOverlay>{overlay}</ReconnectingOverlay>}
       </MainArea>
+      {tools?.open && (
+        <ToolPanel
+          tool={tools.tool}
+          width={tools.width}
+          view={tools.view}
+          data={tools.data}
+          activeFileTab={tools.activeFileTab}
+          collapsed={tools.collapsed}
+          platform={platform}
+          actions={actions}
+        />
+      )}
+      {tools && (
+        <ToolBar
+          active={tools.open ? tools.tool : undefined}
+          platform={platform}
+          onSelect={(tool) => actions.onPickTool?.(tool)}
+        />
+      )}
     </div>
   );
 }

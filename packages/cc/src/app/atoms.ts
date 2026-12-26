@@ -2,8 +2,8 @@ import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
-import { GatewayState } from "../state/GatewayState";
 import type { FileTabs } from "../state/fileTabs";
+import { GatewayState } from "../state/GatewayState";
 import { type SelectedPlane, type Tool, UiState, type UiStateData } from "../state/UiState";
 import { makeAppLayer } from "./AppLayer";
 
@@ -52,12 +52,13 @@ export const attachmentsAtom = Atom.family((hostId: string) =>
 
 // One atom per host: its tool panel's data, undefined while DaemonStates holds
 // no daemon state for it.
-export const planeToolsAtom = Atom.family((hostId: string) =>
+export const planeToolsAtom = Atom.family((hostId: string | null) =>
   runtime.atom(
     Stream.unwrap(
       DaemonStates.useSync(({ state }) =>
         SubscriptionRef.changes(state).pipe(
-          Stream.map((states) => states.get(hostId)?.planeTools),
+          // No host is selected: nothing to follow.
+          Stream.map((states) => (hostId === null ? undefined : states.get(hostId)?.planeTools)),
           Stream.changesWith((a, b) => a === b),
           Stream.switchMap((tools) =>
             tools === undefined ? Stream.succeed(undefined) : SubscriptionRef.changes(tools.ref),
@@ -150,6 +151,11 @@ export const setFilesExpandedAtom = hostFn(
 export const refreshGitAtom = hostFn((daemon) => daemon.planeTools.refreshGit);
 
 export const refreshFilesAtom = hostFn((daemon) => daemon.planeTools.refreshFiles);
+
+// The repo paths whose Source control sections are collapsed, kept in memory only.
+export const collapsedReposAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+  Atom.keepAlive,
+);
 
 // The tool panel's file tabs, kept in memory only.
 export const fileTabsAtom = Atom.make<FileTabs>(new Map()).pipe(Atom.keepAlive);

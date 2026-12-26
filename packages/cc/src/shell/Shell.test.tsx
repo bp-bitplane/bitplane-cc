@@ -259,3 +259,38 @@ it("stacks the banners, each with its actions", () => {
   fireEvent.click(banner(8).getByRole("button", { name: "Dismiss" }));
   expect(actions.onDismissNotice).toHaveBeenCalled();
 });
+
+describe("tool panel", () => {
+  const view = { screen: "empty", planeId: null, target: null } as const;
+  const tools = (open: boolean) => ({
+    open,
+    tool: "sourceControl" as const,
+    width: 320,
+    view,
+    data: undefined,
+    activeFileTab: undefined,
+  });
+
+  it("shows the open tool beside the main area", () => {
+    render(<Shell gatewayUrl={url} main={selectPlane} tools={tools(true)} />);
+
+    expect(screen.getByRole("complementary", { name: "Source control" })).toHaveTextContent(
+      "No plane",
+    );
+    expect(screen.getByRole("button", { name: "Source control" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("keeps the tool bar while the panel is closed, and picks tools from it", () => {
+    const onPickTool = vi.fn();
+    render(
+      <Shell gatewayUrl={url} main={selectPlane} tools={tools(false)} actions={{ onPickTool }} />,
+    );
+
+    expect(screen.queryByRole("complementary", { name: "Source control" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    expect(onPickTool).toHaveBeenCalledWith("files");
+  });
+});

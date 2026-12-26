@@ -62,7 +62,7 @@ export const NoRepositories: StoryObj = {
   render: () => (
     <ToolShell tool="source-control">
       <EmptyState title="No repositories">
-        <p>This plane has no Members and no git repos at its root or in projects/.</p>
+        <p>This plane has no members.</p>
       </EmptyState>
     </ToolShell>
   ),
