@@ -137,12 +137,13 @@ export function App() {
   const toolView = toolPanelView(main, selectedPlane ?? undefined);
   const toolsResult = useAtomValue(planeToolsAtom(selected?.hostId ?? null));
   const toolsData = AsyncResult.isSuccess(toolsResult) ? toolsResult.value : undefined;
-  useShownPlaneTools(
-    selected?.hostId,
-    ui.toolPanelOpen ? toolView.target : null,
-    toolsData,
-    showPlaneTools,
-  );
+  // Open file tabs need their plane's git status and watches while the panel is closed too.
+  const fileTabPaths = planeTabs.tabs.map((tab) => tab.path);
+  const toolTarget =
+    toolView.target && (ui.toolPanelOpen || fileTabPaths.length > 0)
+      ? { ...toolView.target, files: [...new Set(fileTabPaths)] }
+      : null;
+  useShownPlaneTools(selected?.hostId, toolTarget, toolsData, showPlaneTools);
 
   const creates = useCreatePlane({ daemons, hosts, selected, dialog, setDialog });
 

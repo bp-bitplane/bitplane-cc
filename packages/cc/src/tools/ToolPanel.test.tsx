@@ -290,6 +290,7 @@ function show({
       target: { planeId, root: ROOT, members: [] },
       sourceControl: sourceControl ?? { kind: "ready", repos: repos ?? [] },
       files: { listings, error: null, errors: new Map(), expanded, ...files },
+      fileVersions: new Map(),
     };
     return (
       <ToolPanel

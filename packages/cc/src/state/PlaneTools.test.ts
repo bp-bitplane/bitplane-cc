@@ -383,6 +383,74 @@ it("keeps a plane's expanded folders while it isn't shown", async () => {
   expect(expanded).toEqual(["repos/"]);
 });
 
+describe("open file tabs", () => {
+  const TABS = { ...PLANE, files: ["repos/api/src/a.ts", "README.md", "repos/web/b.ts"] };
+
+  it("watches their folders without listing them", async () => {
+    const daemon = await run(
+      Effect.gen(function* () {
+        const { tools, daemon } = yield* connected({ dirs: { "/planes/p": [] } });
+        yield* tools.show(TABS);
+        yield* settle;
+        return daemon;
+      }),
+    );
+
+    expect(daemon.of("fs.watch").at(-1)).toEqual({
+      paths: ["/planes/p", "/planes/p/repos/api/src", "/planes/p/repos/web"],
+    });
+    expect(daemon.of("fs.list")).toEqual([{ path: "/planes/p" }]);
+  });
+
+  it("drops a closed tab's folder from the scope and keeps the plane's data", async () => {
+    const daemon = await run(
+      Effect.gen(function* () {
+        const { tools, daemon } = yield* connected({ dirs: { "/planes/p": [] } });
+        yield* tools.show(TABS);
+        yield* settle;
+        yield* tools.show({ ...PLANE, files: ["README.md"] });
+        yield* settle;
+        return daemon;
+      }),
+    );
+
+    expect(daemon.of("fs.watch").at(-1)).toEqual({ paths: ["/planes/p"] });
+    expect(daemon.of("git.status")).toHaveLength(1);
+    expect(daemon.of("fs.list")).toHaveLength(1);
+  });
+
+  it("bumps the version of the files a change touches, and only theirs", async () => {
+    const versions = await run(
+      Effect.gen(function* () {
+        const { tools, daemon } = yield* connected({ dirs: { "/planes/p": [] } });
+        yield* tools.show(TABS);
+        yield* settle;
+        const before = (yield* SubscriptionRef.get(tools.ref)).fileVersions;
+        yield* daemon.fsChanged({ path: "/planes/p/repos/api/src", gone: false });
+        const afterFs = (yield* SubscriptionRef.get(tools.ref)).fileVersions;
+        yield* daemon.gitChanged({
+          path: "/planes/p/repos/web",
+          status: CLEAN,
+          gone: false,
+          error: null,
+        });
+        const afterGit = (yield* SubscriptionRef.get(tools.ref)).fileVersions;
+        return { before, afterFs, afterGit };
+      }),
+    );
+
+    const v = (map: ReadonlyMap<string, number>, path: string) => map.get(path) ?? 0;
+    expect(v(versions.afterFs, "repos/api/src/a.ts")).toBe(
+      v(versions.before, "repos/api/src/a.ts") + 1,
+    );
+    expect(v(versions.afterFs, "README.md")).toBe(v(versions.before, "README.md"));
+    expect(v(versions.afterGit, "repos/web/b.ts")).toBe(v(versions.afterFs, "repos/web/b.ts") + 1);
+    expect(v(versions.afterGit, "repos/api/src/a.ts")).toBe(
+      v(versions.afterFs, "repos/api/src/a.ts"),
+    );
+  });
+});
+
 // PlaneTools on one connection to a fake daemon.
 const connected = (options: FakeOptions = {}) =>
   Effect.gen(function* () {
