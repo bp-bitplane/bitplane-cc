@@ -1,5 +1,6 @@
 import { Layer } from "effect";
 import { Socket } from "effect/socket";
+import { BrowserCcSettingsState } from "../state/CcSettingsState";
 import { DefaultDaemonStates } from "../state/DaemonStates";
 import { DefaultGatewayState } from "../state/GatewayState";
 import { BrowserUiState } from "../state/UiState";
@@ -22,5 +23,6 @@ export const makeAppLayer = () => {
     Layer.provideMerge(daemonState),
     Layer.provideMerge(gatewayState),
     Layer.provideMerge(BrowserUiState),
+    Layer.provideMerge(BrowserCcSettingsState),
   );
 };
