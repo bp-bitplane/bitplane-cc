@@ -163,6 +163,52 @@ it("restarts a host on the connected gateway", async () => {
   expect(request).toMatchObject({ method: "gateway.hosts.restart", params: { id: "a" } });
 });
 
+it("keeps whether the gateway's saved config waits for a restart, undefined when it can't save", async () => {
+  const pending = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const { ref } = yield* GatewayState;
+      const ws = yield* FakeWebSocket.next(opened);
+      yield* ws.reply(0, GATEWAY_HELLO);
+      yield* ws.reply(1, { hosts: [host("a")] });
+      yield* settle;
+      const old = (yield* SubscriptionRef.get(ref)).pendingRestart;
+      ws.receive({
+        jsonrpc: "2.0",
+        method: "gateway.hosts.changed",
+        params: { hosts: [host("a")], pendingRestart: true },
+      });
+      yield* settle;
+      return [old, (yield* SubscriptionRef.get(ref)).pendingRestart];
+    }).pipe(withGatewayState),
+  );
+
+  expect(pending).toEqual([undefined, true]);
+});
+
+it("saves a host's icon on the connected gateway", async () => {
+  const request = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const state = yield* GatewayState;
+      const ws = yield* FakeWebSocket.next(opened);
+      yield* ws.reply(0, GATEWAY_HELLO);
+      yield* ws.reply(1, { hosts: [host("a")], pendingRestart: false });
+      yield* settle;
+
+      const save = yield* Effect.forkChild(state.setIcon("a", null));
+      const request = yield* ws.reply(2, {});
+      yield* Fiber.join(save);
+      return request;
+    }).pipe(withGatewayState),
+  );
+
+  expect(request).toMatchObject({
+    method: "gateway.hosts.setIcon",
+    params: { id: "a", icon: null },
+  });
+});
+
 // The state on a test clock, which the test can also move.
 const withGatewayState = Effect.provide(
   DefaultGatewayState.pipe(Layer.provideMerge(TestClock.layer())),

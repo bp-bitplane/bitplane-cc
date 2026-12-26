@@ -36,8 +36,12 @@ export function hostView(host: GatewayHost): HostView {
   const { status } = host;
   return {
     id: host.id,
-    icon: host.icon || (host.transport === "local" ? "laptop" : "server"),
+    icon: host.icon || defaultIcon(host),
     state: status.state,
     error: status.state === "error" ? { phase: status.phase, message: status.message } : undefined,
   };
+}
+
+export function defaultIcon(host: GatewayHost | undefined): string {
+  return host?.transport === "local" ? "laptop" : "server";
 }
