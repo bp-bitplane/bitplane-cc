@@ -19,6 +19,8 @@ import {
   renameSessionAtom,
   restartHostAtom,
   restartSessionAtom,
+  retryDaemonAtom,
+  retryGatewayAtom,
   selectPlaneAtom,
   sessionBusyAtom,
   setActiveTabAtom,
@@ -100,6 +102,8 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
   const setHostFilter = useAtomSet(setHostFilterAtom);
   const setSidebarView = useAtomSet(setSidebarViewAtom);
   const restartHost = useAtomSet(restartHostAtom);
+  const retryGateway = useAtomSet(retryGatewayAtom);
+  const retryDaemon = useAtomSet(retryDaemonAtom);
   const cancelJob = useAtomSet(cancelJobAtom);
   const dismissJob = useAtomSet(dismissJobAtom);
   const watchJob = useAtomSet(watchJobAtom);
@@ -346,6 +350,8 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
           onCreatePlane: creates.openCreate,
           onNewSession: openLauncher,
           onRestartHost: (hostId) => setDialog({ kind: "confirmRestart", hostId }),
+          onRetryGateway: () => retryGateway(),
+          onRetryDaemon: (hostId) => retryDaemon({ hostId }),
           onCancelJob: (hostId, job) => cancelJob({ hostId, job }),
           onDismissJob: (hostId, job) => dismissJob({ hostId, job }),
           onViewLog: (hostId, job) => {

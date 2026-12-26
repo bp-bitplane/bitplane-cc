@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "ef
 import { type GatewayClient, makeGatewayClient } from "../clients/GatewayClient";
 import { ConnectionLost } from "../clients/RpcClient";
 import type { CallError } from "../clients/rpcMethods";
-import { backoffDelay } from "./backoff";
+import { makeBackoff } from "./backoff";
 
 export type GatewayStateData = {
   hosts: readonly GatewayHost[] | undefined;
@@ -25,6 +25,8 @@ export class GatewayState extends Context.Service<
     ref: SubscriptionRef.SubscriptionRef<GatewayStateData>;
     // Restarts a gateway-run host's daemon; its status follows in `ref`.
     restartHost: (hostId: string) => Effect.Effect<void, CallError | GatewayNotConnected>;
+    // Ends the wait before the next reconnect, and the backoff with it.
+    retryNow: Effect.Effect<void>;
   }
 >()("bitplane/GatewayState") {}
 
@@ -42,8 +44,8 @@ export const DefaultGatewayState = Layer.effect(
     // The current connection's client, for calls.
     const client = yield* Ref.make<GatewayClient | undefined>(undefined);
 
-    // Failures and drops since the hosts last loaded.
-    const attempts = yield* Ref.make(0);
+    // Counts failures and drops since the hosts last loaded.
+    const backoff = yield* makeBackoff;
 
     // One pass per connection; its scope closes the connection when the pass ends.
     const pass = Effect.scoped(
@@ -57,7 +59,7 @@ export const DefaultGatewayState = Layer.effect(
         const changes = yield* gateway.hosts.changed;
 
         yield* updateHosts((yield* gateway.hosts.watch).hosts);
-        yield* Ref.set(attempts, 0);
+        yield* backoff.reset;
 
         // Ends when the connection closes.
         yield* Stream.runForEach(changes, (r) => updateHosts(r.hosts));
@@ -76,8 +78,7 @@ export const DefaultGatewayState = Layer.effect(
               ),
             ),
           );
-          const attempt = yield* Ref.getAndUpdate(attempts, (n) => n + 1);
-          yield* Effect.sleep(yield* backoffDelay(attempt));
+          yield* backoff.wait;
         }),
       ),
     );
@@ -92,6 +93,7 @@ export const DefaultGatewayState = Layer.effect(
     return {
       ref,
       restartHost,
+      retryNow: backoff.retryNow,
     };
   }),
 );

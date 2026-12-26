@@ -23,6 +23,8 @@ export const restartHostAtom = runtime.fn(({ hostId }: { readonly hostId: string
   GatewayState.use((gateway) => gateway.restartHost(hostId)),
 );
 
+export const retryGatewayAtom = runtime.fn(() => GatewayState.use((gateway) => gateway.retryNow));
+
 // One atom per host: the daemon state DaemonStates holds for it now, undefined while
 // it holds none. A host that's removed and re-added gets a new daemon state.
 export const daemonStateAtom = Atom.family((hostId: string) =>
@@ -98,6 +100,8 @@ export const daemonStatesAtom = Atom.make((get) => {
 export const openSessionAtom = hostFn((daemon, params: Parameters<DaemonState["openSession"]>[0]) =>
   daemon.openSession(params),
 );
+
+export const retryDaemonAtom = hostFn((daemon) => daemon.retryNow);
 
 export const closeSessionAtom = hostFn(
   (daemon, params: Parameters<DaemonState["closeSession"]>[0]) => daemon.closeSession(params),

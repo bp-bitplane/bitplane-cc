@@ -205,6 +205,35 @@ it("shows why a create failed, and dismisses it", () => {
   expect(onDismissJob).toHaveBeenCalledWith("local", "j1");
 });
 
+it("offers Retry now on the unreachable banners, and Retry on a failed restart cc can retry", () => {
+  const actions = { onRetryGateway: vi.fn(), onRetryDaemon: vi.fn(), onRestartHost: vi.fn() };
+  render(
+    <Shell
+      hosts={hosts}
+      gatewayUrl={url}
+      main={{ screen: "tabs", ...selected }}
+      banners={[
+        { kind: "gatewayUnreachable", message: "the connection closed" },
+        { kind: "daemonUnreachable", hostId: "local", message: "closed (4004)" },
+        { kind: "daemonRestartFailed", hostId: "local", message: "exit 1", restartable: true },
+        { kind: "daemonRestartFailed", hostId: "box", message: "exit 1", restartable: false },
+      ]}
+      actions={actions}
+    />,
+  );
+
+  const [gateway, daemon, restart, userRun] = screen
+    .getAllByRole("alert")
+    .map((b) => within(b as HTMLElement));
+  fireEvent.click(gateway?.getByRole("button", { name: "Retry now" }) as HTMLElement);
+  expect(actions.onRetryGateway).toHaveBeenCalled();
+  fireEvent.click(daemon?.getByRole("button", { name: "Retry now" }) as HTMLElement);
+  expect(actions.onRetryDaemon).toHaveBeenCalledWith("local");
+  fireEvent.click(restart?.getByRole("button", { name: "Retry" }) as HTMLElement);
+  expect(actions.onRestartHost).toHaveBeenCalledWith("local");
+  expect(userRun?.queryByRole("button")).not.toBeInTheDocument();
+});
+
 it("stacks the banners, each with its actions", () => {
   const actions = { onRestartHost: vi.fn(), onDismissJob: vi.fn(), onDismissNotice: vi.fn() };
   render(

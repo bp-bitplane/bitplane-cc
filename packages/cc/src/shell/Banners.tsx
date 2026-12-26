@@ -3,6 +3,10 @@ import type { BannerView } from "./bannersView";
 
 export interface BannerActions {
   onRestartHost?: (hostId: string) => void;
+  /** Ends the wait before the next reconnect to the gateway. */
+  onRetryGateway?: () => void;
+  /** Ends the wait before the next reconnect to the host's daemon. */
+  onRetryDaemon?: (hostId: string) => void;
   onViewLog?: (hostId: string, job: string) => void;
   onDismissJob?: (hostId: string, job: string) => void;
   onDismissNotice?: () => void;
@@ -25,7 +29,13 @@ function bannerOf(banner: BannerView, gatewayUrl: string, actions: BannerActions
   switch (banner.kind) {
     case "gatewayUnreachable":
       return (
-        <Banner key={banner.kind} tone="destructive">
+        <Banner
+          key={banner.kind}
+          tone="destructive"
+          actions={
+            actions.onRetryGateway ? [{ label: "Retry now", onClick: actions.onRetryGateway }] : []
+          }
+        >
           Couldn't reach the gateway {gatewayUrl}: {banner.message}
         </Banner>
       );
@@ -35,18 +45,38 @@ function bannerOf(banner: BannerView, gatewayUrl: string, actions: BannerActions
           Restarting the session daemon…
         </Banner>
       );
-    case "daemonRestartFailed":
+    case "daemonRestartFailed": {
+      const { hostId } = banner;
       return (
-        <Banner key={banner.kind} tone="destructive">
+        <Banner
+          key={banner.kind}
+          tone="destructive"
+          actions={
+            banner.restartable && actions.onRestartHost
+              ? [{ label: "Retry", onClick: () => actions.onRestartHost?.(hostId) }]
+              : []
+          }
+        >
           Restart failed: {banner.message}
         </Banner>
       );
-    case "daemonUnreachable":
+    }
+    case "daemonUnreachable": {
+      const { hostId } = banner;
       return (
-        <Banner key={banner.kind} tone="destructive">
+        <Banner
+          key={banner.kind}
+          tone="destructive"
+          actions={
+            actions.onRetryDaemon
+              ? [{ label: "Retry now", onClick: () => actions.onRetryDaemon?.(hostId) }]
+              : []
+          }
+        >
           Couldn't reach the session daemon: {banner.message}
         </Banner>
       );
+    }
     case "moduleUnavailable": {
       const { hostId } = banner;
       return (

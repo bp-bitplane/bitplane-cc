@@ -76,6 +76,29 @@ it("starts again from 1 s once the hosts load", async () => {
   );
 });
 
+it("reconnects at once on retryNow, and starts the backoff again from 1 s", async () => {
+  await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const state = yield* GatewayState;
+      let ws = yield* FakeWebSocket.next(opened);
+      for (const seconds of [1, 2]) {
+        yield* ws.replyError(0, { code: -32000, message: "not now" });
+        ws = yield* reconnectWithin(seconds);
+      }
+      yield* ws.replyError(0, { code: -32000, message: "not now" });
+      yield* settle;
+      const count = FakeWebSocket.opened.length;
+      yield* state.retryNow;
+      yield* settle;
+      expect(FakeWebSocket.opened.length).toBe(count + 1);
+      ws = yield* FakeWebSocket.next(count);
+      yield* ws.replyError(0, { code: -32000, message: "not now" });
+      yield* reconnectWithin(1);
+    }).pipe(withGatewayState),
+  );
+});
+
 it("keeps why the gateway connection failed until the hosts load", async () => {
   const errors = await run(
     Effect.gen(function* () {

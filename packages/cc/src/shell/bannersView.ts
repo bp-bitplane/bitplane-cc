@@ -8,7 +8,13 @@ import { createJob } from "./mainView";
 export type BannerView =
   | { readonly kind: "gatewayUnreachable"; readonly message: string }
   | { readonly kind: "daemonRestarting"; readonly hostId: string }
-  | { readonly kind: "daemonRestartFailed"; readonly hostId: string; readonly message: string }
+  | {
+      readonly kind: "daemonRestartFailed";
+      readonly hostId: string;
+      readonly message: string;
+      /** The gateway runs the daemon, so cc can restart it again. */
+      readonly restartable: boolean;
+    }
   | { readonly kind: "daemonUnreachable"; readonly hostId: string; readonly message: string }
   | {
       readonly kind: "moduleUnavailable";
@@ -79,7 +85,12 @@ function hostBanners(host: GatewayHost, data: DaemonStateData | undefined): Bann
   if (status.state === "error")
     return [
       status.phase === "shutdown"
-        ? { kind: "daemonRestartFailed", hostId, message: status.message }
+        ? {
+            kind: "daemonRestartFailed",
+            hostId,
+            message: status.message,
+            restartable: host.run === "gateway",
+          }
         : { kind: "daemonUnreachable", hostId, message: status.message },
     ];
   return (data?.hello?.capabilities ?? [])
