@@ -53,6 +53,18 @@ export const closeFileTab = (tabs: FileTabs, plane: PlaneRef, key: string): File
   return put(tabs, plane, { tabs: rest, active: next ? fileTabKey(next) : null });
 };
 
+// What a file tab is called: its file's name, and which side of a change it shows.
+export function fileTabTitle(tab: FileTab): string {
+  const name = tab.path.slice(tab.path.lastIndexOf("/") + 1);
+  switch (tab.mode) {
+    case "index":
+      return `${name} (Index)`;
+    case "worktree":
+      return `${name} (Working Tree)`;
+    case "file":
+      return name;
+  }
+}
 const NONE: PlaneFileTabs = { tabs: [], active: null };
 
 const planeKey = ({ hostId, planeId }: PlaneRef) => `${hostId}\0${planeId}`;

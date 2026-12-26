@@ -1,5 +1,6 @@
 import {
   AgentOverlay,
+  EmptyState,
   ExitedBar,
   HostCrumb,
   SessionSlot,
@@ -7,12 +8,19 @@ import {
   TabBar,
   TabRenameInput,
 } from "@bitplane/ui/patterns";
+import { File } from "lucide-react";
 import { useRef, useState } from "react";
 import { labelFor, type Platform } from "../keymap";
+import { type FileTab, fileTabKey, fileTabTitle, type PlaneFileTabs } from "../state/fileTabs";
 import type { SelectedPlane } from "../state/UiState";
 import type { PlaneView, TabView } from "./daemonView";
 import type { SidebarHost } from "./sidebarView";
 import type { PaneView } from "./tabsView";
+
+export interface FileTabActions {
+  onSelectFileTab?: (key: string) => void;
+  onCloseFileTab?: (key: string) => void;
+}
 
 export interface SessionActions {
   onSelectSession?: (plane: SelectedPlane, session: string) => void;
@@ -31,6 +39,7 @@ export function PlaneTabBar({
   host,
   plane,
   active,
+  fileTabs = NO_FILE_TABS,
   numbered,
   gatewayUrl,
   platform,
@@ -38,11 +47,14 @@ export function PlaneTabBar({
 }: {
   host: SidebarHost;
   plane: PlaneView;
+  // The active session tab; undefined while a file tab is active.
   active: string | undefined;
+  // The plane's file tabs, after its sessions.
+  fileTabs?: PlaneFileTabs;
   numbered: boolean;
   gatewayUrl: string;
   platform: Platform;
-  actions: SessionActions;
+  actions: SessionActions & FileTabActions;
 }) {
   const canOpen = plane.kind !== "gone" && plane.kind !== "creating" && !host.stale;
   return (
@@ -72,7 +84,31 @@ export function PlaneTabBar({
           onClose={() => actions.onCloseSession?.(host.id, tab.id)}
         />
       ))}
+      {fileTabs.tabs.map((tab) => {
+        const key = fileTabKey(tab);
+        const folder = tab.path.includes("/") ? tab.path.slice(0, tab.path.lastIndexOf("/")) : "";
+        return (
+          <Tab
+            key={key}
+            label={fileTabTitle(tab)}
+            slot={<File className="size-3.25 shrink-0" aria-hidden />}
+            active={key === fileTabs.active}
+            title={folder ? `${plane.id}/${folder}` : plane.id}
+            onSelect={() => actions.onSelectFileTab?.(key)}
+            onClose={() => actions.onCloseFileTab?.(key)}
+          />
+        );
+      })}
     </TabBar>
+  );
+}
+
+/** Where an open file tab's file will show. */
+export function FileTabPane({ tab }: { tab: FileTab }) {
+  return (
+    <section aria-label={fileTabTitle(tab)} className="flex min-h-0 flex-1 flex-col">
+      <EmptyState title={fileTabTitle(tab)}>Showing files in tabs isn't available yet.</EmptyState>
+    </section>
   );
 }
 
@@ -191,3 +227,5 @@ function SessionTab({
     />
   );
 }
+
+const NO_FILE_TABS: PlaneFileTabs = { tabs: [], active: null };

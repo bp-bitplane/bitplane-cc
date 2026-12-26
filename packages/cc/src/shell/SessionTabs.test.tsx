@@ -1,6 +1,7 @@
 import type { Session } from "@bitplane/protocol/schema";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AsyncResult } from "effect/reactivity";
+import type { PlaneFileTabs } from "../state/fileTabs";
 import { agent, daemonData, host, listed, row, session } from "../test/daemonData";
 import { daemonView } from "./daemonView";
 import { Shell } from "./Shell";
@@ -167,6 +168,59 @@ it("can't open a session in a host it isn't connected to", () => {
   expect(screen.getByText("Reconnecting to local…")).toBeInTheDocument();
 });
 
+describe("file tabs", () => {
+  const files = (active: string | null): PlaneFileTabs => ({
+    tabs: [
+      { path: "src/app.ts", mode: "worktree" },
+      { path: "README.md", mode: "file" },
+    ],
+    active,
+  });
+
+  it("follow the sessions, each named by its file", () => {
+    renderTabs([shell], { fileTabs: files(null) });
+
+    expect(
+      within(screen.getByRole("tablist", { name: "Tabs in feat" }))
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["zsh", "app.ts (Working Tree)", "README.md"]);
+    expect(screen.getByRole("tab", { name: "README.md" })).toHaveAttribute("title", "feat");
+    expect(screen.getByRole("tab", { name: "app.ts (Working Tree)" })).toHaveAttribute(
+      "title",
+      "feat/src",
+    );
+  });
+
+  it("show a placeholder in place of the terminal while one is active", () => {
+    renderTabs([shell], { fileTabs: files("file:README.md") });
+
+    expect(screen.getByRole("tab", { name: "README.md" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "1 · zsh" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("region", { name: "README.md" })).toHaveTextContent(
+      "Showing files in tabs isn't available yet.",
+    );
+    expect(screen.queryByRole("region", { name: "zsh" })).toBeNull();
+  });
+
+  it("select and close", () => {
+    const onSelectFileTab = vi.fn();
+    const onCloseFileTab = vi.fn();
+    const onSelectSession = vi.fn();
+    renderTabs([shell], {
+      fileTabs: files("file:README.md"),
+      actions: { onSelectFileTab, onCloseFileTab, onSelectSession },
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "app.ts (Working Tree)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close README.md" }));
+    fireEvent.click(screen.getByRole("tab", { name: "1 · zsh" }));
+    expect(onSelectFileTab).toHaveBeenCalledWith("worktree:src/app.ts");
+    expect(onCloseFileTab).toHaveBeenCalledWith("file:README.md");
+    expect(onSelectSession).toHaveBeenCalledWith(selected, "s1");
+  });
+});
+
 function renderTabs(
   sessions: Session[],
   {
@@ -175,12 +229,14 @@ function renderTabs(
     actions = {},
     agents: shown = agents,
     state = "ready",
+    fileTabs,
   }: {
     activeTab?: Record<string, Record<string, string>>;
     platform?: "mac" | "linux";
     actions?: Parameters<typeof Shell>[0]["actions"];
     agents?: typeof agents;
     state?: "ready" | "connecting";
+    fileTabs?: PlaneFileTabs;
   } = {},
 ) {
   const data = daemonData({ sessions, agents: shown, planes: listed([row("feat")]) });
@@ -201,6 +257,7 @@ function renderTabs(
       activeTab={activeTab}
       pane={paneView(data, active, false)}
       platform={platform}
+      fileTabs={fileTabs}
       actions={actions}
     />,
   );

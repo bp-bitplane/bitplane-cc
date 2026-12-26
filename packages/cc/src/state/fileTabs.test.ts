@@ -3,6 +3,7 @@ import {
   activateFileTab,
   closeFileTab,
   type FileTabs,
+  fileTabTitle,
   openFileTab,
   planeFileTabs,
 } from "./fileTabs";
@@ -76,4 +77,10 @@ it("activating none hands the plane back to its session tabs", () => {
   tabs = activateFileTab(tabs, PLANE, null);
 
   expect(planeFileTabs(tabs, PLANE)).toEqual({ tabs: [{ path: "a", mode: "file" }], active: null });
+});
+
+it("names a tab by its file, and by the side of the change it shows", () => {
+  expect(fileTabTitle({ path: "src/a.ts", mode: "file" })).toBe("a.ts");
+  expect(fileTabTitle({ path: "src/a.ts", mode: "index" })).toBe("a.ts (Index)");
+  expect(fileTabTitle({ path: "a.ts", mode: "worktree" })).toBe("a.ts (Working Tree)");
 });

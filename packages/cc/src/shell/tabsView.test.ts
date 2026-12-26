@@ -1,6 +1,13 @@
 import { agent, daemonData, session } from "../test/daemonData";
 import type { DaemonView, PlaneView } from "./daemonView";
-import { activeAfterClosing, activeTabOf, paneView, tabAfter } from "./tabsView";
+import {
+  activeAfterClosing,
+  activeTabOf,
+  paneView,
+  planeTabAfter,
+  planeTabAt,
+  tabAfter,
+} from "./tabsView";
 
 const tab = (id: string, seq: number) => ({
   id,
@@ -131,6 +138,37 @@ describe("paneView", () => {
       error: "spawn claude: No such file",
       action: "Retry",
       gone: false,
+    });
+  });
+});
+
+describe("with file tabs", () => {
+  const files = {
+    tabs: [
+      { path: "a.ts", mode: "file" as const },
+      { path: "b.ts", mode: "worktree" as const },
+    ],
+    active: null,
+  };
+
+  it("numbers file tabs after the sessions", () => {
+    expect(planeTabAt(plane, files, 3)).toEqual({ kind: "session", id: "s3" });
+    expect(planeTabAt(plane, files, 4)).toEqual({ kind: "file", key: "file:a.ts" });
+    expect(planeTabAt(plane, files, 6)).toBeUndefined();
+  });
+
+  it("moves across sessions and file tabs, from the active file tab when there is one", () => {
+    expect(planeTabAfter(plane, files, "s3", 1)).toEqual({ kind: "file", key: "file:a.ts" });
+    const onB = { ...files, active: "worktree:b.ts" };
+    expect(planeTabAfter(plane, onB, "s2", 1)).toEqual({ kind: "session", id: "s1" });
+    expect(planeTabAfter(plane, onB, "s2", -1)).toEqual({ kind: "file", key: "file:a.ts" });
+  });
+
+  it("moves among file tabs alone when the plane has no sessions", () => {
+    const only = { ...files, active: "file:a.ts" };
+    expect(planeTabAfter({ ...plane, tabs: [] }, only, undefined, 1)).toEqual({
+      kind: "file",
+      key: "worktree:b.ts",
     });
   });
 });
