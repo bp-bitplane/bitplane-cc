@@ -124,6 +124,16 @@ export const ClaudeSpawnFailed: StoryObj = {
   ),
 };
 
+/** A status newer than cc: the session shows as running, with no bar. */
+export const UnknownStatus: StoryObj = {
+  name: "Unknown session status",
+  render: () => (
+    <AppShell plane={PLANE} activeTab="s1">
+      <TerminalPane />
+    </AppShell>
+  ),
+};
+
 export const Numbered: StoryObj = {
   name: "⌘ held: numbered tabs",
   render: () => (

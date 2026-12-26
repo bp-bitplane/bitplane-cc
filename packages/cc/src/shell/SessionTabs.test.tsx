@@ -127,6 +127,14 @@ it("restarts or closes a shell that exited", () => {
   expect(actions.onCloseSession).toHaveBeenCalledWith("local", "s1");
 });
 
+it("shows a session whose status this build doesn't know as running, with no bar", () => {
+  renderTabs([{ ...shell, status: { state: "unknown" } }]);
+
+  expect(screen.getByRole("region", { name: "zsh" })).toBeInTheDocument();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Restart|Resume|Retry/ })).toBeNull();
+});
+
 it("retries a shell that couldn't start", () => {
   const error = "spawn /bin/zshh: No such file or directory (os error 2)";
   renderTabs([{ ...shell, status: { state: "spawnFailed", error } }]);
