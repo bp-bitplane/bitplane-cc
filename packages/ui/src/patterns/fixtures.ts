@@ -160,9 +160,6 @@ export const PROJECTS: { spec: string; missing?: boolean }[] = [
   { spec: "@sos/services/mailer" },
 ];
 
-/** The cc setting `branch-prefix`; Create plane fills the branch in as prefix + id. */
-export const BRANCH_PREFIX = "alfonz/";
-
 /** The clock the Recent fixtures are read at: a Tuesday afternoon. */
 export const RECENT_NOW = new Date(2026, 11, 15, 14, 30).getTime();
 

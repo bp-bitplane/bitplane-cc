@@ -26,13 +26,7 @@ import {
   SettingsSection,
   StatusDot,
 } from "../patterns";
-import {
-  BRANCH_PREFIX,
-  DAEMON_FACTS,
-  GATEWAYS,
-  HOSTS,
-  UNREACHABLE_GATEWAY,
-} from "../patterns/fixtures";
+import { DAEMON_FACTS, GATEWAYS, HOSTS, UNREACHABLE_GATEWAY } from "../patterns/fixtures";
 import { AppShell, WindowFrame } from "./shell";
 import { FakeTerminal } from "./stand-ins/FakeTerminal";
 
@@ -273,19 +267,6 @@ function CcPage({ locked = false }: { locked?: boolean }) {
         description="Applied and saved at once. Edits made to the file by hand apply the next time cc starts."
       >
         <AccentPicker value={locked ? DEFAULT_ACCENT : "#7c8cff"} disabled={locked} />
-      </SettingsField>
-      <SettingsField
-        label="Branch prefix"
-        settingKey="branch-prefix"
-        width="sm"
-        description="Create plane fills the branch in as this prefix followed by the plane id."
-      >
-        <Input
-          defaultValue={BRANCH_PREFIX}
-          placeholder="e.g. alfonz/"
-          spellCheck={false}
-          className="font-mono"
-        />
       </SettingsField>
       <SettingsSection
         title="Other keys"
