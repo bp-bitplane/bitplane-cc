@@ -23,6 +23,7 @@ export interface DialogActions {
   onCloseSession?: (hostId: string, session: string) => void;
   onRestartHost?: (hostId: string) => void;
   loadProjects: (hostId: string) => Promise<ProjectsResult>;
+  pickFolder?: () => Promise<string | null>;
   onCreate?: (
     form: CreateForm & { readonly hostId: string },
     duplicateOf: string | undefined,
@@ -84,6 +85,7 @@ export function Dialogs({
           planeIds={(hostId) => planeIds(states.get(hostId))}
           platform={platform}
           loadProjects={actions.loadProjects}
+          pickFolder={actions.pickFolder}
           onCreate={(form) =>
             actions.onCreate?.(form, dialog.duplicateOf) ?? Promise.resolve(undefined)
           }

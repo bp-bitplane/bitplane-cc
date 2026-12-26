@@ -78,7 +78,13 @@ import { useShortcuts } from "./useShortcuts";
 
 const platform = detectPlatform();
 
-export function App() {
+/** What a desktop shell adds to the browser cc. */
+export interface ShellCapabilities {
+  /** A native folder picker; resolves `null` when cancelled. */
+  pickFolder?: () => Promise<string | null>;
+}
+
+export function App({ pickFolder }: ShellCapabilities = {}) {
   const gatewayResult = useAtomValue(gatewayStateAtom);
   const daemonResults = useAtomValue(daemonStatesAtom);
   const attachments = useAtomValue(attachmentsByHostAtom);
@@ -392,6 +398,7 @@ export function App() {
         actions={{
           onClose: closeDialog,
           loadProjects: creates.loadProjects,
+          pickFolder,
           onCreate: creates.onCreate,
           onPalette: runPalette,
           onStart: (hostId, plane, item) => start(hostId, plane, item.agent),

@@ -61,6 +61,7 @@ export function CreatePlaneDialog({
   planeIds,
   platform,
   loadProjects,
+  pickFolder,
   onCreate,
   onClose,
 }: {
@@ -72,6 +73,8 @@ export function CreatePlaneDialog({
   planeIds: (hostId: string) => readonly string[];
   platform: Platform;
   loadProjects: (hostId: string) => Promise<ProjectsResult>;
+  /** The desktop shell's folder picker; `null` when cancelled. Without it, the search is the path. */
+  pickFolder?: () => Promise<string | null>;
   /** Resolves once the create started, or with why not. */
   onCreate: (form: CreateForm & { readonly hostId: string }) => Promise<CreateProblem | undefined>;
   onClose: () => void;
@@ -201,11 +204,14 @@ export function CreatePlaneDialog({
               onQueryChange={setQuery}
               onToggle={toggle}
               onAddPath={() => {
-                // The browser has no folder picker: the query is the path.
-                const path = query.trim();
-                if (path === "" || members.includes(path)) return;
-                update({ members: [...members, path] });
-                setQuery("");
+                const add = (picked: string | null) => {
+                  const path = picked?.trim();
+                  if (!path || members.includes(path)) return;
+                  update({ members: [...members, path] });
+                  setQuery("");
+                };
+                if (pickFolder) void pickFolder().then(add);
+                else add(query);
               }}
             />
           ) : projects?.kind === "failed" ? (

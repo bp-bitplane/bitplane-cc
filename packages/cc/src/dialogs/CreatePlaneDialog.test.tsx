@@ -88,6 +88,27 @@ it("adds the search as a path", async () => {
   expect(screen.getByRole("button", { name: "Remove /repos/kiosk" })).toBeInTheDocument();
 });
 
+it("adds the folder the shell's picker returns, not the search", async () => {
+  const pickFolder = vi.fn(async () => "/repos/kiosk");
+  show({ pickFolder });
+
+  const search = await screen.findByRole("combobox", { name: "Search projects" });
+  fireEvent.change(search, { target: { value: "/repos/other" } });
+  fireEvent.click(screen.getByRole("option", { name: "Add path…" }));
+  expect(await screen.findByRole("button", { name: "Remove /repos/kiosk" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove /repos/other" })).not.toBeInTheDocument();
+  expect(pickFolder).toHaveBeenCalledOnce();
+});
+
+it("adds nothing when the picker is cancelled", async () => {
+  show({ pickFolder: async () => null });
+
+  fireEvent.click(await screen.findByRole("option", { name: "Add path…" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument(),
+  );
+});
+
 it("needs a host, and creates nothing without one", () => {
   const { onCreate } = show({ initial: { ...emptyForm(null, ["@bp/bitplane-cc"]), id: "login" } });
 
