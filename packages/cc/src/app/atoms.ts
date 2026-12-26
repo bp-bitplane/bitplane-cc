@@ -2,9 +2,15 @@ import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
-import type { FileTabs } from "../state/fileTabs";
+import type { FileTabs, MarkdownPreviews } from "../state/fileTabs";
 import { GatewayState } from "../state/GatewayState";
-import { type SelectedPlane, type Tool, UiState, type UiStateData } from "../state/UiState";
+import {
+  type DiffStyle,
+  type SelectedPlane,
+  type Tool,
+  UiState,
+  type UiStateData,
+} from "../state/UiState";
 import { makeAppLayer } from "./AppLayer";
 
 export const runtime = Atom.runtime(makeAppLayer());
@@ -157,8 +163,8 @@ export const collapsedReposAtom = Atom.make<ReadonlySet<string>>(new Set<string>
   Atom.keepAlive,
 );
 
-// The tool panel's file tabs, kept in memory only.
-export const fileTabsAtom = Atom.make<FileTabs>(new Map()).pipe(Atom.keepAlive);
+// Which file tabs show their Markdown rendered or as source, kept in memory only.
+export const markdownPreviewAtom = Atom.make<MarkdownPreviews>({}).pipe(Atom.keepAlive);
 
 export const uiStateAtom = runtime.subscriptionRef(UiState.use((ui) => Effect.succeed(ui.ref)));
 
@@ -184,6 +190,16 @@ export const setToolPanelAtom = runtime.fn(
     UiState.use((ui) => ui.setToolPanel(panel)),
 );
 
+// Takes `{ update }`: a bare function would be taken for a setter's updater.
+export const updateFileTabsAtom = runtime.fn(
+  ({ update }: { readonly update: (tabs: FileTabs) => FileTabs }) =>
+    UiState.use((ui) => ui.updateFileTabs(update)),
+);
+
+export const setDiffStyleAtom = runtime.fn((style: DiffStyle) =>
+  UiState.use((ui) => ui.setDiffStyle(style)),
+);
+
 export const setToolPanelWidthAtom = runtime.fn((width: number) =>
   UiState.use((ui) => ui.setToolPanelWidth(width)),
 );
@@ -194,12 +210,17 @@ function hostFn<P extends object, A, E>(
   call: (daemon: DaemonState, params: P) => Effect.Effect<A, E>,
 ) {
   return runtime.fn(({ hostId, ...params }: { readonly hostId: string } & P) =>
-    DaemonStates.use(({ state }) =>
-      Effect.gen(function* () {
-        const daemon = (yield* SubscriptionRef.get(state)).get(hostId);
-        if (daemon === undefined) return yield* new NotConnected({ hostId });
-        return yield* call(daemon, params as unknown as P);
-      }),
-    ),
+    onHost(hostId, (daemon) => call(daemon, params as unknown as P)),
   );
 }
+
+// Runs `call` on the host's daemon state, or fails with NotConnected while DaemonStates
+// holds none.
+export const onHost = <A, E>(hostId: string, call: (daemon: DaemonState) => Effect.Effect<A, E>) =>
+  DaemonStates.use(({ state }) =>
+    Effect.gen(function* () {
+      const daemon = (yield* SubscriptionRef.get(state)).get(hostId);
+      if (daemon === undefined) return yield* new NotConnected({ hostId });
+      return yield* call(daemon);
+    }),
+  );

@@ -25,7 +25,7 @@ The user's name for a session tab, kept apart from the title the program in it s
 _Avoid_: Title (that is the program's)
 
 **File tab**:
-A tab showing one file of a plane, as a diff or its plain contents; it exists only in the UI, is never restored, and opens as the plane's single preview until pinned.
+A tab showing one file of a plane, as a diff or its plain contents; the daemon knows nothing of it, unlike a session, and it opens as the plane's single preview until pinned. The desktop cc never restores one; the browser cc keeps them across a reload.
 _Avoid_: Editor, diff tab, file view
 
 **Recent sessions**:

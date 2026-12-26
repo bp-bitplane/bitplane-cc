@@ -14,6 +14,8 @@ export interface ToolTarget {
   readonly planeId: string;
   readonly root: string;
   readonly members: readonly string[];
+  // The plane-relative paths of its open file tabs, whose folders are watched too.
+  readonly files?: readonly string[];
 }
 
 export type RepoState =
@@ -47,9 +49,15 @@ export interface PlaneToolsData {
   readonly target: ToolTarget | null;
   readonly sourceControl: SourceControlData;
   readonly files: FilesData;
+  // Plane-relative path of an open file tab → a count bumped whenever its folder or repo
+  // changes, or a connection starts.
+  readonly fileVersions: ReadonlyMap<string, number>;
 }
 
 export type PlaneTools = Effect.Success<typeof makePlaneTools>;
+
+// The target's member repos, at absolute paths.
+export const repoPaths = (target: ToolTarget) => target.members.map((m) => join(target.root, m));
 
 // The shown plane's git status and folder listings on one host, kept current
 // by watches that every connection sends again.
@@ -74,6 +82,15 @@ export const makePlaneTools = Effect.gen(function* () {
 
   const current = () => SubscriptionRef.get(ref);
   const update = (f: (data: PlaneToolsData) => PlaneToolsData) => SubscriptionRef.update(ref, f);
+  const bump = (touched: (path: string) => boolean) =>
+    update((data) => {
+      const files = data.target?.files ?? [];
+      if (!files.some(touched)) return data;
+      const fileVersions = new Map(data.fileVersions);
+      for (const path of files)
+        if (touched(path)) fileVersions.set(path, (fileVersions.get(path) ?? 0) + 1);
+      return { ...data, fileVersions };
+    });
   const updateFiles = (f: (files: FilesData) => FilesData) =>
     update((data) => ({ ...data, files: f(data.files) }));
 
@@ -100,6 +117,7 @@ export const makePlaneTools = Effect.gen(function* () {
           });
           return { ...data, sourceControl: { kind: "ready", repos } };
         });
+        yield* bump(() => true);
       }
       // Watched after a failure too: the repos' next change reads the status again.
       yield* quiet(c.client.git.watch({ paths }));
@@ -143,10 +161,11 @@ export const makePlaneTools = Effect.gen(function* () {
     watchLock.withPermit(
       Effect.gen(function* () {
         const { target, files } = yield* current();
+        const listedDirs = wanted(files).filter((dir) => dir !== "" && files.listings.has(dir));
         const dirs = target
-          ? ["", ...wanted(files).filter((dir) => dir !== "" && files.listings.has(dir))]
+          ? new Set(["", ...listedDirs, ...(target.files ?? []).map(folderOf)])
           : [];
-        const paths = target ? dirs.map((dir) => join(target.root, dir)) : [];
+        const paths = target ? [...dirs].map((dir) => join(target.root, dir)) : [];
         const key = paths.join("\0");
         if (conn !== c || c.fsScope === key) return;
         c.fsScope = key;
@@ -174,13 +193,16 @@ export const makePlaneTools = Effect.gen(function* () {
       lastGitChange.set(repo.path, ++gitCount);
       const data = yield* current();
       if (!data.target) return;
+      const root = data.target.root;
+      const touched = (path: string) => join(root, path).startsWith(`${repo.path}/`);
       if (data.sourceControl.kind === "error") return yield* readGit(c);
       if (data.sourceControl.kind !== "ready") return;
-      const root = data.target.root;
       const repos = data.sourceControl.repos.map((r) =>
         r.path === repo.path ? toRepo(root, repo) : r,
       );
       yield* update((d) => ({ ...d, sourceControl: { kind: "ready", repos } }));
+      // Only once the status it brings is in, so file tabs read against it.
+      yield* bump(touched);
     });
 
   const onFsChanged = (c: Connection, event: FsChanged) =>
@@ -189,6 +211,7 @@ export const makePlaneTools = Effect.gen(function* () {
       if (!target) return;
       const dir = relative(target.root, event.path);
       if (dir === null) return;
+      yield* bump((path) => folderOf(path) === dir);
       if (!event.gone) {
         if (listed.has(dir)) yield* list(c, dir);
         return;
@@ -228,7 +251,11 @@ export const makePlaneTools = Effect.gen(function* () {
     show: (target: ToolTarget | null) =>
       Effect.gen(function* () {
         const { target: shown } = yield* current();
-        if (sameTarget(shown, target)) return;
+        if (sameTarget(shown, target)) {
+          if (sameFiles(shown, target)) return;
+          yield* update((data) => ({ ...data, target }));
+          return conn ? yield* sendFsWatch(conn) : undefined;
+        }
         generation++;
         listed.clear();
         yield* SubscriptionRef.set(ref, empty(target, target && expandedOf.get(target.planeId)));
@@ -275,9 +302,8 @@ const empty = (target: ToolTarget | null, expanded?: readonly string[] | null): 
   target,
   sourceControl: { kind: "loading" },
   files: { listings: new Map(), error: null, errors: new Map(), expanded: expanded ?? undefined },
+  fileVersions: new Map(),
 });
-
-const repoPaths = (target: ToolTarget) => target.members.map((m) => join(target.root, m));
 
 // A repo is named by its path in the plane, or by its folder when it's the root or outside.
 const toRepo = (root: string, repo: GitRepo): Repo => ({
@@ -303,6 +329,12 @@ const sameTarget = (a: ToolTarget | null, b: ToolTarget | null) =>
     a.planeId === b.planeId &&
     a.root === b.root &&
     a.members.join("\0") === b.members.join("\0"));
+
+const sameFiles = (a: ToolTarget | null, b: ToolTarget | null) =>
+  (a?.files ?? []).join("\0") === (b?.files ?? []).join("\0");
+
+// The folder holding a plane-relative path, "" for the root.
+const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 // `path` under `root`; an absolute `path` stands on its own.
 const join = (root: string, path: string) => {

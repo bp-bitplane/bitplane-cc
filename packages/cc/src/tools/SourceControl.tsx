@@ -1,6 +1,6 @@
 import type { GitChange } from "@bitplane/protocol/schema";
 import { type ChangeGroup, EmptyState, SourceControlSection } from "@bitplane/ui/patterns";
-import type { FileTab, FileTabMode } from "../state/fileTabs";
+import type { FileRef, FileTabMode } from "../state/fileTabs";
 import type { Repo, SourceControlData } from "../state/PlaneTools";
 import { headLabel, repoPrefix } from "./files/filesTree";
 
@@ -14,11 +14,11 @@ export function SourceControl({
 }: {
   data: SourceControlData;
   root: string;
-  activeFileTab: FileTab | undefined;
+  activeFileTab: FileRef | undefined;
   // Repo paths whose sections are collapsed.
   collapsed: ReadonlySet<string>;
   onToggle: (repoPath: string) => void;
-  onOpen: (tab: FileTab) => void;
+  onOpen: (tab: FileRef) => void;
 }) {
   if (data.kind === "error") {
     return (
@@ -65,10 +65,10 @@ function RepoSection({
 }: {
   repo: Repo;
   root: string;
-  activeFileTab: FileTab | undefined;
+  activeFileTab: FileRef | undefined;
   expanded: boolean;
   onToggle: () => void;
-  onOpen: (tab: FileTab) => void;
+  onOpen: (tab: FileRef) => void;
 }) {
   const prefix = repoPrefix(repo, root);
   const status = repo.state.kind === "ready" ? repo.state.status : null;

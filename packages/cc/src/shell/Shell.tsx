@@ -19,6 +19,7 @@ import type { MainView } from "./mainView";
 import {
   type FileTabActions,
   FileTabPane,
+  type FileTabPaneView,
   PlaneTabBar,
   type SessionActions,
   SessionPane,
@@ -40,6 +41,7 @@ export function Shell({
   platform = detectPlatform(),
   terminals,
   fileTabs,
+  fileTab,
   tools,
   actions = {},
 }: {
@@ -61,6 +63,8 @@ export function Shell({
   };
   // The selected plane's file tabs.
   fileTabs?: PlaneFileTabs;
+  // How the active file tab reads and shows its file.
+  fileTab?: FileTabPaneView;
   // The tool bar and panel; the panel shows while `open`.
   tools?: {
     readonly open: boolean;
@@ -140,8 +144,15 @@ export function Shell({
         )}
         {main.screen !== "tabs" ? (
           <MainScreen view={main} gatewayUrl={gatewayUrl} platform={platform} actions={actions} />
-        ) : file ? (
-          <FileTabPane tab={file} />
+        ) : file && plane ? (
+          // Keyed so a tab's read and "Show anyway" don't carry over to the next one.
+          <FileTabPane
+            key={`${main.hostId}\0${plane.id}\0${fileTabKey(file)}`}
+            tab={file}
+            plane={plane}
+            view={fileTab}
+            actions={actions}
+          />
         ) : (
           tab && <SessionPane hostId={main.hostId} tab={tab} pane={pane} actions={actions} />
         )}

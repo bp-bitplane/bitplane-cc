@@ -4,9 +4,15 @@ import { AsyncResult } from "effect/reactivity";
 import type { PlaneFileTabs } from "../state/fileTabs";
 import { agent, daemonData, host, listed, row, session } from "../test/daemonData";
 import { daemonView } from "./daemonView";
+import type { FileTabPaneView } from "./SessionTabs";
 import { Shell } from "./Shell";
 import { hostsView } from "./sidebarView";
 import { paneView } from "./tabsView";
+
+vi.mock("../file-tab/DiffView", () => ({
+  default: (props: { contents?: string }) => <pre data-testid="diff-view">{props.contents}</pre>,
+  highlightCode: async () => null,
+}));
 
 const url = "ws://127.0.0.1:7422";
 const selected = { hostId: "local", planeId: "feat" };
@@ -171,8 +177,8 @@ it("can't open a session in a host it isn't connected to", () => {
 describe("file tabs", () => {
   const files = (active: string | null): PlaneFileTabs => ({
     tabs: [
-      { path: "src/app.ts", mode: "worktree" },
-      { path: "README.md", mode: "file" },
+      { path: "src/app.ts", mode: "worktree", pinned: true },
+      { path: "README.md", mode: "file", pinned: true },
     ],
     active,
   });
@@ -192,15 +198,78 @@ describe("file tabs", () => {
     );
   });
 
-  it("show a placeholder in place of the terminal while one is active", () => {
-    renderTabs([shell], { fileTabs: files("file:README.md") });
+  it("show the active one's file in place of the terminal", async () => {
+    renderTabs([shell], {
+      fileTabs: files("file:README.md"),
+      fileTab: {
+        reader: {
+          diff: async () => ({ kind: "plain" }),
+          text: async () => ({ kind: "text", contents: "# hi" }),
+          contents: async () => ({ old: "", new: "" }),
+          isFolder: async () => false,
+        },
+        version: 1,
+        diffStyle: "unified",
+        preview: false,
+      },
+    });
 
     expect(screen.getByRole("tab", { name: "README.md" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "1 · zsh" })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("region", { name: "README.md" })).toHaveTextContent(
-      "Showing files in tabs isn't available yet.",
-    );
+    const region = screen.getByRole("region", { name: "README.md" });
+    expect(await within(region).findByTestId("diff-view")).toHaveTextContent("# hi");
     expect(screen.queryByRole("region", { name: "zsh" })).toBeNull();
+  });
+
+  it("show nothing of the last file while the next one reads", async () => {
+    const fileTab: FileTabPaneView = {
+      reader: {
+        diff: async () => ({ kind: "plain" }),
+        text: (path) => (path === "README.md" ? new Promise(() => {}) : Promise.resolve(text)),
+        contents: async () => ({ old: "", new: "" }),
+        isFolder: async () => false,
+      },
+      version: 1,
+      diffStyle: "unified",
+      preview: false,
+    };
+    const text = { kind: "text", contents: "app" } as const;
+    const { rerender } = renderTabs([shell], { fileTabs: files("worktree:src/app.ts"), fileTab });
+    expect(await screen.findByTestId("diff-view")).toHaveTextContent("app");
+
+    rerender(shellOf([shell], { fileTabs: files("file:README.md"), fileTab }));
+
+    const region = screen.getByRole("region", { name: "README.md" });
+    expect(within(region).queryByTestId("diff-view")).toBeNull();
+  });
+
+  it("pin on a double-click", () => {
+    const onPinFileTab = vi.fn();
+    renderTabs([shell], {
+      fileTabs: { tabs: [{ path: "a.md", mode: "file", pinned: false }], active: null },
+      actions: { onPinFileTab },
+    });
+
+    fireEvent.doubleClick(screen.getByRole("tab", { name: "a.md" }));
+    expect(onPinFileTab).toHaveBeenCalledWith("file:a.md");
+  });
+
+  it("tell apart files of the same name by their folder", () => {
+    renderTabs([shell], {
+      fileTabs: {
+        tabs: [
+          { path: "api/index.ts", mode: "file", pinned: true },
+          { path: "web/index.ts", mode: "file", pinned: true },
+        ],
+        active: null,
+      },
+    });
+
+    expect(
+      within(screen.getByRole("tablist", { name: "Tabs in feat" }))
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["zsh", "index.tsapi", "index.tsweb"]);
   });
 
   it("select and close", () => {
@@ -221,7 +290,11 @@ describe("file tabs", () => {
   });
 });
 
-function renderTabs(
+function renderTabs(...args: Parameters<typeof shellOf>) {
+  return render(shellOf(...args));
+}
+
+function shellOf(
   sessions: Session[],
   {
     activeTab = {},
@@ -230,6 +303,7 @@ function renderTabs(
     agents: shown = agents,
     state = "ready",
     fileTabs,
+    fileTab,
   }: {
     activeTab?: Record<string, Record<string, string>>;
     platform?: "mac" | "linux";
@@ -237,6 +311,7 @@ function renderTabs(
     agents?: typeof agents;
     state?: "ready" | "connecting";
     fileTabs?: PlaneFileTabs;
+    fileTab?: FileTabPaneView;
   } = {},
 ) {
   const data = daemonData({ sessions, agents: shown, planes: listed([row("feat")]) });
@@ -247,7 +322,7 @@ function renderTabs(
   });
   const daemons = new Map([["local", daemonView(AsyncResult.success(data))]]);
   const active = activeTab.local?.feat ?? sessions[0]?.id ?? "";
-  return render(
+  return (
     <Shell
       hosts={hosts}
       daemons={daemons}
@@ -258,7 +333,8 @@ function renderTabs(
       pane={paneView(data, active, false)}
       platform={platform}
       fileTabs={fileTabs}
+      fileTab={fileTab}
       actions={actions}
-    />,
+    />
   );
 }

@@ -15,6 +15,7 @@ export function FileTabHeader({
   onDiffLayoutChange,
   onOpenInVsCode,
   vscodeDisabled,
+  vscode = true,
 }: {
   path: string;
   renamedFrom?: string;
@@ -27,6 +28,8 @@ export function FileTabHeader({
   onOpenInVsCode?: () => void;
   /** Why VS Code can't open it, e.g. the plane isn't on this machine. */
   vscodeDisabled?: string;
+  /** False where cc can't open an editor at all, such as in the browser. */
+  vscode?: boolean;
 }) {
   const shown = renamedFrom ? `${renamedFrom} → ${path}` : path;
   return (
@@ -50,14 +53,16 @@ export function FileTabHeader({
           onChange={onDiffLayoutChange}
         />
       )}
-      <IconButton
-        label="Open in VS Code"
-        title={vscodeDisabled ?? "Open in VS Code"}
-        disabled={vscodeDisabled !== undefined}
-        onClick={onOpenInVsCode}
-      >
-        <ExternalLink />
-      </IconButton>
+      {vscode && (
+        <IconButton
+          label="Open in VS Code"
+          title={vscodeDisabled ?? "Open in VS Code"}
+          disabled={vscodeDisabled !== undefined}
+          onClick={onOpenInVsCode}
+        >
+          <ExternalLink />
+        </IconButton>
+      )}
     </header>
   );
 }

@@ -1,5 +1,36 @@
-import { Context, Effect, Layer, Option, Schema, SubscriptionRef } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  SchemaTransformation,
+  SubscriptionRef,
+} from "effect";
 import { KeyValueStore } from "effect/persistence";
+import { type FileTabs, fileTabKey } from "./fileTabs";
+
+const FileTabSchema = Schema.Struct({
+  path: Schema.String,
+  mode: Schema.Literals(["index", "worktree", "file"]),
+  pinned: Schema.Boolean,
+});
+
+const PlaneFileTabsSchema = Schema.Struct({
+  tabs: Schema.Array(FileTabSchema),
+  active: Schema.NullOr(Schema.String),
+});
+
+// Each plane's file tabs; a tab or plane that doesn't decode is dropped on its own.
+const SavedFileTabs = Schema.Unknown.pipe(
+  Schema.decodeTo(
+    Schema.Record(Schema.String, Schema.Record(Schema.String, PlaneFileTabsSchema)),
+    SchemaTransformation.transform<FileTabs, unknown>({
+      decode: savedFileTabs,
+      encode: (tabs) => tabs,
+    }),
+  ),
+);
 
 // What of the UI survives a reload. A plane's tabs are its sessions, and
 // Recent ranks them by `lastActiveAt`, so neither is stored.
@@ -14,12 +45,16 @@ export const UiStateData = Schema.Struct({
   toolPanelOpen: withDefault(Schema.Boolean, false),
   activeTool: withDefault(Schema.Literals(["sourceControl", "files"]), "sourceControl"),
   toolPanelWidth: withDefault(Schema.Number, 320),
+  fileTabs: withDefault(SavedFileTabs, {}),
+  diffStyle: withDefault(Schema.Literals(["unified", "split"]), "unified"),
 });
 export type UiStateData = typeof UiStateData.Type;
 
 export type SelectedPlane = NonNullable<UiStateData["selected"]>;
 
 export type Tool = UiStateData["activeTool"];
+
+export type DiffStyle = UiStateData["diffStyle"];
 
 export const MIN_TOOL_PANEL_WIDTH = 220;
 export const MAX_TOOL_PANEL_WIDTH = 640;
@@ -32,6 +67,8 @@ export const DEFAULT_UI_STATE: UiStateData = {
   toolPanelOpen: false,
   activeTool: "sourceControl",
   toolPanelWidth: 320,
+  fileTabs: {},
+  diffStyle: "unified",
 };
 
 export class UiState extends Context.Service<
@@ -45,6 +82,8 @@ export class UiState extends Context.Service<
     readonly setSidebarView: (view: UiStateData["sidebarView"]) => Effect.Effect<void>;
     readonly setToolPanel: (panel: { open: boolean; tool: Tool }) => Effect.Effect<void>;
     readonly setToolPanelWidth: (width: number) => Effect.Effect<void>;
+    readonly updateFileTabs: (f: (tabs: FileTabs) => FileTabs) => Effect.Effect<void>;
+    readonly setDiffStyle: (style: DiffStyle) => Effect.Effect<void>;
   }
 >()("bitplane/UiState") {}
 
@@ -84,6 +123,8 @@ export const DefaultUiState = Layer.effect(
             Math.min(MAX_TOOL_PANEL_WIDTH, Math.max(MIN_TOOL_PANEL_WIDTH, width)),
           ),
         })),
+      updateFileTabs: (f) => update((data) => ({ ...data, fileTabs: f(data.fileTabs) })),
+      setDiffStyle: (diffStyle) => update((data) => ({ ...data, diffStyle })),
     };
   }),
 );
@@ -100,3 +141,28 @@ const dropSaved = (error: unknown) =>
 function withDefault<S extends Schema.Constraint>(schema: S, value: S["Encoded"]) {
   return Schema.withDecodingDefaultKey<S>(Effect.succeed(value))(schema);
 }
+
+function savedFileTabs(saved: unknown): FileTabs {
+  const hosts: Record<string, Record<string, Schema.Schema.Type<typeof PlaneFileTabsSchema>>> = {};
+  for (const [hostId, planes] of entries(saved)) {
+    for (const [planeId, plane] of entries(planes)) {
+      if (!isSavedPlane(plane)) continue;
+      const tabs = plane.tabs.filter(isFileTab);
+      if (tabs.length === 0) continue;
+      const active = tabs.map(fileTabKey).find((key) => key === plane.active) ?? null;
+      hosts[hostId] = { ...hosts[hostId], [planeId]: { tabs, active } };
+    }
+  }
+  return hosts;
+}
+
+// A saved plane's shape before its tabs are each decoded.
+const isSavedPlane = Schema.is(
+  Schema.Struct({ tabs: Schema.Array(Schema.Unknown), active: Schema.optionalKey(Schema.Unknown) }),
+);
+
+const isFileTab = Schema.is(FileTabSchema);
+
+const isSavedRecord = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
+
+const entries = (value: unknown) => (isSavedRecord(value) ? Object.entries(value) : []);

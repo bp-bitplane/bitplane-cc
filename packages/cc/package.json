@@ -20,15 +20,20 @@
     "@bitplane/protocol": "github:bp-bitplane/bitplane-protocol#ff94d0c94f2605e8f6c923f890fa3274c036e07f&path:/ts",
     "@bitplane/ui": "workspace:*",
     "@effect/atom-react": "^4.2.1",
+    "@pierre/diffs": "1.5.2",
     "@pierre/trees": "1.0.0-beta.6",
     "@wterm/core": "0.6.1",
     "@wterm/dom": "0.6.1",
     "@wterm/ghostty": "0.6.1",
     "@wterm/react": "0.6.1",
+    "diff": "9.0.0",
     "effect": "^4.2.1",
     "lucide-react": "1.77.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "react-markdown": "10.1.0",
+    "rehype-slug": "6.0.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@effect/language-service": "^0.87.5",

@@ -145,8 +145,8 @@ describe("paneView", () => {
 describe("with file tabs", () => {
   const files = {
     tabs: [
-      { path: "a.ts", mode: "file" as const },
-      { path: "b.ts", mode: "worktree" as const },
+      { path: "a.ts", mode: "file" as const, pinned: true },
+      { path: "b.ts", mode: "worktree" as const, pinned: true },
     ],
     active: null,
   };

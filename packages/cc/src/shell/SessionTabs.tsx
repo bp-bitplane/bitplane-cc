@@ -1,6 +1,5 @@
 import {
   AgentOverlay,
-  EmptyState,
   ExitedBar,
   HostCrumb,
   SessionSlot,
@@ -10,9 +9,17 @@ import {
 } from "@bitplane/ui/patterns";
 import { File } from "lucide-react";
 import { useRef, useState } from "react";
+import { type FileReader, FileTabView } from "../file-tab/FileTabView";
 import { labelFor, type Platform } from "../keymap";
-import { type FileTab, fileTabKey, fileTabTitle, type PlaneFileTabs } from "../state/fileTabs";
-import type { SelectedPlane } from "../state/UiState";
+import {
+  type FileRef,
+  type FileTab,
+  fileTabKey,
+  fileTabTitle,
+  folderSuffixes,
+  type PlaneFileTabs,
+} from "../state/fileTabs";
+import type { DiffStyle, SelectedPlane } from "../state/UiState";
 import type { PlaneView, TabView } from "./daemonView";
 import type { SidebarHost } from "./sidebarView";
 import type { PaneView } from "./tabsView";
@@ -20,6 +27,18 @@ import type { PaneView } from "./tabsView";
 export interface FileTabActions {
   onSelectFileTab?: (key: string) => void;
   onCloseFileTab?: (key: string) => void;
+  onPinFileTab?: (key: string) => void;
+  onOpenFile?: (file: FileRef) => void;
+  onDiffStyleChange?: (style: DiffStyle) => void;
+  onFilePreviewChange?: (key: string, preview: boolean) => void;
+}
+
+// What the active file tab reads with, and how it shows.
+export interface FileTabPaneView {
+  readonly reader: FileReader | undefined;
+  readonly version: number;
+  readonly diffStyle: DiffStyle;
+  readonly preview: boolean | undefined;
 }
 
 export interface SessionActions {
@@ -57,6 +76,7 @@ export function PlaneTabBar({
   actions: SessionActions & FileTabActions;
 }) {
   const canOpen = plane.kind !== "gone" && plane.kind !== "creating" && !host.stale;
+  const suffixes = folderSuffixes(fileTabs.tabs);
   return (
     <TabBar
       aria-label={`Tabs in ${plane.id}`}
@@ -86,15 +106,20 @@ export function PlaneTabBar({
       ))}
       {fileTabs.tabs.map((tab) => {
         const key = fileTabKey(tab);
+        const suffix = suffixes.get(key);
         const folder = tab.path.includes("/") ? tab.path.slice(0, tab.path.lastIndexOf("/")) : "";
         return (
           <Tab
             key={key}
             label={fileTabTitle(tab)}
+            ariaLabel={suffix ? `${fileTabTitle(tab)} ${suffix}` : undefined}
+            suffix={suffix}
             slot={<File className="size-3.25 shrink-0" aria-hidden />}
             active={key === fileTabs.active}
+            preview={!tab.pinned}
             title={folder ? `${plane.id}/${folder}` : plane.id}
             onSelect={() => actions.onSelectFileTab?.(key)}
+            onDoubleClick={() => actions.onPinFileTab?.(key)}
             onClose={() => actions.onCloseFileTab?.(key)}
           />
         );
@@ -103,11 +128,32 @@ export function PlaneTabBar({
   );
 }
 
-/** Where an open file tab's file will show. */
-export function FileTabPane({ tab }: { tab: FileTab }) {
+/** The active file tab's file, where the terminal would be. */
+export function FileTabPane({
+  tab,
+  plane,
+  view,
+  actions,
+}: {
+  tab: FileTab;
+  plane: PlaneView;
+  view: FileTabPaneView | undefined;
+  actions: FileTabActions;
+}) {
+  const key = fileTabKey(tab);
   return (
-    <section aria-label={fileTabTitle(tab)} className="flex min-h-0 flex-1 flex-col">
-      <EmptyState title={fileTabTitle(tab)}>Showing files in tabs isn't available yet.</EmptyState>
+    <section aria-label={fileTabTitle(tab)} className="relative flex min-h-0 flex-1 flex-col">
+      <FileTabView
+        tab={tab}
+        plane={{ name: plane.id, kind: plane.kind === "draft" ? "creating" : plane.kind }}
+        reader={view?.reader}
+        version={view?.version ?? 0}
+        diffStyle={view?.diffStyle ?? "unified"}
+        onDiffStyleChange={(style) => actions.onDiffStyleChange?.(style)}
+        preview={view?.preview}
+        onPreviewChange={(preview) => actions.onFilePreviewChange?.(key, preview)}
+        onOpenFile={(path) => actions.onOpenFile?.({ path, mode: "file" })}
+      />
     </section>
   );
 }
