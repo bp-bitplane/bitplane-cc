@@ -33,7 +33,6 @@ import {
   splitSpec,
 } from "../patterns";
 import {
-  BRANCH_PREFIX,
   CREATE_LOG,
   GATEWAYS,
   HOSTS,
@@ -292,7 +291,7 @@ function CreateDialog({
   const [picked, setPicked] = useState(initialPicked);
   const [query, setQuery] = useState(initialQuery);
   const empty = picked.length === 0;
-  const branch = editedBranch ?? (id ? `${BRANCH_PREFIX}${id}` : "");
+  const branch = editedBranch ?? id;
   const hostLabel = HOSTS.find((h) => h.id === host)?.label;
 
   return (
@@ -338,7 +337,7 @@ function CreateDialog({
             <Input
               aria-label="Branch"
               value={empty ? "" : branch}
-              placeholder={empty ? "Pick a project to make worktrees" : `${BRANCH_PREFIX}…`}
+              placeholder={empty ? "Pick a project to make worktrees" : "branch"}
               disabled={empty}
               spellCheck={false}
               onChange={(e) => setEditedBranch(e.target.value)}
