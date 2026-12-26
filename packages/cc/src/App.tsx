@@ -387,6 +387,7 @@ export function App() {
         daemons={daemonViews}
         states={daemons}
         gatewayUrl={gatewayUrl()}
+        gatewayHello={gatewayData?.hello}
         platform={platform}
         actions={{
           onClose: closeDialog,

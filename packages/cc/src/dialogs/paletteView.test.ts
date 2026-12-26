@@ -121,7 +121,7 @@ function palette({
 }): PaletteGroup[] {
   return paletteView({
     hosts: hostsView({
-      gateway: { hosts: hosts.map((id) => host(id)), error: undefined },
+      gateway: { hosts: hosts.map((id) => host(id)), error: undefined, hello: undefined },
       daemons: new Map(hosts.map((id) => [id, daemonData()])),
       filter,
     }),

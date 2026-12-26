@@ -1,4 +1,4 @@
-import type { GatewayHost } from "@bitplane/protocol/schema";
+import type { GatewayHelloResult, GatewayHost } from "@bitplane/protocol/schema";
 import { Context, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "effect";
 import { type GatewayClient, makeGatewayClient } from "../clients/GatewayClient";
 import { ConnectionLost } from "../clients/RpcClient";
@@ -9,6 +9,8 @@ export type GatewayStateData = {
   hosts: readonly GatewayHost[] | undefined;
   // Why the last connection failed or dropped; cleared once the hosts load again.
   error: string | undefined;
+  // The last connection's `gateway.hello` reply; kept while it reconnects.
+  hello: GatewayHelloResult | undefined;
 };
 
 // The gateway isn't connected right now.
@@ -32,6 +34,7 @@ export const DefaultGatewayState = Layer.effect(
     const ref = yield* SubscriptionRef.make<GatewayStateData>({
       hosts: undefined,
       error: undefined,
+      hello: undefined,
     });
     const updateHosts = (hosts: readonly GatewayHost[]) =>
       SubscriptionRef.update(ref, (s) => ({ ...s, hosts, error: undefined }));
@@ -47,6 +50,7 @@ export const DefaultGatewayState = Layer.effect(
       Effect.gen(function* () {
         const gateway = yield* makeGatewayClient;
         yield* Ref.set(client, gateway);
+        yield* SubscriptionRef.update(ref, (s) => ({ ...s, hello: gateway.hello }));
         yield* Effect.addFinalizer(() => Ref.set(client, undefined));
 
         // Subscribed before the watch, so no change after its reply is missed.

@@ -1,7 +1,9 @@
+import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DaemonView, PlaneView } from "../shell/daemonView";
 import { hostsView } from "../shell/sidebarView";
 import { daemonData, host } from "../test/daemonData";
+import { GATEWAY_HELLO } from "../test/fakeWebSocket";
 import { type DialogActions, Dialogs } from "./Dialogs";
 import type { DialogState } from "./dialogState";
 import { paletteView } from "./paletteView";
@@ -137,12 +139,22 @@ describe("the session daemon info", () => {
     expect(hello).toHaveTextContent('"protocolVersion": 1');
   });
 
+  it("shows the gateway's last hello reply", () => {
+    show({ kind: "daemonInfo", hostId: "local" }, undefined, undefined, GATEWAY_HELLO);
+
+    const dialog = screen.getByRole("dialog", { name: "Session daemon" });
+    const reply = within(dialog).getByText("Last gateway.hello reply").nextElementSibling;
+    expect(reply).toHaveTextContent('"daemonVersion": "0.1.0"');
+    expect(reply).toHaveTextContent('"name": "bpg-server"');
+  });
+
   it("says what it doesn't know before the first hello", () => {
     show({ kind: "daemonInfo", hostId: "local" }, undefined, { hello: undefined });
 
     const dialog = screen.getByRole("dialog", { name: "Session daemon" });
     expect(within(dialog).getByText("Daemon").nextElementSibling).toHaveTextContent("unknown");
     expect(within(dialog).getByText("No hello reply yet.")).toBeInTheDocument();
+    expect(within(dialog).getByText("No gateway hello yet.")).toBeInTheDocument();
   });
 });
 
@@ -175,11 +187,12 @@ function show(
   dialog: DialogState,
   actions: Partial<DialogActions> = {},
   state: Partial<ReturnType<typeof daemonData>> = {},
+  gatewayHello?: GatewayHelloResult,
 ) {
   const data = { ...daemonData(), ...state };
   const states = new Map([["local", data]]);
   const hosts = hostsView({
-    gateway: { hosts: [host("local")], error: undefined },
+    gateway: { hosts: [host("local")], error: undefined, hello: gatewayHello },
     daemons: states,
     filter: null,
   });
@@ -199,6 +212,7 @@ function show(
       daemons={daemons}
       states={states}
       gatewayUrl={url}
+      gatewayHello={gatewayHello}
       platform="mac"
       actions={{ onClose: vi.fn(), loadProjects: async () => noProjects, ...actions }}
     />,

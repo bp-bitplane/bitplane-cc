@@ -1,3 +1,4 @@
+import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { Button, DialogDescription, DialogFooter } from "@bitplane/ui";
 import { LogView } from "@bitplane/ui/patterns";
 import { useRef } from "react";
@@ -36,6 +37,7 @@ export function Dialogs({
   daemons,
   states,
   gatewayUrl,
+  gatewayHello,
   platform,
   actions,
 }: {
@@ -46,6 +48,7 @@ export function Dialogs({
   /** Each host's daemon state, for the watched log and the hello reply. */
   states: ReadonlyMap<string, DaemonStateData | undefined>;
   gatewayUrl: string;
+  gatewayHello?: GatewayHelloResult | undefined;
   platform: Platform;
   actions: DialogActions;
 }) {
@@ -126,6 +129,7 @@ export function Dialogs({
           gatewayUrl={gatewayUrl}
           host={hosts.hosts.find((h) => h.id === dialog.hostId)}
           hello={states.get(dialog.hostId)?.hello}
+          gatewayHello={gatewayHello}
           onClose={onClose}
         />
       );
@@ -221,12 +225,14 @@ function DaemonInfoDialog({
   gatewayUrl,
   host,
   hello,
+  gatewayHello,
   onClose,
 }: {
   hostId: string;
   gatewayUrl: string;
   host: HostsView["hosts"][number] | undefined;
   hello: DaemonStateData["hello"];
+  gatewayHello: GatewayHelloResult | undefined;
   onClose: () => void;
 }) {
   const rows: [string, string | number | null | undefined][] = [
@@ -253,6 +259,11 @@ function DaemonInfoDialog({
       <p className="m-0 text-muted-foreground">Last hello reply</p>
       <LogView
         text={hello ? JSON.stringify(hello, null, 2) : "No hello reply yet."}
+        className="max-h-30 flex-none"
+      />
+      <p className="m-0 text-muted-foreground">Last gateway.hello reply</p>
+      <LogView
+        text={gatewayHello ? JSON.stringify(gatewayHello, null, 2) : "No gateway hello yet."}
         className="max-h-30 flex-none"
       />
       <DialogFooter>

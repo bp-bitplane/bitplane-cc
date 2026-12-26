@@ -21,7 +21,7 @@ const banners = ({
   notice?: string;
 }) =>
   bannersView({
-    gateway: { hosts, error },
+    gateway: { hosts, error, hello: undefined },
     daemons: new Map(hosts.map((h) => [h.id, data])),
     ui: { selected, activeTab },
     notice,

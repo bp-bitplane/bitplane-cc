@@ -565,7 +565,16 @@ const DAEMON_STATUS = `{
 
 const DAEMON_HELLO = `{"protocol":3,"daemon":"0.9.2","sessions":6,"modules":["plane","git"]}`;
 
-const GATEWAY_HELLO = `{"server":"bpg-server","version":"0.10.0","daemonVersion":"0.10.0","hosts":["local"]}`;
+const GATEWAY_HELLO = `{
+  "daemonVersion": "0.10.0",
+  "gateway": {
+    "instance": "g-7f3a",
+    "mode": "onDemand",
+    "name": "bpg-server",
+    "version": "0.10.0"
+  },
+  "protocolVersion": 3
+}`;
 
 const RUNNING = [
   { title: "zsh", plane: "bitplane-cc-refactor", busy: "pnpm dev" },

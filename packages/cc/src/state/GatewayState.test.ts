@@ -98,6 +98,26 @@ it("keeps why the gateway connection failed until the hosts load", async () => {
   expect(errors).toEqual([expect.stringContaining("not now"), undefined, "the connection closed"]);
 });
 
+it("keeps the gateway's last hello reply", async () => {
+  const hellos = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const { ref } = yield* GatewayState;
+      const before = (yield* SubscriptionRef.get(ref)).hello;
+      const ws = yield* FakeWebSocket.next(opened);
+      yield* ws.reply(0, GATEWAY_HELLO);
+      yield* ws.reply(1, { hosts: [] });
+      yield* settle;
+      const connected = (yield* SubscriptionRef.get(ref)).hello;
+      ws.drop();
+      yield* settle;
+      return [before, connected, (yield* SubscriptionRef.get(ref)).hello];
+    }).pipe(withGatewayState),
+  );
+
+  expect(hellos).toEqual([undefined, GATEWAY_HELLO, GATEWAY_HELLO]);
+});
+
 it("restarts a host on the connected gateway", async () => {
   const { request, before } = await run(
     Effect.gen(function* () {

@@ -49,7 +49,7 @@ function renderShell({
   main?: MainView;
 } = {}) {
   const daemons = new Map(list.map((h) => [h.id, data[h.id]]));
-  const hosts = hostsView({ gateway: { hosts: list, error }, daemons, filter });
+  const hosts = hostsView({ gateway: { hosts: list, error, hello: undefined }, daemons, filter });
   const views = new Map(
     list.map((h) => [h.id, daemonView(AsyncResult.success(data[h.id]))] as const),
   );

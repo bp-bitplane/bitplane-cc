@@ -22,7 +22,7 @@ it("shows why the gateway can't be reached", () => {
 });
 
 const hosts = hostsView({
-  gateway: { hosts: [host("local")], error: undefined },
+  gateway: { hosts: [host("local")], error: undefined, hello: undefined },
   daemons: new Map([["local", daemonData()]]),
   filter: null,
 });

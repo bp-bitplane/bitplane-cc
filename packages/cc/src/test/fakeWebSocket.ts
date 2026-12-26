@@ -1,3 +1,4 @@
+import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { Effect, Exit, Layer, Option, type Scope } from "effect";
 import { Socket } from "effect/socket";
 import { Config } from "../app/Config";
@@ -78,7 +79,7 @@ export class FakeWebSocket extends EventTarget {
 }
 
 /** A `gateway.hello` reply. */
-export const GATEWAY_HELLO = {
+export const GATEWAY_HELLO: GatewayHelloResult = {
   protocolVersion: 1,
   daemonVersion: "0.1.0",
   gateway: { name: "bpg-server", version: "0.1.0", instance: "i-1", mode: "explicit" },
