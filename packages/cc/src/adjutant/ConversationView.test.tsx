@@ -99,8 +99,8 @@ describe("while something is asked", () => {
       {
         type: "answers",
         answers: {
-          "Which language should greet() use?": "Czech",
-          "Which extras should greet() support? (select all that apply)": "Titles, Emoji",
+          "Which language should greet() use?": ["Czech"],
+          "Which extras should greet() support? (select all that apply)": ["Titles, Emoji"],
         },
       },
     ]);

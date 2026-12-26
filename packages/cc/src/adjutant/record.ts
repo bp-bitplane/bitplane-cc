@@ -21,4 +21,5 @@ export type DaemonMessage =
 export type Answer =
   | { readonly type: "allow"; readonly mode?: string }
   | { readonly type: "deny"; readonly message?: string }
-  | { readonly type: "answers"; readonly answers: Readonly<Record<string, string>> };
+  /** By the id of the question. */
+  | { readonly type: "answers"; readonly answers: Readonly<Record<string, readonly string[]>> };

@@ -137,20 +137,20 @@ function Questions({
   questions: readonly Question[];
   onAnswer: (answer: Answer) => void;
 }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const current = questions.find(({ question }) => !(question in answers));
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const current = questions.find(({ id }) => !(id in answers));
   if (!current) return null;
-  const { question, options, multiple } = current;
+  const { id, question, options, multiple } = current;
   const other = multiple ? "Several, or something else…" : "Something else…";
   const choices: ChoiceOption[] = [...options, { label: other, input: true }];
   return (
     <Choice
-      key={question}
+      key={id}
       title={question}
       cancelLabel="skip"
       options={choices}
       onAnswer={(index, text) => {
-        const next = { ...answers, [question]: text ?? choices[index]?.label ?? "" };
+        const next = { ...answers, [id]: [text ?? choices[index]?.label ?? ""] };
         setAnswers(next);
         if (Object.keys(next).length === questions.length)
           onAnswer({ type: "answers", answers: next });

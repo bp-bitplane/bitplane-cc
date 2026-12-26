@@ -230,6 +230,8 @@ function findAgent(c: Conversation, agentId: string): AgentPart | undefined {
 function questions({ questions }: Input): Question[] {
   if (!Array.isArray(questions)) return [];
   return questions.map(({ question = "", multiSelect = false, options = [] }) => ({
+    // Claude's questions have no id: it matches answers by their text.
+    id: question,
     question,
     multiple: multiSelect,
     options,

@@ -102,6 +102,8 @@ export type Ask = {
 );
 
 export interface Question {
+  /** What its answer is filed under. */
+  readonly id: string;
   readonly question: string;
   readonly multiple: boolean;
   readonly options: readonly { readonly label: string; readonly description?: string }[];

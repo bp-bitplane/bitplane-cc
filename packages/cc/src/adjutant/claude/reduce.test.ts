@@ -126,6 +126,7 @@ describe("questions", () => {
         type: "questions",
         questions: [
           {
+            id: "Which language should greet() use?",
             question: "Which language should greet() use?",
             multiple: false,
             options: [
