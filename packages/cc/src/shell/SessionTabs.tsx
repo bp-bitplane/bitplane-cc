@@ -1,4 +1,5 @@
 import {
+  AdjutantIcon,
   AgentOverlay,
   ExitedBar,
   HostCrumb,
@@ -244,6 +245,7 @@ function SessionTab({
       slot={
         <SessionSlot
           kind={tab.kind}
+          icon={tabIcon(tab)}
           agentState={tab.agentState}
           agentLabel={tab.agentLabel}
           number={numbered ? position : undefined}
@@ -266,6 +268,8 @@ function SessionTab({
       }
       onSelect={onSelect}
       onDoubleClick={() => {
+        // An Adjutant tab is called after its first message.
+        if (tab.adjutant) return;
         finished.current = false;
         setEditing(true);
       }}
@@ -273,5 +277,9 @@ function SessionTab({
     />
   );
 }
+
+/** What stands for the tab in place of its agent's icon, if anything. */
+export const tabIcon = (tab: TabView) =>
+  tab.adjutant && tab.kind ? <AdjutantIcon kind={tab.kind} /> : undefined;
 
 const NO_FILE_TABS: PlaneFileTabs = { tabs: [], active: null };

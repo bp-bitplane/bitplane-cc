@@ -185,3 +185,11 @@ function interrupt(part: Part): Part {
   const open = "state" in part && (part.state === "running" || part.state === "waiting");
   return open ? { ...part, state: "interrupted" } : part;
 }
+
+/** Without the message being written, whose rest won't come. */
+export function dropLive(c: Conversation): Conversation {
+  const last = c.turns.at(-1);
+  if (!last?.live) return c;
+  const { live: _, ...turn } = last;
+  return { ...c, turns: [...c.turns.slice(0, -1), turn] };
+}

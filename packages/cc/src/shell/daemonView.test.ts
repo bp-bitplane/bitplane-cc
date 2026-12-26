@@ -1,7 +1,14 @@
 import type { Agent, PlanesModel } from "@bitplane/protocol/schema";
 import { AsyncResult } from "effect/reactivity";
 import type { DaemonStateData } from "../state/DaemonState";
-import { agent } from "../test/daemonData";
+import {
+  adjutantSession,
+  agent,
+  session as ccSession,
+  daemonData,
+  listed,
+  row as planeRow,
+} from "../test/daemonData";
 import { daemonView, type TabView } from "./daemonView";
 
 const session = (id: string, seq: number, extra: object = {}) => ({
@@ -41,10 +48,16 @@ const loaded = (
     jobs: new Map(),
     planes: model && { kind: "listed", model },
     jobLog: undefined,
+    adjutant: new Map(),
   });
 
 it("has nothing until the state loads", () => {
-  expect(daemonView(AsyncResult.initial())).toEqual({ planes: [], kinds: [], agents: [] });
+  expect(daemonView(AsyncResult.initial())).toEqual({
+    planes: [],
+    kinds: [],
+    agents: [],
+    adjutant: { on: false },
+  });
 });
 
 it("groups sessions by root, in creation order, until the planes load", () => {
@@ -171,4 +184,42 @@ it("gives each plane its members' worktrees", () => {
   );
 
   expect(view.planes[0]?.members).toEqual(["/planes/feat/repos/api", "/planes/feat/web"]);
+});
+
+it("puts Adjutant sessions among the terminals, in the order they were opened", () => {
+  const data = daemonData({
+    planes: listed([planeRow("feat")]),
+    sessions: [ccSession("s1", 1, "feat"), ccSession("s3", 3, "feat")],
+    adjutant: [
+      adjutantSession("a2", 2, "feat", { name: "Fix it", state: "waiting", lastActiveAt: 5 }),
+      adjutantSession("a4", 4, "feat"),
+    ],
+  });
+  const [plane] = daemonView(AsyncResult.success(data)).planes;
+  expect(plane?.tabs.map((t) => t.id)).toEqual(["s1", "a2", "s3", "a4"]);
+  expect(plane?.tabs[1]).toMatchObject({
+    label: "Fix it",
+    adjutant: true,
+    agentState: "waiting",
+    lastActiveAt: 5,
+  });
+  expect(plane?.tabs[3]?.label).toBe("New conversation");
+});
+
+it.each([
+  ["no module", [], { on: false }],
+  ["contract 1", [{ module: "adjutant", available: true, info: { contract: 1 } }], { on: true }],
+  [
+    "a contract cc doesn't know",
+    [{ module: "adjutant", available: true, info: { contract: 2 } }],
+    { on: false, reason: expect.stringContaining("don't match") },
+  ],
+  [
+    "a module that failed",
+    [{ module: "adjutant", available: false, reason: "no disk" }],
+    { on: false, reason: "no disk" },
+  ],
+])("knows from %s whether it can use adjutant", (_, capabilities, support) => {
+  const data = daemonData({ capabilities });
+  expect(daemonView(AsyncResult.success(data)).adjutant).toEqual(support);
 });

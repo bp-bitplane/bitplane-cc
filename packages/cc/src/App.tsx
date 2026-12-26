@@ -1,16 +1,21 @@
+import { agentKindName } from "@bitplane/ui/patterns";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Cause, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useState } from "react";
+import { AdjutantTab } from "./adjutant/AdjutantTab";
+import { AdjutantSender, tabKey } from "./adjutant/useAdjutantSession";
 import {
   attachmentsByHostAtom,
   cancelJobAtom,
+  closeAdjutantAtom,
   closeSessionAtom,
   collapsedReposAtom,
   daemonStatesAtom,
   dismissJobAtom,
   gatewayStateAtom,
   markdownPreviewAtom,
+  openAdjutantAtom,
   openSessionAtom,
   planeToolsAtom,
   refreshFilesAtom,
@@ -76,6 +81,7 @@ import { DEFAULT_UI_STATE, type SelectedPlane, type Tool } from "./state/UiState
 import { toolPanelView } from "./tools/toolPanelView";
 import { pickTool } from "./tools/tools";
 import { useShownPlaneTools } from "./tools/useShownPlaneTools";
+import { useNow } from "./useNow";
 import { useShortcuts } from "./useShortcuts";
 
 const platform = detectPlatform();
@@ -93,6 +99,8 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
   const ui = AsyncResult.getOrElse(useAtomValue(uiStateAtom), () => DEFAULT_UI_STATE);
   const openSession = useAtomSet(openSessionAtom, { mode: "promiseExit" });
   const closeSession = useAtomSet(closeSessionAtom, { mode: "promiseExit" });
+  const openAdjutant = useAtomSet(openAdjutantAtom, { mode: "promiseExit" });
+  const closeAdjutant = useAtomSet(closeAdjutantAtom, { mode: "promiseExit" });
   const renameSession = useAtomSet(renameSessionAtom, { mode: "promiseExit" });
   const restartSession = useAtomSet(restartSessionAtom, { mode: "promiseExit" });
   const sessionBusy = useAtomSet(sessionBusyAtom, { mode: "promiseExit" });
@@ -191,16 +199,31 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
     report("Couldn't start the session")(exit);
     if (Exit.isSuccess(exit)) focusSession({ hostId, planeId: plane.id }, exit.value.id);
   };
+  const startAdjutant = async (hostId: string, plane: PlaneView, kind: string) => {
+    const params = { hostId, root: plane.root, ...(plane.plane && { plane: plane.plane }), kind };
+    const exit = await openAdjutant(params);
+    report("Couldn't start the conversation")(exit);
+    if (Exit.isSuccess(exit)) focusSession({ hostId, planeId: plane.id }, exit.value.id);
+  };
+  const adjutantSession = (hostId: string, session: string) =>
+    daemons.get(hostId)?.adjutant?.get(session);
   const close = async (hostId: string, session: string) => {
     const daemon = daemonViews.get(hostId);
     const next = daemon && activeAfterClosing(daemon, ui.activeTab[hostId], session);
-    const exit = await closeSession({ hostId, session });
+    const exit: Exit.Exit<unknown, unknown> = adjutantSession(hostId, session)
+      ? await closeAdjutant({ hostId, session })
+      : await closeSession({ hostId, session });
     report("Couldn't close the session")(exit);
     if (Exit.isSuccess(exit) && next)
       setActiveTab({ plane: { hostId, planeId: next.planeId }, session: next.session });
   };
-  // Asks first when something other than the shell runs in it.
+  // Asks first when something other than the shell runs in it, or its agent is at work.
   const requestClose = async (hostId: string, session: string) => {
+    const adjutant = adjutantSession(hostId, session);
+    if (adjutant && (adjutant.state !== "idle" || adjutant.background > 0)) {
+      const processName = agentKindName(adjutant.kind);
+      return setDialog({ kind: "closeSession", hostId, session, processName });
+    }
     if (daemons.get(hostId)?.sessions?.get(session)?.status.state === "running") {
       const busy = await sessionBusy({ hostId, session });
       if (Exit.isSuccess(busy) && busy.value.busy) {
@@ -308,8 +331,26 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
     return () => watchJob({ hostId: watchedHost, job: null });
   }, [watchedHost, watchedJob, watchJob]);
 
+  const shownAdjutant =
+    selected && activeTab?.adjutant && !currentFileTab
+      ? adjutantSession(selected.hostId, activeTab.id)
+      : undefined;
+  const shownKey =
+    selected && shownAdjutant ? tabKey(selected.hostId, shownAdjutant.id) : undefined;
+  // The Adjutant tabs shown so far: they stay loaded, and go on sending what waits in them.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  if (shownKey !== undefined && !opened.has(shownKey)) setOpened(new Set(opened).add(shownKey));
+  const senders = [...daemons].flatMap(([hostId, daemon]) =>
+    [...(daemon?.adjutant?.values() ?? [])]
+      .map((session) => ({ key: tabKey(hostId, session.id), hostId, session }))
+      .filter(({ key }) => opened.has(key)),
+  );
+
   return (
     <>
+      {senders.map(({ key, hostId, session }) => (
+        <AdjutantSender key={key} hostId={hostId} session={session} />
+      ))}
       <Shell
         hosts={hosts}
         daemons={daemonViews}
@@ -329,6 +370,24 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
         terminals={{ live: liveSessions(daemons), attachments }}
         fileTabs={planeTabs}
         fileTab={fileTab}
+        adjutantTab={
+          selected &&
+          selectedPlane &&
+          shownAdjutant && (
+            <AdjutantTab
+              key={shownKey}
+              hostId={selected.hostId}
+              session={shownAdjutant}
+              connected={hosts.hosts.some((h) => h.id === selected.hostId && !h.stale)}
+              onNewTab={
+                selectedPlane.kind === "gone"
+                  ? undefined
+                  : () => startAdjutant(selected.hostId, selectedPlane, shownAdjutant.kind)
+              }
+              onRetryDaemon={() => retryDaemon({ hostId: selected.hostId })}
+            />
+          )
+        }
         tools={{
           open: ui.toolPanelOpen,
           tool: ui.activeTool,
@@ -408,23 +467,16 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
           pickFolder,
           onCreate: creates.onCreate,
           onPalette: runPalette,
-          onStart: (hostId, plane, item) => start(hostId, plane, item.agent),
+          onStart: (hostId, plane, item) =>
+            item.adjutant && item.kind
+              ? startAdjutant(hostId, plane, item.kind)
+              : start(hostId, plane, item.agent),
           onCloseSession: close,
           onRestartHost: (hostId) => restartHost({ hostId }),
         }}
       />
     </>
   );
-}
-
-// The time now, again every `every` ms.
-function useNow(every: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(timer);
-  }, [every]);
-  return now;
 }
 
 // Each host's session ids, for the hosts whose sessions have loaded.

@@ -15,6 +15,8 @@ import type {
   SessionRenameParams,
 } from "@bitplane/protocol/schema";
 import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
+import type { Answer } from "../adjutant/record";
+import { type AdjutantSession, adjutantSupport } from "../clients/adjutant";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
 import {
@@ -26,6 +28,7 @@ import {
 } from "../file-tab/fileContents";
 import { makeAttachments } from "./Attachments";
 import { makeBackoff } from "./backoff";
+import { makeConversations } from "./Conversations";
 import type { FileRef } from "./fileTabs";
 import { makePlaneTools } from "./PlaneTools";
 
@@ -69,6 +72,7 @@ export const makeDaemonState = (hostId: string) =>
       jobs: undefined,
       planes: undefined,
       jobLog: undefined,
+      adjutant: undefined,
     });
     // The current connection's client, for calls.
     const client = yield* Ref.make<DaemonClient | undefined>(undefined);
@@ -93,6 +97,9 @@ export const makeDaemonState = (hostId: string) =>
     // The shown plane's git status and files, read and watched again on every connection.
     const planeTools = yield* makePlaneTools;
 
+    // The conversations of shown Adjutant tabs, attached again on every connection.
+    const conversations = yield* makeConversations;
+
     // Counts failures and drops since the state last loaded.
     const backoff = yield* makeBackoff;
 
@@ -102,6 +109,8 @@ export const makeDaemonState = (hostId: string) =>
         const daemon = yield* makeDaemonClient(hostId);
         yield* attachments.connect(daemon);
         yield* planeTools.connect(daemon);
+        const adjutant = adjutantSupport(daemon.hello).on;
+        if (adjutant) yield* conversations.connect(daemon);
         yield* SubscriptionRef.update(ref, (data) => ({ ...data, hello: daemon.hello }));
         yield* Effect.addFinalizer(() =>
           Effect.andThen(
@@ -122,6 +131,7 @@ export const makeDaemonState = (hostId: string) =>
         const events = (yield* daemon.session.events).pipe(
           Stream.merge(yield* daemon.agent.events),
           Stream.merge(yield* daemon.job.events),
+          Stream.merge(yield* daemon.adjutant.events),
           Stream.merge(planeEvents),
           Stream.merge(logEvents),
         );
@@ -170,6 +180,10 @@ export const makeDaemonState = (hostId: string) =>
               return change("jobs", event.params.job.id, event.params.job);
             case "job.removed":
               return change("jobs", event.params.job);
+            case "adjutant.changed":
+              return change("adjutant", event.params.session.id, event.params.session);
+            case "adjutant.removed":
+              return change("adjutant", event.params.session);
             case "job.log":
               return SubscriptionRef.update(ref, (data) => ({
                 ...data,
@@ -201,12 +215,13 @@ export const makeDaemonState = (hostId: string) =>
             );
 
         const load = Effect.gen(function* () {
-          const [{ sessions }, { agents, kinds }, { jobs }, planes] = yield* Effect.all(
+          const [{ sessions }, { agents, kinds }, { jobs }, planes, watched] = yield* Effect.all(
             [
               daemon.session.list,
               daemon.agent.list.pipe(Effect.catchTag("RpcError", noAgents)),
               daemon.job.list,
               listPlanes,
+              adjutant ? daemon.adjutant.watch : Effect.succeed({ sessions: [] }),
             ],
             { concurrency: "unbounded" },
           );
@@ -219,6 +234,7 @@ export const makeDaemonState = (hostId: string) =>
             kinds: merge(kinds, (k) => k.kind, changed.kinds),
             jobs: merge(jobs, (j) => j.id, changed.jobs),
             planes: changed.planes ?? planes,
+            adjutant: merge(watched.sessions, (s) => s.id, changed.adjutant),
           }));
           yield* backoff.reset;
         });
@@ -305,6 +321,22 @@ export const makeDaemonState = (hostId: string) =>
 
     const dismissJob = (job: string) => connected((daemon) => daemon.job.dismiss({ job }));
 
+    // The Adjutant sessions; what they change comes back through events.
+    const openAdjutant = (params: { root: string; plane?: string; kind: string }) =>
+      connected((daemon) => Effect.map(daemon.adjutant.open(params), (r) => r.session));
+
+    const closeAdjutant = (params: { session: string }) =>
+      connected((daemon) => daemon.adjutant.close(params));
+
+    const sendAdjutant = (params: Parameters<DaemonClient["adjutant"]["send"]>[0]) =>
+      connected((daemon) => daemon.adjutant.send(params));
+
+    const stopAdjutant = (params: { session: string }) =>
+      connected((daemon) => daemon.adjutant.stop(params));
+
+    const answerAdjutant = (params: { session: string; ask: string; answer: Answer }) =>
+      connected((daemon) => daemon.adjutant.answer(params));
+
     // A file tab's reads; see fileContents.
     const fileDiff = (target: FileTarget, file: FileRef, force: boolean) =>
       connected((daemon) => loadFileDiff(daemon, target, file, { force }));
@@ -324,6 +356,12 @@ export const makeDaemonState = (hostId: string) =>
       retryNow: backoff.retryNow,
       attachments,
       planeTools,
+      conversations,
+      openAdjutant,
+      closeAdjutant,
+      sendAdjutant,
+      stopAdjutant,
+      answerAdjutant,
       openSession,
       closeSession,
       renameSession,
@@ -346,7 +384,14 @@ export const makeDaemonState = (hostId: string) =>
 
 type Keyed<A> = ReadonlyMap<string, A>;
 
-type Collections = { sessions: Session; agents: Agent; kinds: AgentKindStatus; jobs: Job };
+type Collections = {
+  sessions: Session;
+  agents: Agent;
+  kinds: AgentKindStatus;
+  jobs: Job;
+  // The open Adjutant sessions; none while the daemon has no adjutant module cc knows.
+  adjutant: AdjutantSession;
+};
 
 type Loaded = { [K in keyof Collections]: Keyed<Collections[K]> | undefined };
 
@@ -360,6 +405,7 @@ const noneChanged = (): Pending => ({
   agents: new Map(),
   kinds: new Map(),
   jobs: new Map(),
+  adjutant: new Map(),
 });
 
 // A daemon without the agent module has no agents to list.

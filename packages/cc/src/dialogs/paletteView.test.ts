@@ -105,9 +105,15 @@ const exited: Agent = {
   tracking: "hooks",
   name: "Refactor",
   lastError: null,
+  runBy: null,
 };
 
-const daemon: DaemonView = { planes: [feat, old], kinds: [], agents: [exited] };
+const daemon: DaemonView = {
+  planes: [feat, old],
+  kinds: [],
+  agents: [exited],
+  adjutant: { on: false },
+};
 
 function palette({
   hosts = ["local"],

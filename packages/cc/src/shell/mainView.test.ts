@@ -1,5 +1,5 @@
 import type { DaemonStateData } from "../state/DaemonState";
-import { createJob, daemonData, listed, row, session } from "../test/daemonData";
+import { adjutantSession, createJob, daemonData, listed, row, session } from "../test/daemonData";
 import { type MainView, mainView } from "./mainView";
 
 const connected = { kind: "connected", hosts: [] } as const;
@@ -147,6 +147,14 @@ it("keeps a gone plane's sessions on screen", () => {
   const data = daemonData({
     planes: listed([row("feat", "gone")]),
     sessions: [session("s1", 1, "feat")],
+  });
+  expect(screen(view(data, feat))).toBe("tabs");
+});
+
+it("shows the tabs of a plane that has only an Adjutant session", () => {
+  const data = daemonData({
+    planes: listed([row("feat")]),
+    adjutant: [adjutantSession("a1", 1, "feat")],
   });
   expect(screen(view(data, feat))).toBe("tabs");
 });

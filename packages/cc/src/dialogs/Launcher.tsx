@@ -1,4 +1,4 @@
-import { CommandPalette, KindIcon } from "@bitplane/ui/patterns";
+import { AdjutantIcon, CommandPalette, KindIcon } from "@bitplane/ui/patterns";
 import type { LauncherItem } from "../shell/launcherView";
 
 /** What can be started in a plane: type to filter, ↑/↓ to move, Enter to start. */
@@ -27,7 +27,12 @@ export function Launcher({
           items: items.map((item) => ({
             id: item.id,
             label: item.label,
-            icon: <KindIcon kind={item.kind} />,
+            icon:
+              item.adjutant && item.kind ? (
+                <AdjutantIcon kind={item.kind} />
+              ) : (
+                <KindIcon kind={item.kind} />
+              ),
             disabled: item.disabled,
             reason: item.reason,
           })),

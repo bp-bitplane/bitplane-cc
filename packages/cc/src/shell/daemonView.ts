@@ -1,12 +1,14 @@
 import type { Agent, AgentKindStatus, PlanesModel, Session } from "@bitplane/protocol/schema";
 import type { AgentState, PlaneKind, PlaneTab } from "@bitplane/ui/patterns";
 import { AsyncResult } from "effect/reactivity";
+import { type AdjutantSession, type AdjutantSupport, adjutantSupport } from "../clients/adjutant";
 import type { DaemonStateData } from "../state/DaemonState";
 
 export interface DaemonView {
   readonly planes: readonly PlaneView[];
   readonly kinds: readonly AgentKindStatus[];
   readonly agents: readonly Agent[];
+  readonly adjutant: AdjutantSupport;
 }
 
 export interface PlaneView {
@@ -28,6 +30,8 @@ export interface TabView extends PlaneTab {
   // What it's called without a name: the program's title, else its foreground process.
   readonly program: string;
   readonly seq: number;
+  // It is an Adjutant tab, whose id is that of an Adjutant session.
+  readonly adjutant?: boolean;
   // When its session last replied, in epoch ms; 0 for never.
   readonly lastActiveAt: number;
 }
@@ -38,9 +42,20 @@ export function daemonView<E>(
   result: AsyncResult.AsyncResult<DaemonStateData | undefined, E>,
 ): DaemonView {
   if (!AsyncResult.isSuccess(result) || result.value === undefined) return EMPTY;
-  const { sessions, kinds, agents, planes: list } = result.value;
+  const { hello, sessions, kinds, agents, adjutant, planes: list } = result.value;
   const listed = list?.kind === "listed" ? list.model.planes : [];
-  const ordered = [...(sessions?.values() ?? [])].sort((a, b) => a.seq - b.seq);
+  const ordered = [
+    ...[...(sessions?.values() ?? [])].map((session) => ({
+      root: session.root,
+      plane: session.plane,
+      tab: tabView(session, agents?.values() ?? []),
+    })),
+    ...[...(adjutant?.values() ?? [])].map((session) => ({
+      root: session.root,
+      plane: session.plane ?? null,
+      tab: adjutantTabView(session),
+    })),
+  ].sort((a, b) => a.tab.seq - b.tab.seq);
   const withSessions = new Set(ordered.map((s) => s.plane));
 
   const planes = new Map<string, PlaneView>();
@@ -69,12 +84,13 @@ export function daemonView<E>(
       members: [],
       tabs: [],
     };
-    planes.set(id, { ...plane, tabs: [...plane.tabs, tabView(session, agents?.values() ?? [])] });
+    planes.set(id, { ...plane, tabs: [...plane.tabs, session.tab] });
   }
   return {
     planes: [...planes.values()],
     kinds: [...(kinds?.values() ?? [])],
     agents: [...(agents?.values() ?? [])],
+    adjutant: adjutantSupport(hello),
   };
 }
 
@@ -85,7 +101,7 @@ const KINDS: Record<PlanesModel["planes"][number]["kind"], PlaneKind | undefined
   unknown: undefined,
 };
 
-const EMPTY: DaemonView = { planes: [], kinds: [], agents: [] };
+const EMPTY: DaemonView = { planes: [], kinds: [], agents: [], adjutant: { on: false } };
 
 // A named tab shows the program's title beside its name; the badge is its agent's state.
 function tabView(session: Session, agents: Iterable<Agent>): TabView {
@@ -105,6 +121,22 @@ function tabView(session: Session, agents: Iterable<Agent>): TabView {
       ? { agentState: agent.state.kind as AgentState, agentLabel }
       : {}),
     seq: session.seq,
+    lastActiveAt: session.lastActiveAt,
+  };
+}
+
+function adjutantTabView(session: AdjutantSession): TabView {
+  const label = session.name ?? "New conversation";
+  return {
+    id: session.id,
+    label,
+    name: null,
+    program: label,
+    kind: session.kind,
+    agentState: session.state,
+    agentLabel: session.state === "waiting" ? "waiting for your answer" : session.state,
+    seq: session.seq,
+    adjutant: true,
     lastActiveAt: session.lastActiveAt,
   };
 }

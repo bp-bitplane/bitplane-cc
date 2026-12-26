@@ -116,7 +116,8 @@ function activeAgent(
   { hostId, planeId }: SelectedPlane,
   activeTab: UiStateData["activeTab"],
 ) {
-  const sessions = [...(data.sessions?.values() ?? [])]
+  // An Adjutant session's agent runs in no terminal, and its tab shows what is wrong itself.
+  const sessions = [...(data.sessions?.values() ?? []), ...(data.adjutant?.values() ?? [])]
     .filter((s) => s.plane === planeId || s.root === planeId)
     .sort((a, b) => a.seq - b.seq);
   const active = activeTab[hostId]?.[planeId];

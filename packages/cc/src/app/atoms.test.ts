@@ -38,6 +38,7 @@ const fakeDaemon = (reason: string) =>
         jobs: undefined,
         planes: { kind: "unavailable", reason },
         jobLog: undefined,
+        adjutant: undefined,
       }),
     ),
   }) as unknown as DaemonState;

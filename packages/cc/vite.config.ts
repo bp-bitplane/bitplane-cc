@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // The Docker gateway (dev/compose.yaml) allows exactly these origins.
-export const DEV_PORT = 5173;
+export const DEV_PORT = Number(process.env.CC_DEV_PORT ?? 5173);
 export const PREVIEW_PORT = 4173;
 
 export default defineConfig({

@@ -1,5 +1,6 @@
 import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { type Composing, NOTHING } from "../adjutant/composing";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
 import type { FileTabs, MarkdownPreviews } from "../state/fileTabs";
@@ -77,6 +78,31 @@ export const planeToolsAtom = Atom.family((hostId: string | null) =>
   ),
 );
 
+// One atom per host: the conversations of its Adjutant tabs, undefined while
+// DaemonStates holds no daemon state for it.
+export const conversationsAtom = Atom.family((hostId: string) =>
+  runtime.atom(
+    Stream.unwrap(
+      DaemonStates.useSync(({ state }) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.map((states) => states.get(hostId)?.conversations),
+          Stream.changesWith((a, b) => a === b),
+          Stream.switchMap((conversations) =>
+            conversations === undefined
+              ? Stream.succeed(undefined)
+              : SubscriptionRef.changes(conversations.ref),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+// What the user is about to say in each Adjutant tab, by host and session; kept in memory only.
+export const composingAtom = Atom.family((_tab: string) =>
+  Atom.make<Composing>(NOTHING).pipe(Atom.keepAlive),
+);
+
 // The attachments of every host the gateway lists, by host id.
 export const attachmentsByHostAtom = Atom.make((get) => {
   const gateway = get(gatewayStateAtom);
@@ -117,6 +143,39 @@ export const restartSessionAtom = hostFn(
 
 export const sessionBusyAtom = hostFn((daemon, params: Parameters<DaemonState["sessionBusy"]>[0]) =>
   daemon.sessionBusy(params),
+);
+
+export const showConversationAtom = Atom.family((_tab: string) =>
+  hostFn((daemon, { session, kind }: { readonly session: string; readonly kind: string }) =>
+    daemon.conversations.show(session, kind),
+  ),
+);
+
+export const openAdjutantAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["openAdjutant"]>[0]) => daemon.openAdjutant(params),
+);
+
+export const closeAdjutantAtom = hostFn(
+  (daemon, params: Parameters<DaemonState["closeAdjutant"]>[0]) => daemon.closeAdjutant(params),
+);
+
+// One atom per tab, as another call of the same atom interrupts the one before.
+export const sendAdjutantAtom = Atom.family((_tab: string) =>
+  hostFn((daemon, params: Parameters<DaemonState["sendAdjutant"]>[0]) =>
+    daemon.sendAdjutant(params),
+  ),
+);
+
+export const stopAdjutantAtom = Atom.family((_tab: string) =>
+  hostFn((daemon, params: Parameters<DaemonState["stopAdjutant"]>[0]) =>
+    daemon.stopAdjutant(params),
+  ),
+);
+
+export const answerAdjutantAtom = Atom.family((_tab: string) =>
+  hostFn((daemon, params: Parameters<DaemonState["answerAdjutant"]>[0]) =>
+    daemon.answerAdjutant(params),
+  ),
 );
 
 export const refreshPlanesAtom = hostFn((daemon) => daemon.refreshPlanes);

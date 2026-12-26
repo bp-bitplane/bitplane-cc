@@ -179,6 +179,7 @@ const daemon: DaemonView = {
     { kind: "codex", available: false, error: "codex isn't on PATH" },
   ],
   agents: [],
+  adjutant: { on: false },
 };
 
 const noProjects = { kind: "loaded", projects: [] } as const;
