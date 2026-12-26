@@ -301,6 +301,54 @@ export const AsksQuestion: StoryObj = {
   )),
 };
 
+export const AsksForSeveral: StoryObj = {
+  name: "Asks a question with several answers",
+  render: forHarness(() => (
+    <AdjutantShell state="waiting">
+      <AdjutantPane
+        input={
+          <Choice
+            title="Which hosts should reconnect on their own?"
+            cancelLabel="skip"
+            options={[
+              { label: "The local one", description: "Its daemon starts with the gateway" },
+              { label: "Hosts over ssh", description: "They can ask for a passphrase" },
+              { label: "User-run hosts", description: "Someone has to start their daemon" },
+              { label: "Something else…", input: true },
+            ]}
+            onAnswerAll={noop}
+          />
+        }
+      >
+        <Explained />
+        <Prompt />
+        <Turn>
+          <Investigation />
+        </Turn>
+      </AdjutantPane>
+    </AdjutantShell>
+  )),
+};
+
+export const Denied: StoryObj = {
+  name: "Call denied",
+  render: forHarness(() => (
+    <AdjutantShell state="idle">
+      <AdjutantPane input={<DemoComposer />}>
+        <Explained />
+        <Prompt />
+        <Turn time="21s" cost="$0.08">
+          <Investigation />
+          <Steps>
+            <EditSource />
+            <RunTests state="denied" />
+          </Steps>
+        </Turn>
+      </AdjutantPane>
+    </AdjutantShell>
+  )),
+};
+
 export const Failed: StoryObj = {
   name: "Turn failed",
   render: forHarness(({ name }) => (
@@ -895,6 +943,7 @@ const TEST_OUTPUT: Record<StepState, string> = {
  Test Files  1 passed (1)
       Tests  150 passed (150)
    Duration  1.92s`,
+  denied: "The user refused this command.",
   interrupted: " RUN  v4.1.11\n\n ✓ src/hosts/reconnect.test.ts (3 tests) 214ms",
   failed: "ELIFECYCLE  Command failed with exit code 2.",
 };
