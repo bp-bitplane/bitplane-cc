@@ -111,6 +111,7 @@ export function session(
     shellName: "zsh",
     rootGone: false,
     agent: null,
+    agentSession: null,
     ...overrides,
   };
 }

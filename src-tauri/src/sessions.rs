@@ -56,6 +56,9 @@ pub struct SessionInfo {
     /// The agent kind of an agent terminal, whose process is the agent
     /// itself; `None` for a regular terminal.
     pub agent: Option<String>,
+    /// The agent session restarting an agent terminal resumes; `None` when
+    /// it starts fresh.
+    pub agent_session: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -438,6 +441,10 @@ impl Sessions {
             .ids
             .entry(session.id.clone())
             .or_insert_with(|| ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
+        let (agent, agent_session) = session
+            .agent
+            .map(|agent| (agent.kind, agent.agent_session))
+            .unzip();
         let info = SessionInfo {
             id,
             plane_id: session
@@ -452,7 +459,8 @@ impl Sessions {
             name: session.name,
             shell_name: self.config.shell_name.clone(),
             root_gone: session.root_gone,
-            agent: session.agent.map(|agent| agent.kind),
+            agent,
+            agent_session: agent_session.flatten(),
         };
         let event = SessionEvent {
             id,

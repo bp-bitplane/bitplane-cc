@@ -1,4 +1,4 @@
-import { agent, daemonData, session } from "../test/daemonData";
+import { daemonData, session } from "../test/daemonData";
 import type { DaemonView, PlaneView } from "./daemonView";
 import {
   activeAfterClosing,
@@ -106,19 +106,21 @@ describe("paneView", () => {
   });
 
   it("ends an agent with a card that resumes its agent session", () => {
-    const claude = shell({ agent: { kind: "claude" }, status: { state: "exited", code: 1 } });
-    const data = daemonData({
-      sessions: [claude],
-      agents: [agent("s1", { state: { kind: "exited" } })],
+    const claude = shell({
+      agent: { kind: "claude", agentSession: "a1" },
+      status: { state: "exited", code: 1 },
     });
-    expect(paneView(data, "s1", false)?.end).toEqual({
+    expect(paneView(daemonData({ sessions: [claude] }), "s1", false)?.end).toEqual({
       kind: "agent",
       title: "Claude exited",
       detail: " (code 1)",
       action: "Resume",
       gone: false,
     });
-    const clean = { ...claude, status: { state: "exited" as const, code: 0 } };
+    const clean = shell({
+      agent: { kind: "claude", agentSession: null },
+      status: { state: "exited", code: 0 },
+    });
     expect(paneView(daemonData({ sessions: [clean] }), "s1", false)?.end).toEqual({
       kind: "agent",
       title: "Claude exited",
@@ -129,7 +131,7 @@ describe("paneView", () => {
 
   it("offers to retry an agent that couldn't start", () => {
     const failed = shell({
-      agent: { kind: "claude" },
+      agent: { kind: "claude", agentSession: null },
       status: { state: "spawnFailed", error: "spawn claude: No such file" },
     });
     expect(paneView(daemonData({ sessions: [failed] }), "s1", false)?.end).toEqual({

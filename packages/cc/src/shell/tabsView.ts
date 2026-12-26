@@ -107,7 +107,6 @@ export function paneView(
   const failed = status.state === "spawnFailed";
   if (agent) {
     const name = agentKindName(agent.kind);
-    const linked = [...(data.agents?.values() ?? [])].some((a) => a.session === session);
     return {
       root,
       end: {
@@ -115,7 +114,7 @@ export function paneView(
         title: failed ? `${name} couldn't start` : `${name} exited`,
         ...(status.state === "exited" && status.code !== 0 && { detail: ` (code ${status.code})` }),
         ...(failed && { error: status.error }),
-        action: failed ? "Retry" : linked ? "Resume" : "Start again",
+        action: failed ? "Retry" : agent.agentSession !== null ? "Resume" : "Start again",
         gone,
       },
     };

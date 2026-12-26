@@ -1,6 +1,6 @@
 import { agentKindName, AgentOverlay as Overlay } from "@bitplane/ui/patterns";
 import type { SessionInfo } from "../ipc";
-import { findPlane, hasAgentLink } from "../store/selectors";
+import { findPlane } from "../store/selectors";
 import { closeSession, restartSession, useStore } from "../store/store";
 
 /**
@@ -9,7 +9,6 @@ import { closeSession, restartSession, useStore } from "../store/store";
  * agent session when the tab has one.
  */
 export function AgentOverlay({ session, visible }: { session: SessionInfo; visible: boolean }) {
-  const linked = useStore((s) => hasAgentLink(s, session));
   const planeGone = useStore((s) => findPlane(s, session.planeId)?.kind === "gone");
   const { status } = session;
   if (status.kind === "running") return null;
@@ -20,7 +19,7 @@ export function AgentOverlay({ session, visible }: { session: SessionInfo; visib
       title={failed ? `${name} couldn't start` : `${name} exited`}
       detail={status.kind === "exited" && status.code !== 0 ? ` (code ${status.code})` : undefined}
       error={failed ? status.error : undefined}
-      actionLabel={failed ? "Retry" : linked ? "Resume" : "Start again"}
+      actionLabel={failed ? "Retry" : session.agentSession !== null ? "Resume" : "Start again"}
       gone={planeGone || session.rootGone}
       autoFocus={visible}
       onAction={() => void restartSession(session.id)}

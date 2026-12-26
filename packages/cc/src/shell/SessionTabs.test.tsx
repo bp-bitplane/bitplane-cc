@@ -19,8 +19,8 @@ const selected = { hostId: "local", planeId: "feat" };
 const main = { screen: "tabs", ...selected } as const;
 
 const shell = { ...session("s1", 1, "feat"), title: "zsh" };
-const busy = { ...session("s2", 2, "feat"), agent: { kind: "claude" } };
-const waiting = { ...session("s3", 3, "feat"), agent: { kind: "claude" } };
+const busy = { ...session("s2", 2, "feat"), agent: { kind: "claude", agentSession: null } };
+const waiting = { ...session("s3", 3, "feat"), agent: { kind: "claude", agentSession: null } };
 const agents = [
   agent("s2", { state: { kind: "busy" } }),
   agent("s3", { agentSession: "a-s3", state: { kind: "waiting", reason: "permission" } }),
@@ -144,10 +144,8 @@ it("can't restart a shell whose root is gone", () => {
 
 it("resumes or closes Claude once it exited", () => {
   const actions = { onRestartSession: vi.fn(), onCloseSession: vi.fn() };
-  renderTabs([{ ...busy, status: { state: "exited", code: 1 } }], {
-    actions,
-    agents: [agent("s2", { state: { kind: "exited" } })],
-  });
+  const linked = { kind: "claude", agentSession: "a1" };
+  renderTabs([{ ...busy, agent: linked, status: { state: "exited", code: 1 } }], { actions });
 
   const card = screen.getByRole("alertdialog", { name: "Claude exited" });
   expect(card).toHaveTextContent("Claude exited (code 1)");
