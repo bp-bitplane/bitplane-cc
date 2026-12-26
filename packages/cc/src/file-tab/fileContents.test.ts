@@ -7,6 +7,7 @@ import {
   type FileContentsClient,
   type FileTarget,
   fileText,
+  isFolder,
   loadFileContents,
   loadFileDiff,
   loadFileText,
@@ -86,9 +87,15 @@ describe("loadFileDiff", () => {
     });
     const target = plane({ staged: [change("a.txt")], unstaged: [change("a.txt")] });
 
-    const index = await patchOf(loadFileDiff(daemon.client, target, "web/a.txt", "index"));
-    const worktree = await patchOf(loadFileDiff(daemon.client, target, "web/a.txt", "worktree"));
-    const file = await patchOf(loadFileDiff(daemon.client, target, "web/a.txt", "file"));
+    const index = await patchOf(
+      loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "index" }),
+    );
+    const worktree = await patchOf(
+      loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "worktree" }),
+    );
+    const file = await patchOf(
+      loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "file" }),
+    );
 
     expect(index).toContain("-two\n+staged\n");
     expect(index).not.toContain("unstaged");
@@ -105,8 +112,12 @@ describe("loadFileDiff", () => {
     const daemon = fake({ head: { "/p/web/old.txt": "a\n" }, index: { "/p/web/new.txt": "b\n" } });
     const target = plane({ staged: [{ kind: "renamed", path: "new.txt", from: "old.txt" }] });
 
-    const index = await patchOf(loadFileDiff(daemon.client, target, "web/new.txt", "index"));
-    const worktree = await run(loadFileDiff(daemon.client, target, "web/new.txt", "worktree"));
+    const index = await patchOf(
+      loadFileDiff(daemon.client, target, { path: "web/new.txt", mode: "index" }),
+    );
+    const worktree = await run(
+      loadFileDiff(daemon.client, target, { path: "web/new.txt", mode: "worktree" }),
+    );
 
     expect(index).toMatch(
       /^diff --git a\/old.txt b\/new.txt\nrename from old.txt\nrename to new.txt\n/,
@@ -119,9 +130,11 @@ describe("loadFileDiff", () => {
     const target = plane({ untracked: ["dir/"] });
 
     const worktree = await patchOf(
-      loadFileDiff(daemon.client, target, "web/dir/n.txt", "worktree"),
+      loadFileDiff(daemon.client, target, { path: "web/dir/n.txt", mode: "worktree" }),
     );
-    const index = await run(loadFileDiff(daemon.client, target, "web/dir/n.txt", "index"));
+    const index = await run(
+      loadFileDiff(daemon.client, target, { path: "web/dir/n.txt", mode: "index" }),
+    );
 
     expect(worktree).toContain("new file mode 100644\n--- /dev/null\n+++ b/dir/n.txt\n");
     expect(index).toEqual({ kind: "none" });
@@ -134,16 +147,24 @@ describe("loadFileDiff", () => {
     });
     const target = plane({ unstaged: [change("build.log")] });
 
-    expect(await run(loadFileDiff(daemon.client, target, "web/a.txt", "file"))).toEqual({
+    expect(
+      await run(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "file" })),
+    ).toEqual({
       kind: "plain",
     });
-    expect(await run(loadFileDiff(daemon.client, target, "web/a.txt", "worktree"))).toEqual({
+    expect(
+      await run(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "worktree" })),
+    ).toEqual({
       kind: "none",
     });
-    expect(await run(loadFileDiff(daemon.client, target, "web/build.log", "worktree"))).toEqual({
+    expect(
+      await run(loadFileDiff(daemon.client, target, { path: "web/build.log", mode: "worktree" })),
+    ).toEqual({
       kind: "plain",
     });
-    expect(await run(loadFileDiff(daemon.client, target, "notes.md", "file"))).toEqual({
+    expect(
+      await run(loadFileDiff(daemon.client, target, { path: "notes.md", mode: "file" })),
+    ).toEqual({
       kind: "plain",
     });
   });
@@ -155,12 +176,14 @@ describe("loadFileDiff", () => {
     });
     const target = plane({ unstaged: [change("big")] });
 
-    expect(await run(loadFileDiff(daemon.client, target, "web/big", "file"))).toEqual({
+    expect(
+      await run(loadFileDiff(daemon.client, target, { path: "web/big", mode: "file" })),
+    ).toEqual({
       kind: "tooLarge",
       size: 1_000_001,
     });
     const forced = await run(
-      loadFileDiff(daemon.client, target, "web/big", "file", { force: true }),
+      loadFileDiff(daemon.client, target, { path: "web/big", mode: "file" }, { force: true }),
     );
 
     expect(forced.kind).toBe("diff");
@@ -174,13 +197,13 @@ describe("loadFileDiff", () => {
     const daemon = fake({});
     const target = plane({ unstaged: [change("a.txt")] });
 
-    expect(await failure(loadFileDiff(daemon.client, target, "web/a.txt", "file"))).toBe(
-      "web/a.txt no longer exists",
-    );
-    expect(await failure(loadFileDiff(daemon.client, target, "notes.md", "file"))).toBe(
-      "notes.md no longer exists",
-    );
-    expect(await failure(loadFileDiff(daemon.client, target, "../x", "file"))).toBe(
+    expect(
+      await failure(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "file" })),
+    ).toBe("web/a.txt no longer exists");
+    expect(
+      await failure(loadFileDiff(daemon.client, target, { path: "notes.md", mode: "file" })),
+    ).toBe("notes.md no longer exists");
+    expect(await failure(loadFileDiff(daemon.client, target, { path: "../x", mode: "file" }))).toBe(
       "../x isn't a path inside the plane",
     );
   });
@@ -189,18 +212,30 @@ describe("loadFileDiff", () => {
     const daemon = fake({ failRead: "permission denied" });
     const target = plane({ unstaged: [change("a.txt")] });
 
-    expect(await failure(loadFileDiff(daemon.client, target, "web/a.txt", "worktree"))).toBe(
-      "permission denied",
-    );
+    expect(
+      await failure(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "worktree" })),
+    ).toBe("permission denied");
   });
 
   it("fails while the file's repo has no status", async () => {
     const daemon = fake({ disk: { "/p/web/a.txt": "a\n" } });
     const target: FileTarget = { root: "/p", repos: [{ path: "/p/web", status: undefined }] };
 
-    expect(await failure(loadFileDiff(daemon.client, target, "web/a.txt", "file"))).toBe(
-      "git status of web isn't known yet",
-    );
+    expect(
+      await failure(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "file" })),
+    ).toBe("git status of web isn't known yet");
+  });
+
+  it("fails with git's message when the file's repo has none", async () => {
+    const daemon = fake({ disk: { "/p/web/a.txt": "a\n" } });
+    const target: FileTarget = {
+      root: "/p",
+      repos: [{ path: "/p/web", status: undefined, error: "not a git repository" }],
+    };
+
+    expect(
+      await failure(loadFileDiff(daemon.client, target, { path: "web/a.txt", mode: "file" })),
+    ).toBe("not a git repository");
   });
 });
 
@@ -224,14 +259,31 @@ describe("loadFileContents", () => {
     const target = plane({ unstaged: [change("a.txt")], untracked: ["n.txt"] });
     daemon.disk["/p/web/n.txt"] = "new\n";
 
-    expect(await run(loadFileContents(daemon.client, target, "web/a.txt", "worktree"))).toEqual({
+    expect(
+      await run(loadFileContents(daemon.client, target, { path: "web/a.txt", mode: "worktree" })),
+    ).toEqual({
       old: "one\n",
       new: "two\n",
     });
-    expect(await run(loadFileContents(daemon.client, target, "web/n.txt", "worktree"))).toEqual({
+    expect(
+      await run(loadFileContents(daemon.client, target, { path: "web/n.txt", mode: "worktree" })),
+    ).toEqual({
       old: "",
       new: "new\n",
     });
+  });
+});
+
+describe("isFolder", () => {
+  it("tells a folder from a file or a missing path by its parent's listing", async () => {
+    const daemon = fake({
+      dirs: { "/p/docs": [{ name: "api", kind: "directory", ignored: false }, entry("a.md")] },
+    });
+
+    expect(await run(isFolder(daemon.client, "/p", "docs/api"))).toBe(true);
+    expect(await run(isFolder(daemon.client, "/p", "docs/a.md"))).toBe(false);
+    expect(await run(isFolder(daemon.client, "/p", "docs/nope"))).toBe(false);
+    expect(daemon.calls.at(-1)).toEqual({ method: "fs.list", params: { path: "/p/docs" } });
   });
 });
 

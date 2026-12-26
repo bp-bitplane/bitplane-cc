@@ -17,8 +17,16 @@ import type {
 import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
+import {
+  type FileTarget,
+  isFolder,
+  loadFileContents,
+  loadFileDiff,
+  loadFileText,
+} from "../file-tab/fileContents";
 import { makeAttachments } from "./Attachments";
 import { backoffDelay } from "./backoff";
+import type { FileRef } from "./fileTabs";
 import { makePlaneTools } from "./PlaneTools";
 
 // What a daemon holds; each collection is undefined until its first list loads.
@@ -298,6 +306,19 @@ export const makeDaemonState = (hostId: string) =>
 
     const dismissJob = (job: string) => connected((daemon) => daemon.job.dismiss({ job }));
 
+    // A file tab's reads; see fileContents.
+    const fileDiff = (target: FileTarget, file: FileRef, force: boolean) =>
+      connected((daemon) => loadFileDiff(daemon, target, file, { force }));
+
+    const fileText = (root: string, path: string) =>
+      connected((daemon) => loadFileText(daemon, root, path));
+
+    const fileContents = (target: FileTarget, file: FileRef) =>
+      connected((daemon) => loadFileContents(daemon, target, file));
+
+    const fileIsFolder = (root: string, path: string) =>
+      connected((daemon) => isFolder(daemon, root, path));
+
     return {
       ref,
       attachments,
@@ -315,6 +336,10 @@ export const makeDaemonState = (hostId: string) =>
       watchJob,
       cancelJob,
       dismissJob,
+      fileDiff,
+      fileText,
+      fileContents,
+      fileIsFolder,
     };
   });
 

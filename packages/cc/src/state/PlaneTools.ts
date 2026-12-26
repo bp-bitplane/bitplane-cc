@@ -56,6 +56,9 @@ export interface PlaneToolsData {
 
 export type PlaneTools = Effect.Success<typeof makePlaneTools>;
 
+// The target's member repos, at absolute paths.
+export const repoPaths = (target: ToolTarget) => target.members.map((m) => join(target.root, m));
+
 // The shown plane's git status and folder listings on one host, kept current
 // by watches that every connection sends again.
 export const makePlaneTools = Effect.gen(function* () {
@@ -299,8 +302,6 @@ const empty = (target: ToolTarget | null, expanded?: readonly string[] | null): 
   files: { listings: new Map(), error: null, errors: new Map(), expanded: expanded ?? undefined },
   fileVersions: new Map(),
 });
-
-const repoPaths = (target: ToolTarget) => target.members.map((m) => join(target.root, m));
 
 // A repo is named by its path in the plane, or by its folder when it's the root or outside.
 const toRepo = (root: string, repo: GitRepo): Repo => ({

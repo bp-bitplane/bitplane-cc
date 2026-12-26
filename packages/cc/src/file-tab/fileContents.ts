@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import type { DaemonClient } from "../clients/DaemonClient";
 import { RpcError } from "../clients/RpcClient";
 import type { CallError } from "../clients/rpcMethods";
-import type { FileTabMode } from "../state/fileTabs";
+import type { FileRef, FileTabMode } from "../state/fileTabs";
 
 // The calls on a daemon connection that file tabs read with.
 export interface FileContentsClient {
@@ -13,12 +13,14 @@ export interface FileContentsClient {
 }
 
 // The plane a file tab reads from: its root, and its member repos at absolute paths with
-// their last git status; null is not a repo, undefined not known yet.
+// their last git status; null is not a repo, undefined not known, with `error` when git
+// status failed.
 export interface FileTarget {
   readonly root: string;
   readonly repos: ReadonlyArray<{
     readonly path: string;
     readonly status: GitStatus | null | undefined;
+    readonly error?: string;
   }>;
 }
 
@@ -56,13 +58,11 @@ export type Side =
 // Past this on either side, a file is a placeholder instead of a diff.
 export const MAX_FILE_BYTES = 1_000_000;
 
-// What a file tab of `path` (plane-relative) in `mode` shows. `force` reads past
-// MAX_FILE_BYTES ("Show anyway").
+// What a file tab of `file` shows. `force` reads past MAX_FILE_BYTES ("Show anyway").
 export const loadFileDiff = (
   client: FileContentsClient,
   target: FileTarget,
-  path: string,
-  mode: FileTabMode,
+  { path, mode }: FileRef,
   { force = false }: { readonly force?: boolean } = {},
 ): Effect.Effect<FileDiff, FileUnreadable> =>
   Effect.gen(function* () {
@@ -101,8 +101,7 @@ export const loadFileText = (
 export const loadFileContents = (
   client: FileContentsClient,
   target: FileTarget,
-  path: string,
-  mode: FileTabMode,
+  { path, mode }: FileRef,
 ): Effect.Effect<FileContents, FileUnreadable> =>
   Effect.gen(function* () {
     const located = yield* locate(client, target, path);
@@ -115,6 +114,20 @@ export const loadFileContents = (
     const change = changeOf(located.repo, mode) ?? { oldPath: located.repo.path, untracked: false };
     const [old, next] = yield* sides(client, located.path, located.repo, change, mode, null);
     return { old: textOf(old), new: textOf(next) };
+  });
+
+// Whether the plane path names a folder, by its parent's listing.
+export const isFolder = (
+  client: FileContentsClient,
+  root: string,
+  path: string,
+): Effect.Effect<boolean, FileUnreadable> =>
+  Effect.gen(function* () {
+    const absolute = yield* planePath(root, path);
+    const folder = absolute.slice(0, absolute.lastIndexOf("/"));
+    const name = absolute.slice(folder.length + 1);
+    const listed = yield* client.fs.list({ path: folder }).pipe(Effect.mapError(describe(path)));
+    return listed.entries.some((entry) => entry.name === name && entry.kind === "directory");
   });
 
 // `old` at `oldPath` against `new` at `newPath`, both relative to their repo;
@@ -203,7 +216,8 @@ const locate = (client: FileContentsClient, target: FileTarget, path: string) =>
     }
     if (owner.status === undefined) {
       const name = owner.path.slice(target.root.replace(/\/$/, "").length + 1) || owner.path;
-      return yield* new FileUnreadable({ message: `git status of ${name} isn't known yet` });
+      const message = owner.error ?? `git status of ${name} isn't known yet`;
+      return yield* new FileUnreadable({ message });
     }
     const repo: RepoFile = {
       dir: owner.path,

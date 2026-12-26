@@ -213,12 +213,17 @@ function hostFn<P extends object, A, E>(
   call: (daemon: DaemonState, params: P) => Effect.Effect<A, E>,
 ) {
   return runtime.fn(({ hostId, ...params }: { readonly hostId: string } & P) =>
-    DaemonStates.use(({ state }) =>
-      Effect.gen(function* () {
-        const daemon = (yield* SubscriptionRef.get(state)).get(hostId);
-        if (daemon === undefined) return yield* new NotConnected({ hostId });
-        return yield* call(daemon, params as unknown as P);
-      }),
-    ),
+    onHost(hostId, (daemon) => call(daemon, params as unknown as P)),
   );
 }
+
+// Runs `call` on the host's daemon state, or fails with NotConnected while DaemonStates
+// holds none.
+export const onHost = <A, E>(hostId: string, call: (daemon: DaemonState) => Effect.Effect<A, E>) =>
+  DaemonStates.use(({ state }) =>
+    Effect.gen(function* () {
+      const daemon = (yield* SubscriptionRef.get(state)).get(hostId);
+      if (daemon === undefined) return yield* new NotConnected({ hostId });
+      return yield* call(daemon);
+    }),
+  );
