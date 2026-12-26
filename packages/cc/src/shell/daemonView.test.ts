@@ -51,7 +51,11 @@ it("groups sessions by root, in creation order, until the planes load", () => {
   const view = daemonView(
     loaded([
       session("s3", 3, { plane: "feat", root: "/planes/feat", name: "tests" }),
-      session("s1", 1, { plane: "feat", root: "/planes/feat", agent: { kind: "claude" } }),
+      session("s1", 1, {
+        plane: "feat",
+        root: "/planes/feat",
+        agent: { kind: "claude", agentSession: null },
+      }),
       session("s2", 2, { foreground: "vim" }),
     ]),
   );
@@ -134,8 +138,8 @@ it("badges an agent tab with its live agent's state, else its last one's", () =>
   const view = daemonView(
     loaded(
       [
-        session("s1", 1, { agent: { kind: "claude" } }),
-        session("s2", 2, { agent: { kind: "claude" } }),
+        session("s1", 1, { agent: { kind: "claude", agentSession: null } }),
+        session("s2", 2, { agent: { kind: "claude", agentSession: null } }),
       ],
       undefined,
       [

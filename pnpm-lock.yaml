@@ -292,8 +292,8 @@ importers:
   packages/cc:
     dependencies:
       '@bitplane/protocol':
-        specifier: github:bp-bitplane/bitplane-protocol#ff94d0c94f2605e8f6c923f890fa3274c036e07f&path:/ts
-        version: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts(effect@4.2.2)
+        specifier: github:bp-bitplane/bitplane-protocol#e20f31b057e9943ed55f17db17aa64b0665cc602&path:/ts
+        version: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/e20f31b057e9943ed55f17db17aa64b0665cc602#path:/ts(effect@4.2.2)
       '@bitplane/ui':
         specifier: workspace:*
         version: link:../ui
@@ -1297,8 +1297,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts':
-    resolution: {gitHosted: true, integrity: sha512-C2tkFZ3z3wLS9HYsrBK2pBIVTitNKm9UzMTh1YfBbS8Etaw87yZqME12ijPYlcTKcnbdsSFkCZ+SCiMp8HQw3Q==, path: /ts, tarball: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f}
+  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/e20f31b057e9943ed55f17db17aa64b0665cc602#path:/ts':
+    resolution: {gitHosted: true, integrity: sha512-h68gX41a3BbWWodmCnEW33nhXOKUPcJ22NV8Dk5PFO8Svi5MuNVhdcvOgugqMgHp0L1A3KxYFdtWlouo4A4MVg==, path: /ts, tarball: https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/e20f31b057e9943ed55f17db17aa64b0665cc602}
     version: 0.1.0
     engines: {node: '>=26'}
     peerDependencies:
@@ -8614,7 +8614,7 @@ snapshots:
   '@biomejs/cli-win32-x64@2.5.15':
     optional: true
 
-  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/ff94d0c94f2605e8f6c923f890fa3274c036e07f#path:/ts(effect@4.2.2)':
+  '@bitplane/protocol@https://codeload.github.com/bp-bitplane/bitplane-protocol/tar.gz/e20f31b057e9943ed55f17db17aa64b0665cc602#path:/ts(effect@4.2.2)':
     optionalDependencies:
       effect: 4.2.2
 

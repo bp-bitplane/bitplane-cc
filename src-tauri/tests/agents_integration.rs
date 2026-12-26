@@ -140,6 +140,7 @@ async fn a_claude_terminal_follows_its_agent_and_resumes_after_it_exits() {
         .wait_for_session(&tab, |s| s.status == SessionStatus::Exited { code: 0 })
         .await;
     assert_eq!(exited.agent.as_deref(), Some("claude"));
+    assert_eq!(exited.agent_session.as_deref(), Some("agent-1"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(cc.sessions.list().len(), 1);
     assert!(cc.events().iter().any(|e| e.agent_session == "agent-1"));
@@ -242,6 +243,7 @@ async fn a_claude_terminal_that_cannot_launch_keeps_its_tab_and_retries() {
         })
         .await;
     assert_eq!(failed.agent.as_deref(), Some("claude"));
+    assert_eq!(failed.agent_session, None);
     // The failed launch makes the daemon broadcast `agent.kind.changed`.
     let unavailable = cc
         .wait_for_kinds(|kinds| kinds.iter().any(|k| !k.available))
