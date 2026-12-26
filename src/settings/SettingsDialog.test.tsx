@@ -353,6 +353,8 @@ describe("Settings dialog", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "PATH value" }), "/opt/x:{Enter}");
     await waitFor(() => expect(command).toHaveAttribute("placeholder", "/opt/x/claude"));
 
+    // Enter removed the focused input, so the dialog takes the focus back in the next frame.
+    await act(() => new Promise(requestAnimationFrame));
     await userEvent.type(command, "claude");
     expect(screen.getByText(/Must be an absolute path/)).toBeInTheDocument();
   });
