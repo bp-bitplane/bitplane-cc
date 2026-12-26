@@ -2,7 +2,7 @@ import type { FsEntry } from "@bitplane/protocol/schema";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import type { FileTab } from "../state/fileTabs";
+import type { FileRef } from "../state/fileTabs";
 import type { FilesData, PlaneToolsData, Repo } from "../state/PlaneTools";
 import type { Tool } from "../state/UiState";
 import { repo } from "../test/tools";
@@ -269,7 +269,7 @@ function show({
   files?: Partial<FilesData>;
   planeId?: string;
   view?: ToolPanelView;
-  activeFileTab?: FileTab;
+  activeFileTab?: FileRef;
   collapsed?: ReadonlySet<string>;
 }) {
   const actions = {

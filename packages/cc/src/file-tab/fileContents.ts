@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import type { DaemonClient } from "../clients/DaemonClient";
 import { RpcError } from "../clients/RpcClient";
 import type { CallError } from "../clients/rpcMethods";
+import type { FileTabMode } from "../state/fileTabs";
 
 // The calls on a daemon connection that file tabs read with.
 export interface FileContentsClient {
@@ -25,10 +26,6 @@ export interface FileTarget {
 export class FileUnreadable extends Schema.TaggedError<FileUnreadable>()("FileUnreadable", {
   message: Schema.String,
 }) {}
-
-// What a file tab compares: `index` is HEAD↔index, `worktree` index↔worktree (both from
-// Source control), and `file` HEAD↔worktree, plain when unchanged.
-export type FileTabMode = "index" | "worktree" | "file";
 
 export type FileDiff =
   | { readonly kind: "diff"; readonly patch: string }

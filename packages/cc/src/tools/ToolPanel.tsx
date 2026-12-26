@@ -2,7 +2,7 @@ import { IconButton } from "@bitplane/ui";
 import { EmptyState, PanelHeader } from "@bitplane/ui/patterns";
 import { ChevronsDownUp, ChevronsUpDown, RefreshCw } from "lucide-react";
 import { labelFor, type Platform } from "../keymap";
-import type { FileTab } from "../state/fileTabs";
+import type { FileRef } from "../state/fileTabs";
 import type { PlaneToolsData } from "../state/PlaneTools";
 import { MAX_TOOL_PANEL_WIDTH, MIN_TOOL_PANEL_WIDTH, type Tool } from "../state/UiState";
 import { Files } from "./files/Files";
@@ -13,7 +13,7 @@ import { TOOL_LABELS } from "./tools";
 
 export interface ToolPanelActions {
   onResize?: (width: number) => void;
-  onOpenFile?: (tab: FileTab) => void;
+  onOpenFile?: (tab: FileRef) => void;
   onFilesExpanded?: (expanded: readonly string[]) => void;
   onRefresh?: (tool: Tool) => void;
   onCollapsedChange?: (collapsed: ReadonlySet<string>) => void;
@@ -34,7 +34,7 @@ export function ToolPanel({
   view: ToolPanelView;
   // The host's tool data; it shows `view.target` once `data.target` is that plane.
   data: PlaneToolsData | undefined;
-  activeFileTab: FileTab | undefined;
+  activeFileTab: FileRef | undefined;
   // Repo paths whose Source control sections are collapsed.
   collapsed?: ReadonlySet<string>;
   platform: Platform;

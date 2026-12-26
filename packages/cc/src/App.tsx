@@ -9,7 +9,6 @@ import {
   collapsedReposAtom,
   daemonStatesAtom,
   dismissJobAtom,
-  fileTabsAtom,
   gatewayStateAtom,
   openSessionAtom,
   planeToolsAtom,
@@ -29,6 +28,7 @@ import {
   setToolPanelWidthAtom,
   showPlaneToolsAtom,
   uiStateAtom,
+  updateFileTabsAtom,
   watchJobAtom,
 } from "./app/atoms";
 import { gatewayUrl } from "./app/gatewayUrl";
@@ -56,6 +56,7 @@ import type { DaemonStateData } from "./state/DaemonState";
 import {
   activateFileTab,
   closeFileTab,
+  type FileTabs,
   fileTabKey,
   openFileTab,
   type PlaneFileTabs,
@@ -94,7 +95,8 @@ export function App() {
   const refreshFiles = useAtomSet(refreshFilesAtom);
   const setToolPanel = useAtomSet(setToolPanelAtom);
   const setToolPanelWidth = useAtomSet(setToolPanelWidthAtom);
-  const [fileTabs, setFileTabs] = useAtom(fileTabsAtom);
+  const updateFileTabs = useAtomSet(updateFileTabsAtom);
+  const setFileTabs = (update: (tabs: FileTabs) => FileTabs) => updateFileTabs({ update });
   const [collapsedRepos, setCollapsedRepos] = useAtom(collapsedReposAtom);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const closeDialog = () => setDialog(null);
@@ -108,7 +110,7 @@ export function App() {
       AsyncResult.isSuccess(result) ? result.value : undefined,
     ]),
   );
-  const planeTabs = ui.selected ? planeFileTabs(fileTabs, ui.selected) : NO_FILE_TABS;
+  const planeTabs = ui.selected ? planeFileTabs(ui.fileTabs, ui.selected) : NO_FILE_TABS;
   const currentFileTab = planeTabs.tabs.find((t) => fileTabKey(t) === planeTabs.active);
   const listedMain = mainView({ gateway, daemons, selected: ui.selected });
   // A plane with file tabs but no sessions shows its tab bar.

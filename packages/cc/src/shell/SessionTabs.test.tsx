@@ -171,8 +171,8 @@ it("can't open a session in a host it isn't connected to", () => {
 describe("file tabs", () => {
   const files = (active: string | null): PlaneFileTabs => ({
     tabs: [
-      { path: "src/app.ts", mode: "worktree" },
-      { path: "README.md", mode: "file" },
+      { path: "src/app.ts", mode: "worktree", pinned: true },
+      { path: "README.md", mode: "file", pinned: true },
     ],
     active,
   });

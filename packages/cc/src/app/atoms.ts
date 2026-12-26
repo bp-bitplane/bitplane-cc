@@ -4,7 +4,13 @@ import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
 import type { FileTabs } from "../state/fileTabs";
 import { GatewayState } from "../state/GatewayState";
-import { type SelectedPlane, type Tool, UiState, type UiStateData } from "../state/UiState";
+import {
+  type DiffStyle,
+  type SelectedPlane,
+  type Tool,
+  UiState,
+  type UiStateData,
+} from "../state/UiState";
 import { makeAppLayer } from "./AppLayer";
 
 export const runtime = Atom.runtime(makeAppLayer());
@@ -157,8 +163,11 @@ export const collapsedReposAtom = Atom.make<ReadonlySet<string>>(new Set<string>
   Atom.keepAlive,
 );
 
-// The tool panel's file tabs, kept in memory only.
-export const fileTabsAtom = Atom.make<FileTabs>(new Map()).pipe(Atom.keepAlive);
+// Which file tabs show their Markdown rendered or as source, by host, plane and tab key;
+// kept in memory only. A tab without an entry shows a plain Markdown file rendered.
+export const markdownPreviewAtom = Atom.make<ReadonlyMap<string, boolean>>(new Map()).pipe(
+  Atom.keepAlive,
+);
 
 export const uiStateAtom = runtime.subscriptionRef(UiState.use((ui) => Effect.succeed(ui.ref)));
 
@@ -182,6 +191,16 @@ export const setSidebarViewAtom = runtime.fn((view: UiStateData["sidebarView"]) 
 export const setToolPanelAtom = runtime.fn(
   (panel: { readonly open: boolean; readonly tool: Tool }) =>
     UiState.use((ui) => ui.setToolPanel(panel)),
+);
+
+// Takes `{ update }`: a bare function would be taken for a setter's updater.
+export const updateFileTabsAtom = runtime.fn(
+  ({ update }: { readonly update: (tabs: FileTabs) => FileTabs }) =>
+    UiState.use((ui) => ui.updateFileTabs(update)),
+);
+
+export const setDiffStyleAtom = runtime.fn((style: DiffStyle) =>
+  UiState.use((ui) => ui.setDiffStyle(style)),
 );
 
 export const setToolPanelWidthAtom = runtime.fn((width: number) =>
