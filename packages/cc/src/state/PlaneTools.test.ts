@@ -451,6 +451,40 @@ describe("open file tabs", () => {
   });
 });
 
+it("bumps a file's version only once its repo's new status is in", async () => {
+  const seen = await run(
+    Effect.gen(function* () {
+      const { tools, daemon } = yield* connected({ dirs: { "/planes/p": [] } });
+      yield* tools.show({ ...PLANE, files: ["repos/web/b.ts"] });
+      yield* settle;
+      const states: Array<{ version: number; untracked: readonly string[] }> = [];
+      yield* Effect.forkScoped(
+        Stream.runForEach(SubscriptionRef.changes(tools.ref), (data) =>
+          Effect.sync(() => {
+            const web =
+              data.sourceControl.kind === "ready" ? data.sourceControl.repos[1] : undefined;
+            const untracked = web?.state.kind === "ready" ? web.state.status.untracked : [];
+            states.push({ version: data.fileVersions.get("repos/web/b.ts") ?? 0, untracked });
+          }),
+        ),
+      );
+      yield* settle;
+      const before = states.at(-1)?.version ?? 0;
+      const dirty = { ...CLEAN, untracked: ["b.ts"] };
+      yield* daemon.gitChanged({
+        path: "/planes/p/repos/web",
+        status: dirty,
+        gone: false,
+        error: null,
+      });
+      return states.filter((state) => state.version > before);
+    }),
+  );
+
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((state) => state.untracked.includes("b.ts"))).toBe(true);
+});
+
 // PlaneTools on one connection to a fake daemon.
 const connected = (options: FakeOptions = {}) =>
   Effect.gen(function* () {

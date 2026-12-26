@@ -117,6 +117,7 @@ export const makePlaneTools = Effect.gen(function* () {
           });
           return { ...data, sourceControl: { kind: "ready", repos } };
         });
+        yield* bump(() => true);
       }
       // Watched after a failure too: the repos' next change reads the status again.
       yield* quiet(c.client.git.watch({ paths }));
@@ -182,7 +183,6 @@ export const makePlaneTools = Effect.gen(function* () {
 
   const load = (c: Connection) =>
     Effect.gen(function* () {
-      yield* bump(() => true);
       yield* Effect.forkIn(readGit(c, generation), c.scope);
       yield* listWanted(c, true);
       yield* sendFsWatch(c);
@@ -194,13 +194,15 @@ export const makePlaneTools = Effect.gen(function* () {
       const data = yield* current();
       if (!data.target) return;
       const root = data.target.root;
-      yield* bump((path) => join(root, path).startsWith(`${repo.path}/`));
+      const touched = (path: string) => join(root, path).startsWith(`${repo.path}/`);
       if (data.sourceControl.kind === "error") return yield* readGit(c);
       if (data.sourceControl.kind !== "ready") return;
       const repos = data.sourceControl.repos.map((r) =>
         r.path === repo.path ? toRepo(root, repo) : r,
       );
       yield* update((d) => ({ ...d, sourceControl: { kind: "ready", repos } }));
+      // Only once the status it brings is in, so file tabs read against it.
+      yield* bump(touched);
     });
 
   const onFsChanged = (c: Connection, event: FsChanged) =>

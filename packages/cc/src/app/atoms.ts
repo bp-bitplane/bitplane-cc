@@ -2,7 +2,7 @@ import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
-import type { FileTabs } from "../state/fileTabs";
+import type { FileTabs, MarkdownPreviews } from "../state/fileTabs";
 import { GatewayState } from "../state/GatewayState";
 import {
   type DiffStyle,
@@ -163,11 +163,8 @@ export const collapsedReposAtom = Atom.make<ReadonlySet<string>>(new Set<string>
   Atom.keepAlive,
 );
 
-// Which file tabs show their Markdown rendered or as source, by host, plane and tab key;
-// kept in memory only. A tab without an entry shows a plain Markdown file rendered.
-export const markdownPreviewAtom = Atom.make<ReadonlyMap<string, boolean>>(new Map()).pipe(
-  Atom.keepAlive,
-);
+// Which file tabs show their Markdown rendered or as source, kept in memory only.
+export const markdownPreviewAtom = Atom.make<MarkdownPreviews>({}).pipe(Atom.keepAlive);
 
 export const uiStateAtom = runtime.subscriptionRef(UiState.use((ui) => Effect.succeed(ui.ref)));
 

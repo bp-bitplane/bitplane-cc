@@ -10,6 +10,7 @@ import {
   daemonStatesAtom,
   dismissJobAtom,
   gatewayStateAtom,
+  markdownPreviewAtom,
   openSessionAtom,
   planeToolsAtom,
   refreshFilesAtom,
@@ -21,6 +22,7 @@ import {
   selectPlaneAtom,
   sessionBusyAtom,
   setActiveTabAtom,
+  setDiffStyleAtom,
   setFilesExpandedAtom,
   setHostFilterAtom,
   setSidebarViewAtom,
@@ -36,6 +38,8 @@ import { Dialogs } from "./dialogs/Dialogs";
 import type { DialogState } from "./dialogs/dialogState";
 import { type PaletteAction, paletteView } from "./dialogs/paletteView";
 import { useCreatePlane } from "./dialogs/useCreatePlane";
+import { fileTargetOf } from "./file-tab/fileTarget";
+import { useFileReader } from "./file-tab/useFileReader";
 import { detectPlatform } from "./keymap";
 import { bannersView } from "./shell/bannersView";
 import { daemonView, type PlaneView } from "./shell/daemonView";
@@ -58,9 +62,13 @@ import {
   closeFileTab,
   type FileTabs,
   fileTabKey,
+  keepOpenPreviews,
+  markdownPreviewOf,
   openFileTab,
   type PlaneFileTabs,
+  pinFileTab,
   planeFileTabs,
+  setMarkdownPreview,
 } from "./state/fileTabs";
 import { DEFAULT_UI_STATE, type SelectedPlane, type Tool } from "./state/UiState";
 import { toolPanelView } from "./tools/toolPanelView";
@@ -97,6 +105,7 @@ export function App() {
   const setToolPanelWidth = useAtomSet(setToolPanelWidthAtom);
   const updateFileTabs = useAtomSet(updateFileTabsAtom);
   const setFileTabs = (update: (tabs: FileTabs) => FileTabs) => updateFileTabs({ update });
+  const setDiffStyle = useAtomSet(setDiffStyleAtom);
   const [collapsedRepos, setCollapsedRepos] = useAtom(collapsedReposAtom);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const closeDialog = () => setDialog(null);
@@ -144,6 +153,21 @@ export function App() {
       ? { ...toolView.target, files: [...new Set(fileTabPaths)] }
       : null;
   useShownPlaneTools(selected?.hostId, toolTarget, toolsData, showPlaneTools);
+  // Data of another plane, until the selected one's arrives, isn't read against.
+  const shownTools = toolsData?.target?.planeId === selected?.planeId ? toolsData : undefined;
+  const fileReader = useFileReader(selected?.hostId, fileTargetOf(shownTools));
+  const [markdownPreviews, setMarkdownPreviews] = useAtom(markdownPreviewAtom);
+  useEffect(() => {
+    setMarkdownPreviews((previews) => keepOpenPreviews(previews, ui.fileTabs));
+  }, [ui.fileTabs, setMarkdownPreviews]);
+  const fileTab = currentFileTab && {
+    reader: fileReader,
+    version: shownTools?.fileVersions.get(currentFileTab.path) ?? 0,
+    diffStyle: ui.diffStyle,
+    preview: selected
+      ? markdownPreviewOf(markdownPreviews, selected, fileTabKey(currentFileTab))
+      : undefined,
+  };
 
   const creates = useCreatePlane({ daemons, hosts, selected, dialog, setDialog });
 
@@ -294,6 +318,7 @@ export function App() {
         platform={platform}
         terminals={{ live: liveSessions(daemons), attachments }}
         fileTabs={planeTabs}
+        fileTab={fileTab}
         tools={{
           open: ui.toolPanelOpen,
           tool: ui.activeTool,
@@ -332,6 +357,11 @@ export function App() {
           onSelectFileTab: (key) =>
             selected && setFileTabs((tabs) => activateFileTab(tabs, selected, key)),
           onCloseFileTab: closeFile,
+          onPinFileTab: (key) => selected && setFileTabs((tabs) => pinFileTab(tabs, selected, key)),
+          onDiffStyleChange: setDiffStyle,
+          onFilePreviewChange: (key, preview) =>
+            selected &&
+            setMarkdownPreviews((previews) => setMarkdownPreview(previews, selected, key, preview)),
           onCloseSession: requestClose,
           onRenameSession: (hostId, session, name) =>
             renameSession({ hostId, session, name }).then(report("Couldn't rename the session")),

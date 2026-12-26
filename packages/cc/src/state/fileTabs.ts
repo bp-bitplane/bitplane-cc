@@ -72,6 +72,45 @@ export const closeFileTab = (tabs: FileTabs, plane: PlaneRef, key: string): File
   return put(tabs, plane, { tabs: rest, active: next ? fileTabKey(next) : null });
 };
 
+// Host id → plane id → file tab key → whether that tab shows its Markdown rendered (true)
+// or as source (false); a tab without an entry shows a plain Markdown file rendered.
+export type MarkdownPreviews = Readonly<
+  Record<string, Readonly<Record<string, Readonly<Record<string, boolean>>>>>
+>;
+
+export const markdownPreviewOf = (
+  previews: MarkdownPreviews,
+  { hostId, planeId }: PlaneRef,
+  key: string,
+): boolean | undefined => previews[hostId]?.[planeId]?.[key];
+
+export const setMarkdownPreview = (
+  previews: MarkdownPreviews,
+  { hostId, planeId }: PlaneRef,
+  key: string,
+  preview: boolean,
+): MarkdownPreviews => {
+  const planes = previews[hostId] ?? {};
+  const plane = { ...planes[planeId], [key]: preview };
+  return { ...previews, [hostId]: { ...planes, [planeId]: plane } };
+};
+
+// Only the choices of tabs still open in `tabs`; `previews` itself when none is dropped.
+export const keepOpenPreviews = (previews: MarkdownPreviews, tabs: FileTabs): MarkdownPreviews => {
+  let dropped = false;
+  let kept: MarkdownPreviews = {};
+  for (const [hostId, planes] of Object.entries(previews)) {
+    for (const [planeId, plane] of Object.entries(planes)) {
+      const open = new Set(planeFileTabs(tabs, { hostId, planeId }).tabs.map(fileTabKey));
+      for (const [key, preview] of Object.entries(plane)) {
+        if (open.has(key)) kept = setMarkdownPreview(kept, { hostId, planeId }, key, preview);
+        else dropped = true;
+      }
+    }
+  }
+  return dropped ? kept : previews;
+};
+
 // What a file tab is called: its file's name, and which side of a change it shows.
 export function fileTabTitle(tab: FileRef): string {
   const name = baseName(tab.path);

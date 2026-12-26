@@ -6,10 +6,13 @@ import {
   type FileTabs,
   fileTabTitle,
   folderSuffixes,
+  keepOpenPreviews,
+  markdownPreviewOf,
   openFileTab,
   pinFileTab,
   planeFileTabs,
   resolvePlaneLink,
+  setMarkdownPreview,
 } from "./fileTabs";
 
 const PLANE = { hostId: "box", planeId: "feat" };
@@ -173,3 +176,29 @@ const pinned = (tabs: FileTabs, path: string) =>
 
 const keys = (tabs: FileTabs) =>
   planeFileTabs(tabs, PLANE).tabs.map((t) => `${t.mode}:${t.path}${t.pinned ? "!" : ""}`);
+
+describe("Markdown previews", () => {
+  it("keeps a tab's choice by its host and plane", () => {
+    const other = { hostId: "box", planeId: "main" };
+    const previews = setMarkdownPreview({}, PLANE, "file:README.md", false);
+
+    expect(markdownPreviewOf(previews, PLANE, "file:README.md")).toBe(false);
+    expect(markdownPreviewOf(previews, other, "file:README.md")).toBeUndefined();
+  });
+
+  it("forgets the choices of tabs no longer open, and keeps the rest", () => {
+    let tabs = openFileTab({}, PLANE, { path: "README.md", mode: "file" });
+    tabs = pinFileTab(tabs, PLANE, "file:README.md");
+    tabs = openFileTab(tabs, PLANE, { path: "docs/a.md", mode: "file" });
+    let previews = setMarkdownPreview({}, PLANE, "file:README.md", false);
+    previews = setMarkdownPreview(previews, PLANE, "file:docs/a.md", true);
+    tabs = openFileTab(tabs, PLANE, { path: "docs/b.md", mode: "file" });
+
+    const kept = keepOpenPreviews(previews, tabs);
+
+    expect(markdownPreviewOf(kept, PLANE, "file:README.md")).toBe(false);
+    expect(markdownPreviewOf(kept, PLANE, "file:docs/a.md")).toBeUndefined();
+    expect(keepOpenPreviews(kept, tabs)).toBe(kept);
+    expect(keepOpenPreviews(kept, {})).toEqual({});
+  });
+});
