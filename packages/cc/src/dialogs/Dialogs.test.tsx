@@ -1,14 +1,16 @@
+import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DaemonView, PlaneView } from "../shell/daemonView";
 import { hostsView } from "../shell/sidebarView";
 import { daemonData, host } from "../test/daemonData";
+import { GATEWAY_HELLO } from "../test/fakeWebSocket";
 import { type DialogActions, Dialogs } from "./Dialogs";
 import type { DialogState } from "./dialogState";
 import { paletteView } from "./paletteView";
 
 const url = "ws://127.0.0.1:7422";
 
-describe("the Palette", () => {
+describe("the Palette (Palette (⌘P))", () => {
   it("switches to a plane, filtered by substring", async () => {
     const actions = { onClose: vi.fn(), onPalette: vi.fn() };
     show({ kind: "palette" }, actions);
@@ -38,7 +40,7 @@ describe("the Palette", () => {
   });
 });
 
-describe("the Launcher", () => {
+describe("the Launcher (Launcher (⌘T))", () => {
   it("starts what's picked in its plane", async () => {
     const actions = { onClose: vi.fn(), onStart: vi.fn() };
     show({ kind: "launcher", hostId: "local", planeId: "feat" }, actions);
@@ -63,7 +65,7 @@ describe("the Launcher", () => {
   });
 });
 
-it("shows the post-create log of the job, with what the cap dropped", () => {
+it("shows the post-create log of the job, with what the cap dropped (Post-create log)", () => {
   const actions = { onClose: vi.fn() };
   show({ kind: "createLog", hostId: "local", planeId: "feat", job: "j1" }, actions, {
     jobLog: { job: "j1", lines: ["pnpm install", "exit 1"], dropped: 3 },
@@ -77,7 +79,7 @@ it("shows the post-create log of the job, with what the cap dropped", () => {
   expect(actions.onClose).toHaveBeenCalled();
 });
 
-describe("closing a busy session", () => {
+describe("closing a busy session (Close session?)", () => {
   const dialog = {
     kind: "closeSession",
     hostId: "local",
@@ -107,7 +109,7 @@ describe("closing a busy session", () => {
   });
 });
 
-describe("restarting the session daemon", () => {
+describe("restarting the session daemon (Restart the session daemon?)", () => {
   it("lists the sessions that end, and restarts only once confirmed", () => {
     const actions = { onClose: vi.fn(), onRestartHost: vi.fn() };
     show({ kind: "confirmRestart", hostId: "local" }, actions);
@@ -123,7 +125,7 @@ describe("restarting the session daemon", () => {
   });
 });
 
-describe("the session daemon info", () => {
+describe("the session daemon info (Session daemon info)", () => {
   it("shows the gateway, the daemon, its status and its last hello reply", () => {
     show({ kind: "daemonInfo", hostId: "local" });
 
@@ -137,12 +139,22 @@ describe("the session daemon info", () => {
     expect(hello).toHaveTextContent('"protocolVersion": 1');
   });
 
+  it("shows the gateway's last hello reply", () => {
+    show({ kind: "daemonInfo", hostId: "local" }, undefined, undefined, GATEWAY_HELLO);
+
+    const dialog = screen.getByRole("dialog", { name: "Session daemon" });
+    const reply = within(dialog).getByText("Last gateway.hello reply").nextElementSibling;
+    expect(reply).toHaveTextContent('"daemonVersion": "0.1.0"');
+    expect(reply).toHaveTextContent('"name": "bpg-server"');
+  });
+
   it("says what it doesn't know before the first hello", () => {
     show({ kind: "daemonInfo", hostId: "local" }, undefined, { hello: undefined });
 
     const dialog = screen.getByRole("dialog", { name: "Session daemon" });
     expect(within(dialog).getByText("Daemon").nextElementSibling).toHaveTextContent("unknown");
     expect(within(dialog).getByText("No hello reply yet.")).toBeInTheDocument();
+    expect(within(dialog).getByText("No gateway hello yet.")).toBeInTheDocument();
   });
 });
 
@@ -175,11 +187,12 @@ function show(
   dialog: DialogState,
   actions: Partial<DialogActions> = {},
   state: Partial<ReturnType<typeof daemonData>> = {},
+  gatewayHello?: GatewayHelloResult,
 ) {
   const data = { ...daemonData(), ...state };
   const states = new Map([["local", data]]);
   const hosts = hostsView({
-    gateway: { hosts: [host("local")], error: undefined },
+    gateway: { hosts: [host("local")], error: undefined, hello: gatewayHello },
     daemons: states,
     filter: null,
   });
@@ -199,6 +212,7 @@ function show(
       daemons={daemons}
       states={states}
       gatewayUrl={url}
+      gatewayHello={gatewayHello}
       platform="mac"
       actions={{ onClose: vi.fn(), loadProjects: async () => noProjects, ...actions }}
     />,

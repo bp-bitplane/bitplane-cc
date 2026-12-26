@@ -1,14 +1,16 @@
-import type { GatewayHost } from "@bitplane/protocol/schema";
+import type { GatewayHelloResult, GatewayHost } from "@bitplane/protocol/schema";
 import { Context, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "effect";
 import { type GatewayClient, makeGatewayClient } from "../clients/GatewayClient";
 import { ConnectionLost } from "../clients/RpcClient";
 import type { CallError } from "../clients/rpcMethods";
-import { backoffDelay } from "./backoff";
+import { makeBackoff } from "./backoff";
 
 export type GatewayStateData = {
   hosts: readonly GatewayHost[] | undefined;
   // Why the last connection failed or dropped; cleared once the hosts load again.
   error: string | undefined;
+  // The last connection's `gateway.hello` reply; kept while it reconnects.
+  hello: GatewayHelloResult | undefined;
 };
 
 // The gateway isn't connected right now.
@@ -23,6 +25,8 @@ export class GatewayState extends Context.Service<
     ref: SubscriptionRef.SubscriptionRef<GatewayStateData>;
     // Restarts a gateway-run host's daemon; its status follows in `ref`.
     restartHost: (hostId: string) => Effect.Effect<void, CallError | GatewayNotConnected>;
+    // Ends the wait before the next reconnect, and the backoff with it.
+    retryNow: Effect.Effect<void>;
   }
 >()("bitplane/GatewayState") {}
 
@@ -32,6 +36,7 @@ export const DefaultGatewayState = Layer.effect(
     const ref = yield* SubscriptionRef.make<GatewayStateData>({
       hosts: undefined,
       error: undefined,
+      hello: undefined,
     });
     const updateHosts = (hosts: readonly GatewayHost[]) =>
       SubscriptionRef.update(ref, (s) => ({ ...s, hosts, error: undefined }));
@@ -39,21 +44,22 @@ export const DefaultGatewayState = Layer.effect(
     // The current connection's client, for calls.
     const client = yield* Ref.make<GatewayClient | undefined>(undefined);
 
-    // Failures and drops since the hosts last loaded.
-    const attempts = yield* Ref.make(0);
+    // Counts failures and drops since the hosts last loaded.
+    const backoff = yield* makeBackoff;
 
     // One pass per connection; its scope closes the connection when the pass ends.
     const pass = Effect.scoped(
       Effect.gen(function* () {
         const gateway = yield* makeGatewayClient;
         yield* Ref.set(client, gateway);
+        yield* SubscriptionRef.update(ref, (s) => ({ ...s, hello: gateway.hello }));
         yield* Effect.addFinalizer(() => Ref.set(client, undefined));
 
         // Subscribed before the watch, so no change after its reply is missed.
         const changes = yield* gateway.hosts.changed;
 
         yield* updateHosts((yield* gateway.hosts.watch).hosts);
-        yield* Ref.set(attempts, 0);
+        yield* backoff.reset;
 
         // Ends when the connection closes.
         yield* Stream.runForEach(changes, (r) => updateHosts(r.hosts));
@@ -72,8 +78,7 @@ export const DefaultGatewayState = Layer.effect(
               ),
             ),
           );
-          const attempt = yield* Ref.getAndUpdate(attempts, (n) => n + 1);
-          yield* Effect.sleep(yield* backoffDelay(attempt));
+          yield* backoff.wait;
         }),
       ),
     );
@@ -88,6 +93,7 @@ export const DefaultGatewayState = Layer.effect(
     return {
       ref,
       restartHost,
+      retryNow: backoff.retryNow,
     };
   }),
 );

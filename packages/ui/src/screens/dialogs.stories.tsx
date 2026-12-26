@@ -33,7 +33,6 @@ import {
   splitSpec,
 } from "../patterns";
 import {
-  BRANCH_PREFIX,
   CREATE_LOG,
   GATEWAYS,
   HOSTS,
@@ -292,7 +291,7 @@ function CreateDialog({
   const [picked, setPicked] = useState(initialPicked);
   const [query, setQuery] = useState(initialQuery);
   const empty = picked.length === 0;
-  const branch = editedBranch ?? (id ? `${BRANCH_PREFIX}${id}` : "");
+  const branch = editedBranch ?? id;
   const hostLabel = HOSTS.find((h) => h.id === host)?.label;
 
   return (
@@ -338,7 +337,7 @@ function CreateDialog({
             <Input
               aria-label="Branch"
               value={empty ? "" : branch}
-              placeholder={empty ? "Pick a project to make worktrees" : `${BRANCH_PREFIX}…`}
+              placeholder={empty ? "Pick a project to make worktrees" : "branch"}
               disabled={empty}
               spellCheck={false}
               onChange={(e) => setEditedBranch(e.target.value)}
@@ -565,7 +564,16 @@ const DAEMON_STATUS = `{
 
 const DAEMON_HELLO = `{"protocol":3,"daemon":"0.9.2","sessions":6,"modules":["plane","git"]}`;
 
-const GATEWAY_HELLO = `{"server":"bpg-server","version":"0.10.0","daemonVersion":"0.10.0","hosts":["local"]}`;
+const GATEWAY_HELLO = `{
+  "daemonVersion": "0.10.0",
+  "gateway": {
+    "instance": "g-7f3a",
+    "mode": "onDemand",
+    "name": "bpg-server",
+    "version": "0.10.0"
+  },
+  "protocolVersion": 3
+}`;
 
 const RUNNING = [
   { title: "zsh", plane: "bitplane-cc-refactor", busy: "pnpm dev" },

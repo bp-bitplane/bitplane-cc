@@ -21,7 +21,7 @@ const banners = ({
   notice?: string;
 }) =>
   bannersView({
-    gateway: { hosts, error },
+    gateway: { hosts, error, hello: undefined },
     daemons: new Map(hosts.map((h) => [h.id, data])),
     ui: { selected, activeTab },
     notice,
@@ -43,11 +43,18 @@ it("says the daemon is restarting", () => {
   ]);
 });
 
+it("lets cc retry a failed restart only on a gateway-run daemon", () => {
+  const failed = host("local", { state: "error", phase: "shutdown", message: "exited with 1" });
+  expect(banners({ hosts: [{ ...failed, run: "user" }] })).toEqual([
+    { kind: "daemonRestartFailed", hostId: "local", message: "exited with 1", restartable: false },
+  ]);
+});
+
 it("tells a failed restart apart from an unreachable daemon", () => {
   const error = (phase: "shutdown" | "bridge") =>
     banners({ hosts: [host("local", { state: "error", phase, message: "exited with 1" })] });
   expect(error("shutdown")).toEqual([
-    { kind: "daemonRestartFailed", hostId: "local", message: "exited with 1" },
+    { kind: "daemonRestartFailed", hostId: "local", message: "exited with 1", restartable: true },
   ]);
   expect(error("bridge")).toEqual([
     { kind: "daemonUnreachable", hostId: "local", message: "exited with 1" },

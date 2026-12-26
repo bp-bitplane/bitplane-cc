@@ -26,7 +26,7 @@ const agents = [
   agent("s3", { agentSession: "a-s3", state: { kind: "waiting", reason: "permission" } }),
 ];
 
-it("shows the plane's tabs and the active one's pane", () => {
+it("shows the plane's tabs and the active one's pane (Shell session with Source control)", () => {
   renderTabs([shell, busy]);
 
   const tabs = screen.getByRole("tablist", { name: "Tabs in feat" });
@@ -46,7 +46,7 @@ it("shows the tab last active in the plane", () => {
   expect(screen.getByRole("tab", { name: "2 · shell" })).toHaveAttribute("aria-selected", "true");
 });
 
-it("badges an agent's tab with what it's doing", () => {
+it("badges an agent's tab with what it's doing (Claude agent busy, Claude agent waiting)", () => {
   renderTabs([shell, busy, waiting], { activeTab: { local: { feat: "s3" } } });
 
   const tabs = screen.getByRole("tablist", { name: "Tabs in feat" });
@@ -56,7 +56,7 @@ it("badges an agent's tab with what it's doing", () => {
   ).toBeInTheDocument();
 });
 
-it("numbers the tabs while ⌘ is held", () => {
+it("numbers the tabs while ⌘ is held (⌘ held: numbered tabs)", () => {
   renderTabs([shell, busy], { platform: "mac" });
   const tabs = screen.getByRole("tablist", { name: "Tabs in feat" });
 
@@ -115,7 +115,7 @@ it("shows the program's title beside a named tab", () => {
   expect(screen.getByRole("tab", { name: "1 · build" })).toHaveTextContent("buildzsh");
 });
 
-it("restarts or closes a shell that exited", () => {
+it("restarts or closes a shell that exited (Shell exited)", () => {
   const actions = { onRestartSession: vi.fn(), onCloseSession: vi.fn() };
   renderTabs([{ ...shell, status: { state: "exited", code: 1 } }], { actions });
 
@@ -127,7 +127,15 @@ it("restarts or closes a shell that exited", () => {
   expect(actions.onCloseSession).toHaveBeenCalledWith("local", "s1");
 });
 
-it("retries a shell that couldn't start", () => {
+it("shows a session whose status this build doesn't know as running, with no bar (Unknown session status)", () => {
+  renderTabs([{ ...shell, status: { state: "unknown" } }]);
+
+  expect(screen.getByRole("region", { name: "zsh" })).toBeInTheDocument();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Restart|Resume|Retry/ })).toBeNull();
+});
+
+it("retries a shell that couldn't start (Shell couldn't start)", () => {
   const error = "spawn /bin/zshh: No such file or directory (os error 2)";
   renderTabs([{ ...shell, status: { state: "spawnFailed", error } }]);
 
@@ -142,7 +150,7 @@ it("can't restart a shell whose root is gone", () => {
   expect(screen.getByRole("button", { name: "Restart" })).toBeDisabled();
 });
 
-it("resumes or closes Claude once it exited", () => {
+it("resumes or closes Claude once it exited (Claude exited)", () => {
   const actions = { onRestartSession: vi.fn(), onCloseSession: vi.fn() };
   renderTabs([{ ...busy, status: { state: "exited", code: 1 } }], {
     actions,
@@ -158,7 +166,7 @@ it("resumes or closes Claude once it exited", () => {
   expect(actions.onCloseSession).toHaveBeenCalledWith("local", "s2");
 });
 
-it("retries Claude when it couldn't start", () => {
+it("retries Claude when it couldn't start (Claude couldn't start)", () => {
   const error = "spawn claude: No such file or directory (os error 2)";
   renderTabs([{ ...busy, status: { state: "spawnFailed", error } }], { agents: [] });
 
@@ -316,7 +324,7 @@ function shellOf(
 ) {
   const data = daemonData({ sessions, agents: shown, planes: listed([row("feat")]) });
   const hosts = hostsView({
-    gateway: { hosts: [host("local")], error: undefined },
+    gateway: { hosts: [host("local")], error: undefined, hello: undefined },
     daemons: new Map([["local", state === "ready" ? data : undefined]]),
     filter: null,
   });

@@ -49,7 +49,7 @@ function renderShell({
   main?: MainView;
 } = {}) {
   const daemons = new Map(list.map((h) => [h.id, data[h.id]]));
-  const hosts = hostsView({ gateway: { hosts: list, error }, daemons, filter });
+  const hosts = hostsView({ gateway: { hosts: list, error, hello: undefined }, daemons, filter });
   const views = new Map(
     list.map((h) => [h.id, daemonView(AsyncResult.success(data[h.id]))] as const),
   );
@@ -60,6 +60,7 @@ function renderShell({
     onSelectSession: vi.fn(),
     onRestartHost: vi.fn(),
     onRetry: vi.fn(),
+    onDuplicate: vi.fn(),
   };
   render(
     <Shell
@@ -133,7 +134,7 @@ it("lists every host in the host filter, and filters to one (Host filter open)",
   expect(actions.onHostFilter).toHaveBeenCalledWith("build");
 });
 
-it("shows only the filtered host's planes, without its header (Filtered)", () => {
+it("shows only the filtered host's planes, without its header (Filtered to one host, remote plane)", () => {
   const actions = renderShell({ filter: "build" });
 
   expect(within(planes()).queryByRole("region")).not.toBeInTheDocument();
@@ -144,7 +145,7 @@ it("shows only the filtered host's planes, without its header (Filtered)", () =>
   expect(actions.onHostFilter).toHaveBeenCalledWith(null);
 });
 
-it("lists the sessions by their last reply, with their host's chip (Recent)", () => {
+it("lists the sessions by their last reply, with their host's chip (Recent sessions)", () => {
   const actions = renderShell({
     sidebarView: "recent",
     selected: { hostId: "local", planeId: "feat" },
@@ -171,6 +172,14 @@ it("lists the sessions by their last reply, with their host's chip (Recent)", ()
   expect(actions.onViewChange).toHaveBeenCalledWith("planes");
 });
 
+it("lists a single host's planes flat, without a host section (Single host)", () => {
+  renderShell({ list: [host("local")] });
+
+  expect(within(planes()).queryAllByRole("region")).toEqual([]);
+  expect(planes()).toHaveTextContent("feat");
+  expect(planes()).toHaveTextContent("fix");
+});
+
 it("lists one host's sessions without chips", () => {
   renderShell({ sidebarView: "recent", filter: "build" });
 
@@ -180,7 +189,7 @@ it("lists one host's sessions without chips", () => {
   expect(within(recent).queryByRole("img", { name: /via/ })).not.toBeInTheDocument();
 });
 
-it("restarts a failing gateway-run host from its header, not a user-run one (Errors)", () => {
+it("restarts a failing gateway-run host from its header, not a user-run one (Failing host and unreachable gateway)", () => {
   const actions = renderShell({
     list: [host("local"), host("gpu-1", failing), host("lab", failing, { run: "user" })],
   });
@@ -202,7 +211,7 @@ it("marks the filter's button for a failure no header shows", () => {
   expect(actions.onRestartHost).toHaveBeenCalledWith("gpu-1");
 });
 
-it("greys every host's planes while the gateway is unreachable", () => {
+it("greys every host's planes while the gateway is unreachable (Failing host and unreachable gateway)", () => {
   renderShell({ error: "the connection closed" });
 
   for (const id of ["local", "build", "gpu-1"])
@@ -210,7 +219,7 @@ it("greys every host's planes while the gateway is unreachable", () => {
   expect(screen.queryByRole("button", { name: /^Retry/ })).not.toBeInTheDocument();
 });
 
-it("covers a session while cc reconnects to its host (Reconnecting)", () => {
+it("covers a session while cc reconnects to its host (Session reconnecting)", () => {
   renderShell({
     data: { ...DATA, build: { ...(DATA.build as DaemonStateData), hello: undefined } },
     selected: { hostId: "build", planeId: "train" },
@@ -222,7 +231,7 @@ it("covers a session while cc reconnects to its host (Reconnecting)", () => {
   expect(within(build).getByRole("img", { name: "connecting" })).toBeInTheDocument();
 });
 
-it("covers a session while its daemon restarts (Restarting)", () => {
+it("covers a session while its daemon restarts (Session while its daemon restarts)", () => {
   renderShell({
     list: [host("local", { state: "restarting" }), host("build"), host("gpu-1")],
     selected: { hostId: "local", planeId: "feat" },
@@ -249,3 +258,12 @@ function press(element: HTMLElement) {
   fireEvent.mouseUp(element);
   fireEvent.click(element);
 }
+
+it("duplicates a plane from its row's context menu", async () => {
+  const actions = renderShell();
+
+  const local = screen.getByRole("region", { name: "local" });
+  fireEvent.contextMenu(within(local).getByText("fix"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate plane…" }));
+  expect(actions.onDuplicate).toHaveBeenCalledWith({ hostId: "local", planeId: "fix" });
+});

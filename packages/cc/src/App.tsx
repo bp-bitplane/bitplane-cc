@@ -19,6 +19,8 @@ import {
   renameSessionAtom,
   restartHostAtom,
   restartSessionAtom,
+  retryDaemonAtom,
+  retryGatewayAtom,
   selectPlaneAtom,
   sessionBusyAtom,
   setActiveTabAtom,
@@ -78,7 +80,13 @@ import { useShortcuts } from "./useShortcuts";
 
 const platform = detectPlatform();
 
-export function App() {
+/** What a desktop shell adds to the browser cc. */
+export interface ShellCapabilities {
+  /** A native folder picker; resolves `null` when cancelled. */
+  pickFolder?: () => Promise<string | null>;
+}
+
+export function App({ pickFolder }: ShellCapabilities = {}) {
   const gatewayResult = useAtomValue(gatewayStateAtom);
   const daemonResults = useAtomValue(daemonStatesAtom);
   const attachments = useAtomValue(attachmentsByHostAtom);
@@ -94,6 +102,8 @@ export function App() {
   const setHostFilter = useAtomSet(setHostFilterAtom);
   const setSidebarView = useAtomSet(setSidebarViewAtom);
   const restartHost = useAtomSet(restartHostAtom);
+  const retryGateway = useAtomSet(retryGatewayAtom);
+  const retryDaemon = useAtomSet(retryDaemonAtom);
   const cancelJob = useAtomSet(cancelJobAtom);
   const dismissJob = useAtomSet(dismissJobAtom);
   const watchJob = useAtomSet(watchJobAtom);
@@ -340,6 +350,8 @@ export function App() {
           onCreatePlane: creates.openCreate,
           onNewSession: openLauncher,
           onRestartHost: (hostId) => setDialog({ kind: "confirmRestart", hostId }),
+          onRetryGateway: () => retryGateway(),
+          onRetryDaemon: (hostId) => retryDaemon({ hostId }),
           onCancelJob: (hostId, job) => cancelJob({ hostId, job }),
           onDismissJob: (hostId, job) => dismissJob({ hostId, job }),
           onViewLog: (hostId, job) => {
@@ -350,6 +362,7 @@ export function App() {
           onViewChange: setSidebarView,
           onHostFilter: setHostFilter,
           onSelect: selectPlane,
+          onDuplicate: creates.openDuplicate,
           onSelectSession: (plane, session) => {
             selectPlane(plane);
             focusSession(plane, session);
@@ -387,10 +400,12 @@ export function App() {
         daemons={daemonViews}
         states={daemons}
         gatewayUrl={gatewayUrl()}
+        gatewayHello={gatewayData?.hello}
         platform={platform}
         actions={{
           onClose: closeDialog,
           loadProjects: creates.loadProjects,
+          pickFolder,
           onCreate: creates.onCreate,
           onPalette: runPalette,
           onStart: (hostId, plane, item) => start(hostId, plane, item.agent),

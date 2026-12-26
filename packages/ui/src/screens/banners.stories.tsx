@@ -29,7 +29,7 @@ export const DaemonFailed: StoryObj = {
   render: () => (
     <WithBanners>
       (
-      <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
+      <Banner key="b" tone="destructive" actions={[{ label: "Retry now", onClick: noop }]}>
         Couldn't reach the local gateway: connection refused (os error 61) Log:
         ~/Library/Logs/bitplane/bpg-server.log
       </Banner>
@@ -43,7 +43,7 @@ export const GatewayUnreachable: StoryObj = {
   render: () => (
     <WithBanners plane="train-embeddings">
       (
-      <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
+      <Banner key="b" tone="destructive" actions={[{ label: "Retry now", onClick: noop }]}>
         Couldn't reach the gateway build: error sending request for url
         (http://build.lan:7420/hello)
       </Banner>
@@ -57,7 +57,7 @@ export const DaemonUnreachable: StoryObj = {
   render: () => (
     <WithBanners>
       (
-      <Banner key="b" tone="destructive" actions={[{ label: "Retry", onClick: noop }]}>
+      <Banner key="b" tone="destructive" actions={[{ label: "Retry now", onClick: noop }]}>
         Couldn't reach the session daemon: the daemon closed the connection (4004)
       </Banner>
       )

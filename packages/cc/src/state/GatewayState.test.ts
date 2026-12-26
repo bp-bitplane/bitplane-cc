@@ -76,6 +76,29 @@ it("starts again from 1 s once the hosts load", async () => {
   );
 });
 
+it("reconnects at once on retryNow, and starts the backoff again from 1 s", async () => {
+  await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const state = yield* GatewayState;
+      let ws = yield* FakeWebSocket.next(opened);
+      for (const seconds of [1, 2]) {
+        yield* ws.replyError(0, { code: -32000, message: "not now" });
+        ws = yield* reconnectWithin(seconds);
+      }
+      yield* ws.replyError(0, { code: -32000, message: "not now" });
+      yield* settle;
+      const count = FakeWebSocket.opened.length;
+      yield* state.retryNow;
+      yield* settle;
+      expect(FakeWebSocket.opened.length).toBe(count + 1);
+      ws = yield* FakeWebSocket.next(count);
+      yield* ws.replyError(0, { code: -32000, message: "not now" });
+      yield* reconnectWithin(1);
+    }).pipe(withGatewayState),
+  );
+});
+
 it("keeps why the gateway connection failed until the hosts load", async () => {
   const errors = await run(
     Effect.gen(function* () {
@@ -96,6 +119,26 @@ it("keeps why the gateway connection failed until the hosts load", async () => {
   );
 
   expect(errors).toEqual([expect.stringContaining("not now"), undefined, "the connection closed"]);
+});
+
+it("keeps the gateway's last hello reply", async () => {
+  const hellos = await run(
+    Effect.gen(function* () {
+      const opened = FakeWebSocket.opened.length;
+      const { ref } = yield* GatewayState;
+      const before = (yield* SubscriptionRef.get(ref)).hello;
+      const ws = yield* FakeWebSocket.next(opened);
+      yield* ws.reply(0, GATEWAY_HELLO);
+      yield* ws.reply(1, { hosts: [] });
+      yield* settle;
+      const connected = (yield* SubscriptionRef.get(ref)).hello;
+      ws.drop();
+      yield* settle;
+      return [before, connected, (yield* SubscriptionRef.get(ref)).hello];
+    }).pipe(withGatewayState),
+  );
+
+  expect(hellos).toEqual([undefined, GATEWAY_HELLO, GATEWAY_HELLO]);
 });
 
 it("restarts a host on the connected gateway", async () => {

@@ -1,4 +1,4 @@
-import { comboFromEvent, detectPlatform, KEYMAP, matchShortcut } from "./keymap";
+import { comboFromEvent, detectPlatform, KEYMAP, labelFor, matchShortcut } from "./keymap";
 
 describe("matchShortcut", () => {
   it("maps macOS ⌘ shortcuts", () => {
@@ -37,6 +37,17 @@ describe("matchShortcut", () => {
     expect(matchShortcut("linux", key("F5"))).toEqual({ action: "blockReload" });
     expect(matchShortcut("linux", key("KeyD", { ctrlKey: true, shiftKey: true }))).toEqual({
       action: "toolPanel",
+    });
+  });
+
+  it("opens a new session on ⌘N as well as ⌘T on macOS", () => {
+    expect(matchShortcut("mac", key("KeyN", { metaKey: true }))).toEqual({ action: "newTab" });
+    expect(labelFor("mac", "newTab")).toBe("⌘T");
+    expect(matchShortcut("mac", key("KeyN", { metaKey: true, shiftKey: true }))).toEqual({
+      action: "createPlane",
+    });
+    expect(matchShortcut("linux", key("KeyN", { ctrlKey: true, shiftKey: true }))).toEqual({
+      action: "createPlane",
     });
   });
 

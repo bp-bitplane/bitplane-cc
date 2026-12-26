@@ -22,7 +22,7 @@ const hosts = ({
   error?: string;
   filter?: string | null;
   data?: ReadonlyMap<string, DaemonStateData | undefined>;
-}) => hostsView({ gateway: { hosts: list, error }, daemons: data, filter });
+}) => hostsView({ gateway: { hosts: list, error, hello: undefined }, daemons: data, filter });
 
 it("lists every host with its colour, and shows the filter's", () => {
   const view = hosts({ filter: "build" });
@@ -96,7 +96,7 @@ describe("hostFailure", () => {
 
   it("marks a gateway that lists no hosts", () => {
     const view = hostsView({
-      gateway: { hosts: [], error: "refused" },
+      gateway: { hosts: [], error: "refused", hello: undefined },
       daemons: new Map(),
       filter: null,
     });

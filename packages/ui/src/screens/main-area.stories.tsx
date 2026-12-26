@@ -148,5 +148,5 @@ export const NoSessions: StoryObj = {
   ),
 };
 
-const createButton = <Button variant="primary">Create plane (⌘N)</Button>;
+const createButton = <Button variant="primary">Create plane (⌘⇧N)</Button>;
 const retry = <Button>Retry</Button>;

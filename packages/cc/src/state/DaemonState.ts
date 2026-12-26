@@ -25,7 +25,7 @@ import {
   loadFileText,
 } from "../file-tab/fileContents";
 import { makeAttachments } from "./Attachments";
-import { backoffDelay } from "./backoff";
+import { makeBackoff } from "./backoff";
 import type { FileRef } from "./fileTabs";
 import { makePlaneTools } from "./PlaneTools";
 
@@ -93,8 +93,8 @@ export const makeDaemonState = (hostId: string) =>
     // The shown plane's git status and files, read and watched again on every connection.
     const planeTools = yield* makePlaneTools;
 
-    // Failures and drops since the state last loaded.
-    const attempts = yield* Ref.make(0);
+    // Counts failures and drops since the state last loaded.
+    const backoff = yield* makeBackoff;
 
     // One pass per connection; its scope closes the connection when the pass ends.
     const pass = Effect.scoped(
@@ -220,7 +220,7 @@ export const makeDaemonState = (hostId: string) =>
             jobs: merge(jobs, (j) => j.id, changed.jobs),
             planes: changed.planes ?? planes,
           }));
-          yield* Ref.set(attempts, 0);
+          yield* backoff.reset;
         });
 
         // The events end when the connection closes, and with them the pass.
@@ -237,8 +237,7 @@ export const makeDaemonState = (hostId: string) =>
           yield* pass.pipe(
             Effect.catch((error) => Effect.logWarning(`Daemon ${hostId} connection failed`, error)),
           );
-          const attempt = yield* Ref.getAndUpdate(attempts, (n) => n + 1);
-          yield* Effect.sleep(yield* backoffDelay(attempt));
+          yield* backoff.wait;
         }),
       ),
     );
@@ -321,6 +320,8 @@ export const makeDaemonState = (hostId: string) =>
 
     return {
       ref,
+      // Ends the wait before the next reconnect, and the backoff with it.
+      retryNow: backoff.retryNow,
       attachments,
       planeTools,
       openSession,

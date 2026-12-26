@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { Effect, Fiber, Stream, SubscriptionRef } from "effect";
+import { TestClock } from "effect/testing";
 import { UnknownSession } from "../clients/rpcMethods";
 import { FakeWebSocket, run } from "../test/fakeWebSocket";
 import { type DaemonStateData, makeDaemonState, NotConnected } from "./DaemonState";
@@ -106,6 +107,25 @@ it("keeps the hello while connected", async () => {
 
   expect(connected.hello?.daemon).toMatchObject(HELLO.daemon);
   expect(dropped.hello).toBeUndefined();
+});
+
+it("reconnects at once on retryNow instead of waiting out the backoff", async () => {
+  const sockets = await run(
+    Effect.gen(function* () {
+      const count = FakeWebSocket.opened.length;
+      const state = yield* makeDaemonState("box");
+      const ws = yield* FakeWebSocket.next(count);
+      yield* ws.replyError(0, { code: -32000, message: "not now" });
+      yield* settle;
+      const failed = FakeWebSocket.opened.length - count;
+      yield* state.retryNow;
+      yield* FakeWebSocket.next(count + 1);
+      return [failed, FakeWebSocket.opened.length - count];
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  // The test clock never moves, so only retryNow can open the second socket.
+  expect(sockets).toEqual([1, 2]);
 });
 
 it("lists no agents, and no planes, from a daemon without their modules", async () => {
@@ -286,6 +306,9 @@ const loaded = () =>
     yield* until(ref, (d) => d.planes !== undefined && d.jobs !== undefined);
     return connected;
   });
+
+// Lets every fiber run until it waits on the clock or a socket.
+const settle = Effect.repeat(Effect.yieldNow, { times: 50 });
 
 const planeIds = (data: DaemonStateData) =>
   data.planes?.kind === "listed" ? data.planes.model.planes.map((p) => p.id).join(",") : undefined;

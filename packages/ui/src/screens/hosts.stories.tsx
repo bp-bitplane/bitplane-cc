@@ -47,6 +47,16 @@ export const Filtered: StoryObj = {
   ),
 };
 
+/** A gateway with one host: its planes are flat, without a host section. */
+export const SingleHost: StoryObj = {
+  name: "Single host",
+  render: () => (
+    <AppShell gateways={SINGLE} planes={PLANES.filter((p) => p.host === "mac")} activeTab="s1">
+      <FakeTerminal />
+    </AppShell>
+  ),
+};
+
 export const Errors: StoryObj = {
   name: "Failing host and unreachable gateway",
   render: () => (
@@ -95,5 +105,10 @@ const FAILING: FilterGateway[] = [
   })),
   UNREACHABLE_GATEWAY,
 ];
+
+const SINGLE: FilterGateway[] = (GATEWAYS[0] ? [GATEWAYS[0]] : []).map((g) => ({
+  ...g,
+  hosts: g.hosts.filter((h) => h.id === "mac"),
+}));
 
 const STALE = PLANES.map((p) => (p.host === "gpu-1" ? { ...p, stale: true } : p));

@@ -5,13 +5,17 @@ import { gatewayView } from "./gatewayView";
 
 it("is connecting until the hosts arrive", () => {
   expect(gatewayView(AsyncResult.initial())).toEqual({ kind: "connecting" });
-  expect(gatewayView(AsyncResult.success({ hosts: undefined, error: undefined }))).toEqual({
+  expect(
+    gatewayView(AsyncResult.success({ hosts: undefined, error: undefined, hello: undefined })),
+  ).toEqual({
     kind: "connecting",
   });
 });
 
 it("says why the gateway can't be reached before the hosts first load", () => {
-  expect(gatewayView(AsyncResult.success({ hosts: undefined, error: "refused" }))).toEqual({
+  expect(
+    gatewayView(AsyncResult.success({ hosts: undefined, error: "refused", hello: undefined })),
+  ).toEqual({
     kind: "failed",
     message: "refused",
   });
@@ -43,7 +47,9 @@ it("maps the gateway's hosts", () => {
       { id: "new", run: "user", transport: "system", status: { state: "sleeping" } },
     ],
   });
-  expect(gatewayView(AsyncResult.success({ ...hosts, error: undefined }))).toEqual({
+  expect(
+    gatewayView(AsyncResult.success({ ...hosts, error: undefined, hello: undefined })),
+  ).toEqual({
     kind: "connected",
     hosts: [
       { id: "local", icon: "laptop", state: "ready", error: undefined },

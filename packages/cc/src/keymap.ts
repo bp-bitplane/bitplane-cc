@@ -39,7 +39,7 @@ export interface Match {
 
 export const KEYMAP: Record<Platform, Shortcut[]> = {
   mac: [
-    { action: "newTab", combos: ["Meta+KeyT"], label: "⌘T" },
+    { action: "newTab", combos: ["Meta+KeyT", "Meta+KeyN"], label: "⌘T" },
     { action: "closeTab", combos: ["Meta+KeyW"], label: "⌘W" },
     { action: "nextTab", combos: ["Shift+Meta+BracketRight", "Ctrl+Tab"], label: "⌘⇧]" },
     { action: "prevTab", combos: ["Shift+Meta+BracketLeft", "Ctrl+Shift+Tab"], label: "⌘⇧[" },
