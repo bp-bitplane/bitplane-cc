@@ -17,6 +17,8 @@ export interface PlaneView {
   readonly plane: string | null;
   readonly kind: PlaneKind;
   readonly findings: readonly string[];
+  // Its members' worktrees, absolute.
+  readonly members: readonly string[];
   readonly tabs: readonly TabView[];
 }
 
@@ -52,6 +54,7 @@ export function daemonView<E>(
       plane: row.id,
       kind,
       findings: kind === "ready" ? row.findings : [],
+      members: row.members.map((m) => m.path),
       tabs: [],
     });
   }
@@ -63,6 +66,7 @@ export function daemonView<E>(
       plane: null,
       kind: "ready",
       findings: [],
+      members: [],
       tabs: [],
     };
     planes.set(id, { ...plane, tabs: [...plane.tabs, tabView(session, agents?.values() ?? [])] });

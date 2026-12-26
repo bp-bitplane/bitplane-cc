@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Cause, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useState } from "react";
@@ -6,10 +6,15 @@ import {
   attachmentsByHostAtom,
   cancelJobAtom,
   closeSessionAtom,
+  collapsedReposAtom,
   daemonStatesAtom,
   dismissJobAtom,
+  fileTabsAtom,
   gatewayStateAtom,
   openSessionAtom,
+  planeToolsAtom,
+  refreshFilesAtom,
+  refreshGitAtom,
   refreshPlanesAtom,
   renameSessionAtom,
   restartHostAtom,
@@ -17,8 +22,12 @@ import {
   selectPlaneAtom,
   sessionBusyAtom,
   setActiveTabAtom,
+  setFilesExpandedAtom,
   setHostFilterAtom,
   setSidebarViewAtom,
+  setToolPanelAtom,
+  setToolPanelWidthAtom,
+  showPlaneToolsAtom,
   uiStateAtom,
   watchJobAtom,
 } from "./app/atoms";
@@ -35,9 +44,27 @@ import type { LauncherItem } from "./shell/launcherView";
 import { mainView } from "./shell/mainView";
 import { Shell } from "./shell/Shell";
 import { hostsView, planeAfter, recentView, shownPlanes } from "./shell/sidebarView";
-import { activeAfterClosing, activeTabOf, paneView, tabAfter } from "./shell/tabsView";
+import {
+  activeAfterClosing,
+  activeTabOf,
+  type PlaneTabRef,
+  paneView,
+  planeTabAfter,
+  planeTabAt,
+} from "./shell/tabsView";
 import type { DaemonStateData } from "./state/DaemonState";
-import { DEFAULT_UI_STATE, type SelectedPlane } from "./state/UiState";
+import {
+  activateFileTab,
+  closeFileTab,
+  fileTabKey,
+  openFileTab,
+  type PlaneFileTabs,
+  planeFileTabs,
+} from "./state/fileTabs";
+import { DEFAULT_UI_STATE, type SelectedPlane, type Tool } from "./state/UiState";
+import { toolPanelView } from "./tools/toolPanelView";
+import { pickTool } from "./tools/tools";
+import { useShownPlaneTools } from "./tools/useShownPlaneTools";
 import { useShortcuts } from "./useShortcuts";
 
 const platform = detectPlatform();
@@ -61,6 +88,14 @@ export function App() {
   const cancelJob = useAtomSet(cancelJobAtom);
   const dismissJob = useAtomSet(dismissJobAtom);
   const watchJob = useAtomSet(watchJobAtom);
+  const showPlaneTools = useAtomSet(showPlaneToolsAtom);
+  const setFilesExpanded = useAtomSet(setFilesExpandedAtom);
+  const refreshGit = useAtomSet(refreshGitAtom);
+  const refreshFiles = useAtomSet(refreshFilesAtom);
+  const setToolPanel = useAtomSet(setToolPanelAtom);
+  const setToolPanelWidth = useAtomSet(setToolPanelWidthAtom);
+  const [fileTabs, setFileTabs] = useAtom(fileTabsAtom);
+  const [collapsedRepos, setCollapsedRepos] = useAtom(collapsedReposAtom);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const closeDialog = () => setDialog(null);
   // What last failed, until dismissed.
@@ -73,7 +108,14 @@ export function App() {
       AsyncResult.isSuccess(result) ? result.value : undefined,
     ]),
   );
-  const main = mainView({ gateway, daemons, selected: ui.selected });
+  const planeTabs = ui.selected ? planeFileTabs(fileTabs, ui.selected) : NO_FILE_TABS;
+  const currentFileTab = planeTabs.tabs.find((t) => fileTabKey(t) === planeTabs.active);
+  const listedMain = mainView({ gateway, daemons, selected: ui.selected });
+  // A plane with file tabs but no sessions shows its tab bar.
+  const main =
+    listedMain.screen === "noSessions" && planeTabs.tabs.length > 0
+      ? { ...listedMain, screen: "tabs" as const }
+      : listedMain;
   const gatewayData = AsyncResult.isSuccess(gatewayResult) ? gatewayResult.value : undefined;
   const hosts = hostsView({ gateway: gatewayData, daemons, filter: ui.hostFilter });
   const daemonViews = new Map([...daemonResults].map(([hostId, d]) => [hostId, daemonView(d)]));
@@ -86,9 +128,19 @@ export function App() {
   const activeTab =
     main.screen === "tabs" && selectedPlane ? activeTabOf(selectedPlane, activeId) : undefined;
   const activeSession =
-    selected && activeTab
+    selected && activeTab && !currentFileTab
       ? { hostId: selected.hostId, session: activeTab.id, label: activeTab.label }
       : null;
+
+  const toolView = toolPanelView(main, selectedPlane ?? undefined);
+  const toolsResult = useAtomValue(planeToolsAtom(selected?.hostId ?? null));
+  const toolsData = AsyncResult.isSuccess(toolsResult) ? toolsResult.value : undefined;
+  useShownPlaneTools(
+    selected?.hostId,
+    ui.toolPanelOpen ? toolView.target : null,
+    toolsData,
+    showPlaneTools,
+  );
 
   const creates = useCreatePlane({ daemons, hosts, selected, dialog, setDialog });
 
@@ -100,8 +152,7 @@ export function App() {
   const start = async (hostId: string, plane: PlaneView, agent: LauncherItem["agent"]) => {
     const exit = await openSession({ hostId, root: plane.root, plane: plane.plane, agent });
     report("Couldn't start the session")(exit);
-    if (Exit.isSuccess(exit))
-      setActiveTab({ plane: { hostId, planeId: plane.id }, session: exit.value.id });
+    if (Exit.isSuccess(exit)) focusSession({ hostId, planeId: plane.id }, exit.value.id);
   };
   const close = async (hostId: string, session: string) => {
     const daemon = daemonViews.get(hostId);
@@ -134,24 +185,51 @@ export function App() {
   const refreshShown = () => {
     for (const host of hosts.shown) refreshPlanes({ hostId: host.id });
   };
-  const selectTab = (tab: { readonly id: string } | undefined) =>
-    selected && tab && setActiveTab({ plane: selected, session: tab.id });
+  const refreshTool = (tool: Tool) => {
+    if (!selected) return;
+    refreshGit({ hostId: selected.hostId });
+    if (tool === "files") refreshFiles({ hostId: selected.hostId });
+  };
+  const pick = (tool: Tool) =>
+    setToolPanel(pickTool({ open: ui.toolPanelOpen, tool: ui.activeTool }, tool));
+  // A session's tab takes over from the plane's active file tab.
+  const focusSession = (plane: SelectedPlane, session: string) => {
+    setActiveTab({ plane, session });
+    setFileTabs((tabs) => activateFileTab(tabs, plane, null));
+  };
+  const selectTab = (tab: PlaneTabRef | undefined) => {
+    if (!selected || !tab) return;
+    if (tab.kind === "session") focusSession(selected, tab.id);
+    else setFileTabs((tabs) => activateFileTab(tabs, selected, tab.key));
+  };
+  const closeFile = (key: string) =>
+    selected && setFileTabs((tabs) => closeFileTab(tabs, selected, key));
+  const inTabs = main.screen === "tabs" && selectedPlane;
   const toggleSidebarView = () => setSidebarView(ui.sidebarView === "planes" ? "recent" : "planes");
   const selectIf = (plane: SelectedPlane | undefined) => plane && selectPlane(plane);
 
   useShortcuts(platform, {
     newTab: openLauncher,
-    closeTab: () => activeSession && requestClose(activeSession.hostId, activeSession.session),
-    nextTab: () => selectedPlane && activeTab && selectTab(tabAfter(selectedPlane, activeId, 1)),
-    prevTab: () => selectedPlane && activeTab && selectTab(tabAfter(selectedPlane, activeId, -1)),
-    tabN: (digit) => activeTab && selectTab(selectedPlane?.tabs[digit - 1]),
+    closeTab: () => {
+      if (currentFileTab) closeFile(fileTabKey(currentFileTab));
+      else if (activeSession) requestClose(activeSession.hostId, activeSession.session);
+    },
+    nextTab: () => inTabs && selectTab(planeTabAfter(inTabs, planeTabs, activeId, 1)),
+    prevTab: () => inTabs && selectTab(planeTabAfter(inTabs, planeTabs, activeId, -1)),
+    tabN: (digit) => inTabs && selectTab(planeTabAt(inTabs, planeTabs, digit)),
     nextPlane: () => selectIf(planeAfter(planes, selected, 1)),
     prevPlane: () => selectIf(planeAfter(planes, selected, -1)),
     planeN: (digit) => selectIf(planes[digit - 1]),
     createPlane: creates.openCreate,
     palette: () => setDialog((open) => (open?.kind === "palette" ? null : { kind: "palette" })),
-    refresh: refreshShown,
+    refresh: () => {
+      refreshShown();
+      if (ui.toolPanelOpen) refreshTool(ui.activeTool);
+    },
     sidebarView: toggleSidebarView,
+    toolPanel: () => setToolPanel({ open: !ui.toolPanelOpen, tool: ui.activeTool }),
+    sourceControl: () => pick("sourceControl"),
+    files: () => pick("files"),
   });
 
   const runPalette = (action: PaletteAction) => {
@@ -212,7 +290,24 @@ export function App() {
         }
         platform={platform}
         terminals={{ live: liveSessions(daemons), attachments }}
+        fileTabs={planeTabs}
+        tools={{
+          open: ui.toolPanelOpen,
+          tool: ui.activeTool,
+          width: ui.toolPanelWidth,
+          view: toolView,
+          data: toolsData,
+          activeFileTab: currentFileTab,
+          collapsed: collapsedRepos,
+        }}
         actions={{
+          onPickTool: pick,
+          onCollapsedChange: setCollapsedRepos,
+          onResize: setToolPanelWidth,
+          onRefresh: refreshTool,
+          onFilesExpanded: (expanded) =>
+            selected && setFilesExpanded({ hostId: selected.hostId, expanded }),
+          onOpenFile: (tab) => selected && setFileTabs((tabs) => openFileTab(tabs, selected, tab)),
           onRetry: (hostId) => refreshPlanes({ hostId }),
           onCreatePlane: creates.openCreate,
           onNewSession: openLauncher,
@@ -229,8 +324,11 @@ export function App() {
           onSelect: selectPlane,
           onSelectSession: (plane, session) => {
             selectPlane(plane);
-            setActiveTab({ plane, session });
+            focusSession(plane, session);
           },
+          onSelectFileTab: (key) =>
+            selected && setFileTabs((tabs) => activateFileTab(tabs, selected, key)),
+          onCloseFileTab: closeFile,
           onCloseSession: requestClose,
           onRenameSession: (hostId, session, name) =>
             renameSession({ hostId, session, name }).then(report("Couldn't rename the session")),
@@ -291,3 +389,5 @@ function liveSessions(
   }
   return live;
 }
+
+const NO_FILE_TABS: PlaneFileTabs = { tabs: [], active: null };

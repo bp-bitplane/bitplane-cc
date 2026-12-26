@@ -19,6 +19,7 @@ import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
 import { makeAttachments } from "./Attachments";
 import { backoffDelay } from "./backoff";
+import { makePlaneTools } from "./PlaneTools";
 
 // What a daemon holds; each collection is undefined until its first list loads.
 export type DaemonStateData = Loaded & {
@@ -81,6 +82,9 @@ export const makeDaemonState = (hostId: string) =>
     // The sessions' terminals, reopened on every connection.
     const attachments = yield* makeAttachments;
 
+    // The shown plane's git status and files, read and watched again on every connection.
+    const planeTools = yield* makePlaneTools;
+
     // Failures and drops since the state last loaded.
     const attempts = yield* Ref.make(0);
 
@@ -89,6 +93,7 @@ export const makeDaemonState = (hostId: string) =>
       Effect.gen(function* () {
         const daemon = yield* makeDaemonClient(hostId);
         yield* attachments.connect(daemon);
+        yield* planeTools.connect(daemon);
         yield* SubscriptionRef.update(ref, (data) => ({ ...data, hello: daemon.hello }));
         yield* Effect.addFinalizer(() =>
           Effect.andThen(
@@ -296,6 +301,7 @@ export const makeDaemonState = (hostId: string) =>
     return {
       ref,
       attachments,
+      planeTools,
       openSession,
       closeSession,
       renameSession,

@@ -2,8 +2,9 @@ import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
+import type { FileTabs } from "../state/fileTabs";
 import { GatewayState } from "../state/GatewayState";
-import { type SelectedPlane, UiState, type UiStateData } from "../state/UiState";
+import { type SelectedPlane, type Tool, UiState, type UiStateData } from "../state/UiState";
 import { makeAppLayer } from "./AppLayer";
 
 export const runtime = Atom.runtime(makeAppLayer());
@@ -43,6 +44,25 @@ export const attachmentsAtom = Atom.family((hostId: string) =>
         SubscriptionRef.changes(state).pipe(
           Stream.map((states) => states.get(hostId)?.attachments),
           Stream.changesWith((a, b) => a === b),
+        ),
+      ),
+    ),
+  ),
+);
+
+// One atom per host: its tool panel's data, undefined while DaemonStates holds
+// no daemon state for it.
+export const planeToolsAtom = Atom.family((hostId: string | null) =>
+  runtime.atom(
+    Stream.unwrap(
+      DaemonStates.useSync(({ state }) =>
+        SubscriptionRef.changes(state).pipe(
+          // No host is selected: nothing to follow.
+          Stream.map((states) => (hostId === null ? undefined : states.get(hostId)?.planeTools)),
+          Stream.changesWith((a, b) => a === b),
+          Stream.switchMap((tools) =>
+            tools === undefined ? Stream.succeed(undefined) : SubscriptionRef.changes(tools.ref),
+          ),
         ),
       ),
     ),
@@ -118,6 +138,28 @@ export const watchJobAtom = hostFn((daemon, { job }: { readonly job: string | nu
   daemon.watchJob(job),
 );
 
+export const showPlaneToolsAtom = hostFn(
+  (daemon, { target }: { readonly target: Parameters<DaemonState["planeTools"]["show"]>[0] }) =>
+    daemon.planeTools.show(target),
+);
+
+export const setFilesExpandedAtom = hostFn(
+  (daemon, { expanded }: { readonly expanded: readonly string[] }) =>
+    daemon.planeTools.setExpanded(expanded),
+);
+
+export const refreshGitAtom = hostFn((daemon) => daemon.planeTools.refreshGit);
+
+export const refreshFilesAtom = hostFn((daemon) => daemon.planeTools.refreshFiles);
+
+// The repo paths whose Source control sections are collapsed, kept in memory only.
+export const collapsedReposAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
+  Atom.keepAlive,
+);
+
+// The tool panel's file tabs, kept in memory only.
+export const fileTabsAtom = Atom.make<FileTabs>(new Map()).pipe(Atom.keepAlive);
+
 export const uiStateAtom = runtime.subscriptionRef(UiState.use((ui) => Effect.succeed(ui.ref)));
 
 export const selectPlaneAtom = runtime.fn((plane: SelectedPlane | null) =>
@@ -135,6 +177,15 @@ export const setHostFilterAtom = runtime.fn((hostId: string | null) =>
 
 export const setSidebarViewAtom = runtime.fn((view: UiStateData["sidebarView"]) =>
   UiState.use((ui) => ui.setSidebarView(view)),
+);
+
+export const setToolPanelAtom = runtime.fn(
+  (panel: { readonly open: boolean; readonly tool: Tool }) =>
+    UiState.use((ui) => ui.setToolPanel(panel)),
+);
+
+export const setToolPanelWidthAtom = runtime.fn((width: number) =>
+  UiState.use((ui) => ui.setToolPanelWidth(width)),
 );
 
 // An action atom taking `{ hostId, ...params }`, which runs `call` on the host's
