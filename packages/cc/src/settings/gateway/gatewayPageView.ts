@@ -3,7 +3,7 @@ import { hostsView } from "../../shell/sidebarView";
 import type { GatewaySetting } from "../../state/CcSettingsState";
 import type { DaemonStateData } from "../../state/DaemonState";
 import type { GatewayStateData } from "../../state/GatewayState";
-import { sameGateway } from "../../utils/gatewayUrl";
+import { gatewayName } from "../../utils/gatewayUrl";
 
 // The browser's one gateway as its Settings page shows it. cc didn't start it, so cc
 // neither restarts it nor reveals its config.
@@ -41,10 +41,9 @@ export function gatewayPageView({
   daemons: ReadonlyMap<string, DaemonStateData | undefined>;
 }): GatewayPageView {
   const sidebar = hostsView({ gateway, daemons, filter: null });
-  const named = gatewayNames.find((g) => sameGateway(g.url, url))?.name;
   return {
     url,
-    name: named ?? urlHost(url),
+    name: gatewayName(url, gatewayNames),
     status: sidebar.gateway.status,
     error: sidebar.gateway.error?.message,
     version: gateway?.hello?.gateway.version,
@@ -62,12 +61,4 @@ export function gatewayPageView({
     tooOld: gateway?.hosts !== undefined && gateway.pendingRestart === undefined,
     pendingRestart: gateway?.pendingRestart === true,
   };
-}
-
-function urlHost(url: string): string {
-  try {
-    return new URL(url).host || url;
-  } catch {
-    return url;
-  }
 }

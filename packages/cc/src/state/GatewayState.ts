@@ -25,8 +25,12 @@ export class GatewayState extends Context.Service<
   GatewayState,
   {
     ref: SubscriptionRef.SubscriptionRef<GatewayStateData>;
-    // Restarts a gateway-run host's daemon; its status follows in `ref`.
-    restartHost: (hostId: string) => Effect.Effect<void, CallError | GatewayNotConnected>;
+    // Restarts a gateway-run host's daemon, or with `update` starts the gateway's daemon
+    // version instead; its status follows in `ref`.
+    restartHost: (
+      hostId: string,
+      update?: boolean,
+    ) => Effect.Effect<void, CallError | GatewayNotConnected>;
     // Saves a host's icon to the gateway's config, for its next start; null removes it.
     setIcon: (
       hostId: string,
@@ -104,7 +108,10 @@ export const DefaultGatewayState = Layer.effect(
 
     return {
       ref,
-      restartHost: (hostId) => connected((gateway) => gateway.hosts.restart({ id: hostId })),
+      restartHost: (hostId, update) =>
+        connected((gateway) =>
+          gateway.hosts.restart(update ? { id: hostId, update } : { id: hostId }),
+        ),
       setIcon: (hostId, icon) =>
         connected((gateway) => gateway.hosts.setIcon({ id: hostId, icon })),
       retryNow: backoff.retryNow,

@@ -24,10 +24,14 @@ export interface SettingsGateway {
 
 export const ADD_GATEWAY_PAGE = "add-gateway";
 
-/** The Settings dialog body: the page nav (cc, each gateway with its hosts, Add gateway) beside the open page. */
+/**
+ * The Settings dialog body: the page nav (cc, each gateway with its hosts, Add gateway) beside the
+ * open page. Without `addGateway` the nav offers no Add gateway.
+ */
 export function SettingsLayout({
   gateways,
   current,
+  addGateway = true,
   onSelect,
   onClose,
   children,
@@ -35,6 +39,7 @@ export function SettingsLayout({
 }: {
   gateways: SettingsGateway[];
   current: string;
+  addGateway?: boolean;
   onSelect?: (page: string) => void;
   onClose?: () => void;
   children: ReactNode;
@@ -63,16 +68,18 @@ export function SettingsLayout({
             />
           ))}
         </div>
-        <div className="-mx-1.5 flex flex-col border-t px-1.5 pt-1.5">
-          <NavItem
-            current={current === ADD_GATEWAY_PAGE}
-            onClick={() => onSelect?.(ADD_GATEWAY_PAGE)}
-            className={current === ADD_GATEWAY_PAGE ? undefined : "text-muted-foreground"}
-          >
-            <Plus className="size-3.5" aria-hidden />
-            Add gateway
-          </NavItem>
-        </div>
+        {addGateway && (
+          <div className="-mx-1.5 flex flex-col border-t px-1.5 pt-1.5">
+            <NavItem
+              current={current === ADD_GATEWAY_PAGE}
+              onClick={() => onSelect?.(ADD_GATEWAY_PAGE)}
+              className={current === ADD_GATEWAY_PAGE ? undefined : "text-muted-foreground"}
+            >
+              <Plus className="size-3.5" aria-hidden />
+              Add gateway
+            </NavItem>
+          </div>
+        )}
       </nav>
       <div className="flex min-w-0 flex-1 flex-col overflow-auto px-6 pt-4 select-text">
         {children}

@@ -1,3 +1,4 @@
+import type { SettingsPageId } from "../settings/settingsView";
 import type { SelectedPlane } from "../state/UiState";
 import type { CreateFailure, CreateForm } from "./createPlane";
 
@@ -22,4 +23,7 @@ export type DialogState =
       readonly processName: string;
     }
   | { readonly kind: "daemonInfo"; readonly hostId: string }
-  | { readonly kind: "confirmRestart"; readonly hostId: string };
+  // `update` starts the gateway's newer daemon version instead.
+  | { readonly kind: "confirmRestart"; readonly hostId: string; readonly update?: boolean }
+  // `nested` opens over the dialog, such as a restart's confirmation.
+  | { readonly kind: "settings"; readonly page: SettingsPageId; readonly nested?: DialogState };

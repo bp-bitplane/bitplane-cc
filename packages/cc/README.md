@@ -1,6 +1,6 @@
 # @bitplane/cc
 
-cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, starts sessions from the Launcher, and shows each session's terminal.
+cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, starts sessions from the Launcher, shows each session's terminal, and edits the settings of cc and of each host in Settings.
 
 ## Run it
 

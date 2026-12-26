@@ -10,6 +10,7 @@ import { ToolBar } from "../tools/ToolBar";
 import { ToolPanel, type ToolPanelActions } from "../tools/ToolPanel";
 import type { ToolPanelView } from "../tools/toolPanelView";
 import { useNumbersShown } from "../useNumbersShown";
+import { gatewayName } from "../utils/gatewayUrl";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
 import type { DaemonView } from "./daemonView";
@@ -33,6 +34,7 @@ export function Shell({
   recent = [],
   sidebarView = "planes",
   gatewayUrl,
+  gatewayName: named,
   main,
   banners = [],
   selected = null,
@@ -50,6 +52,8 @@ export function Shell({
   recent?: readonly RecentGroupView[];
   sidebarView?: UiStateData["sidebarView"];
   gatewayUrl: string;
+  // The name cc's settings give the gateway; its URL's host without one.
+  gatewayName?: string;
   main: MainView;
   banners?: readonly BannerView[];
   selected?: SelectedPlane | null;
@@ -100,6 +104,7 @@ export function Shell({
         daemons={daemons}
         recent={recent}
         gatewayUrl={gatewayUrl}
+        gatewayName={named ?? gatewayName(gatewayUrl, [])}
         selected={selected}
         activeTab={activeTab}
         numbered={numbered}
@@ -116,7 +121,7 @@ export function Shell({
               active={file ? undefined : tab?.id}
               fileTabs={fileTabs}
               numbered={numbered}
-              gatewayUrl={gatewayUrl}
+              gatewayName={named ?? gatewayName(gatewayUrl, [])}
               platform={platform}
               actions={actions}
             />

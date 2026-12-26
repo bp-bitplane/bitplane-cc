@@ -38,6 +38,7 @@ function renderShell({
   selected = null,
   activeTab = {},
   main = { screen: "selectPlane" },
+  gatewayName,
 }: {
   list?: GatewayHost[];
   error?: string;
@@ -47,6 +48,7 @@ function renderShell({
   selected?: SelectedPlane | null;
   activeTab?: Record<string, Record<string, string>>;
   main?: MainView;
+  gatewayName?: string;
 } = {}) {
   const daemons = new Map(list.map((h) => [h.id, data[h.id]]));
   const hosts = hostsView({ gateway: { hosts: list, error, hello: undefined }, daemons, filter });
@@ -61,6 +63,7 @@ function renderShell({
     onRestartHost: vi.fn(),
     onRetry: vi.fn(),
     onDuplicate: vi.fn(),
+    onSettings: vi.fn(),
   };
   render(
     <Shell
@@ -69,6 +72,7 @@ function renderShell({
       recent={recentView({ hosts: hosts.shown.map((h) => h.id), daemons: views, now })}
       sidebarView={sidebarView}
       gatewayUrl={url}
+      gatewayName={gatewayName}
       main={main}
       selected={selected}
       activeTab={activeTab}
@@ -79,6 +83,13 @@ function renderShell({
 }
 
 const planes = () => screen.getByRole("navigation", { name: "Planes" });
+
+it("opens Settings from its gear", () => {
+  const actions = renderShell();
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(actions.onSettings).toHaveBeenCalled();
+});
 
 it("heads each host's planes with its name, state and plane count (All hosts)", () => {
   renderShell();
@@ -134,6 +145,15 @@ it("lists every host in the host filter, and filters to one (Host filter open)",
   expect(actions.onHostFilter).toHaveBeenCalledWith("build");
 });
 
+it("names the gateway in the host filter and host titles by the name cc's settings give it", async () => {
+  renderShell({ gatewayName: "Lab", sidebarView: "recent", activeTab: { local: { feat: "s2" } } });
+
+  const recent = screen.getByRole("navigation", { name: "Recent sessions" });
+  expect(within(recent).getAllByRole("img", { name: "local · via Lab" }).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("combobox", { name: "Filter by host" }));
+  expect(await screen.findByRole("listbox", { name: "Hosts" })).toHaveTextContent(/^All hostsLab/);
+});
+
 it("shows only the filtered host's planes, without its header (Filtered to one host, remote plane)", () => {
   const actions = renderShell({ filter: "build" });
 
@@ -162,7 +182,9 @@ it("lists the sessions by their last reply, with their host's chip (Recent sessi
     .getAllByRole("button")
     .map((b) => b.textContent);
   expect(rows).toEqual(["traintrain", "feattests", "featvim"]);
-  expect(within(recent).getByRole("img", { name: `build · via ${url}` })).toBeInTheDocument();
+  expect(
+    within(recent).getByRole("img", { name: "build · via 127.0.0.1:7422" }),
+  ).toBeInTheDocument();
   expect(within(recent).getByRole("button", { current: true })).toHaveTextContent("vim");
   expect(screen.queryByRole("button", { name: "Collapse all" })).not.toBeInTheDocument();
 

@@ -17,6 +17,7 @@ export function SettingsCheckbox({
   description,
   info,
   warnings = [],
+  error,
   edited = false,
   locked,
   checked,
@@ -30,6 +31,7 @@ export function SettingsCheckbox({
   /** An EffectInfo after the key: what's in effect now and after a restart. */
   info?: ReactNode;
   warnings?: string[];
+  error?: string;
   edited?: boolean;
   locked?: boolean;
   checked?: boolean;
@@ -67,6 +69,7 @@ export function SettingsCheckbox({
         </div>
       )}
       <Warnings warnings={warnings} />
+      {error && <p className="m-0 text-sm text-destructive">{error}</p>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   attachmentsByHostAtom,
   cancelJobAtom,
+  ccSettingsAtom,
   closeSessionAtom,
   collapsedReposAtom,
   daemonStatesAtom,
@@ -43,6 +44,8 @@ import { useCreatePlane } from "./dialogs/useCreatePlane";
 import { fileTargetOf } from "./file-tab/fileTarget";
 import { useFileReader } from "./file-tab/useFileReader";
 import { detectPlatform } from "./keymap";
+import { SettingsScreen } from "./settings/SettingsScreen";
+import { CC_PAGE } from "./settings/settingsView";
 import { bannersView } from "./shell/bannersView";
 import { daemonView, type PlaneView } from "./shell/daemonView";
 import { gatewayView } from "./shell/gatewayView";
@@ -77,6 +80,7 @@ import { toolPanelView } from "./tools/toolPanelView";
 import { pickTool } from "./tools/tools";
 import { useShownPlaneTools } from "./tools/useShownPlaneTools";
 import { useShortcuts } from "./useShortcuts";
+import { gatewayName } from "./utils/gatewayUrl";
 
 const platform = detectPlatform();
 
@@ -91,6 +95,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
   const daemonResults = useAtomValue(daemonStatesAtom);
   const attachments = useAtomValue(attachmentsByHostAtom);
   const ui = AsyncResult.getOrElse(useAtomValue(uiStateAtom), () => DEFAULT_UI_STATE);
+  const cc = AsyncResult.getOrElse(useAtomValue(ccSettingsAtom), () => undefined);
   const openSession = useAtomSet(openSessionAtom, { mode: "promiseExit" });
   const closeSession = useAtomSet(closeSessionAtom, { mode: "promiseExit" });
   const renameSession = useAtomSet(renameSessionAtom, { mode: "promiseExit" });
@@ -101,7 +106,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
   const setActiveTab = useAtomSet(setActiveTabAtom);
   const setHostFilter = useAtomSet(setHostFilterAtom);
   const setSidebarView = useAtomSet(setSidebarViewAtom);
-  const restartHost = useAtomSet(restartHostAtom);
+  const restartHost = useAtomSet(restartHostAtom, { mode: "promiseExit" });
   const retryGateway = useAtomSet(retryGatewayAtom);
   const retryDaemon = useAtomSet(retryDaemonAtom);
   const cancelJob = useAtomSet(cancelJobAtom);
@@ -264,6 +269,8 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
       if (ui.toolPanelOpen) refreshTool(ui.activeTool);
     },
     sidebarView: toggleSidebarView,
+    settings: () =>
+      setDialog((open) => (open?.kind === "settings" ? null : { kind: "settings", page: CC_PAGE })),
     toolPanel: () => setToolPanel({ open: !ui.toolPanelOpen, tool: ui.activeTool }),
     sourceControl: () => pick("sourceControl"),
     files: () => pick("files"),
@@ -308,6 +315,44 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
     return () => watchJob({ hostId: watchedHost, job: null });
   }, [watchedHost, watchedJob, watchJob]);
 
+  // A dialog over the window, or nested over Settings.
+  const dialogs = (shown: DialogState | null, onClose: () => void) => (
+    <Dialogs
+      dialog={shown}
+      palette={
+        shown?.kind === "palette"
+          ? paletteView({
+              hosts,
+              daemons: daemonViews,
+              selected,
+              activeSession,
+              sidebarView: ui.sidebarView,
+              platform,
+            })
+          : []
+      }
+      hosts={hosts}
+      daemons={daemonViews}
+      states={daemons}
+      gatewayUrl={gatewayUrl()}
+      gatewayHello={gatewayData?.hello}
+      platform={platform}
+      actions={{
+        onClose,
+        loadProjects: creates.loadProjects,
+        pickFolder,
+        onCreate: creates.onCreate,
+        onPalette: runPalette,
+        onStart: (hostId, plane, item) => start(hostId, plane, item.agent),
+        onCloseSession: close,
+        onRestartHost: (hostId, update) =>
+          restartHost({ hostId, update }).then(
+            report(`Couldn't ${update ? "update" : "restart"} the session daemon`),
+          ),
+      }}
+    />
+  );
+
   return (
     <>
       <Shell
@@ -316,6 +361,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
         recent={recentView({ hosts: hosts.shown.map((h) => h.id), daemons: daemonViews, now })}
         sidebarView={ui.sidebarView}
         gatewayUrl={gatewayUrl()}
+        gatewayName={gatewayName(gatewayUrl(), cc?.gateways ?? [])}
         main={main}
         banners={bannersView({ gateway: gatewayData, daemons, ui, notice })}
         selected={selected}
@@ -363,6 +409,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
           onHostFilter: setHostFilter,
           onSelect: selectPlane,
           onDuplicate: creates.openDuplicate,
+          onSettings: () => setDialog({ kind: "settings", page: CC_PAGE }),
           onSelectSession: (plane, session) => {
             selectPlane(plane);
             focusSession(plane, session);
@@ -382,37 +429,20 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
             restartSession({ hostId, session }).then(report("Couldn't restart the session")),
         }}
       />
-      <Dialogs
-        dialog={dialog}
-        palette={
-          dialog?.kind === "palette"
-            ? paletteView({
-                hosts,
-                daemons: daemonViews,
-                selected,
-                activeSession,
-                sidebarView: ui.sidebarView,
-                platform,
-              })
-            : []
-        }
-        hosts={hosts}
-        daemons={daemonViews}
-        states={daemons}
-        gatewayUrl={gatewayUrl()}
-        gatewayHello={gatewayData?.hello}
-        platform={platform}
-        actions={{
-          onClose: closeDialog,
-          loadProjects: creates.loadProjects,
-          pickFolder,
-          onCreate: creates.onCreate,
-          onPalette: runPalette,
-          onStart: (hostId, plane, item) => start(hostId, plane, item.agent),
-          onCloseSession: close,
-          onRestartHost: (hostId) => restartHost({ hostId }),
-        }}
-      />
+      {dialog?.kind === "settings" ? (
+        <SettingsScreen
+          page={dialog.page}
+          gatewayUrl={gatewayUrl()}
+          gateway={gatewayData}
+          daemons={daemons}
+          hosts={hosts}
+          setDialog={setDialog}
+        >
+          {dialogs(dialog.nested ?? null, () => setDialog({ ...dialog, nested: undefined }))}
+        </SettingsScreen>
+      ) : (
+        dialogs(dialog, closeDialog)
+      )}
     </>
   );
 }
