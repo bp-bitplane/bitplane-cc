@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createJob, daemonData, host } from "../test/daemonData";
+import type { BannerView } from "./bannersView";
 import type { MainView } from "./mainView";
 import { Shell } from "./Shell";
 import { hostsView } from "./sidebarView";
@@ -69,7 +70,7 @@ it("selects a plane from the Sidebar", () => {
   expect(onSelect).toHaveBeenCalledWith(selected);
 });
 
-it("asks for a new session in a plane without one", () => {
+it("asks for a new session in a plane without one (No sessions in plane)", () => {
   const onNewSession = vi.fn();
   render(
     <Shell
@@ -101,35 +102,35 @@ const envelope = {
 
 it.each<[string, MainView, string]>([
   [
-    "bp unavailable",
+    "bp isn't available",
     { screen: "bpUnavailable", reason: "bp not found on PATH" },
     "bp isn't available",
   ],
   [
-    "git missing",
+    "git is missing or too old",
     { screen: "gitMissing", hostId: "local", message: "git 2.30.1" },
     "git is missing or too old",
   ],
   [
-    "list failed",
+    "Couldn't list planes",
     { screen: "listFailed", hostId: "local", message: "exit 2" },
     "Couldn't list planes",
   ],
-  ["no planes", { screen: "noPlanes", planesDir: "/planes" }, "No planes yet"],
+  ["No planes yet", { screen: "noPlanes", planesDir: "/planes" }, "No planes yet"],
   [
-    "planes dir missing",
+    "Planes directory not found",
     { screen: "planesDirMissing", planesDir: "/planes" },
     "Planes directory not found",
   ],
-  ["select plane", selectPlane, "Select a plane"],
-  ["loading", { screen: "loading", ...selected }, "Loading feat…"],
+  ["Select a plane", selectPlane, "Select a plane"],
+  ["loading, which has no story", { screen: "loading", ...selected }, "Loading feat…"],
   [
-    "creating",
+    "Creating a plane",
     { screen: "creating", ...selected, ...create, envelope: undefined },
     "Creating feat…",
   ],
   [
-    "create failed",
+    "Creating a plane failed",
     {
       screen: "createFailed",
       ...selected,
@@ -139,15 +140,15 @@ it.each<[string, MainView, string]>([
     },
     "feat wasn't created",
   ],
-  ["gone", { screen: "gone", ...selected }, "feat is gone"],
-  ["no sessions", { screen: "noSessions", ...selected }, "No sessions in feat"],
-])("shows %s in the main area", (_, main, title) => {
+  ["Plane is gone", { screen: "gone", ...selected }, "feat is gone"],
+  ["No sessions in plane", { screen: "noSessions", ...selected }, "No sessions in feat"],
+])("shows the main area's state (%s)", (_, main, title) => {
   render(<Shell hosts={hosts} gatewayUrl={url} main={main} />);
 
   expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
 });
 
-it("retries listing the planes", () => {
+it("retries listing the planes (Couldn't list planes)", () => {
   const onRetry = vi.fn();
   render(
     <Shell
@@ -163,7 +164,7 @@ it("retries listing the planes", () => {
   expect(onRetry).toHaveBeenCalledWith("local");
 });
 
-it("follows a create's phases and log, and cancels it", () => {
+it("follows a create's phases and log, and cancels it (Creating a plane)", () => {
   const onCancelJob = vi.fn();
   render(
     <Shell
@@ -180,7 +181,7 @@ it("follows a create's phases and log, and cancels it", () => {
   expect(onCancelJob).toHaveBeenCalledWith("local", "j1");
 });
 
-it("shows why a create failed, and dismisses it", () => {
+it("shows why a create failed, and dismisses it (Creating a plane failed)", () => {
   const onDismissJob = vi.fn();
   render(
     <Shell
@@ -234,7 +235,84 @@ it("offers Retry now on the unreachable banners, and Retry on a failed restart c
   expect(userRun?.queryByRole("button")).not.toBeInTheDocument();
 });
 
-it("stacks the banners, each with its actions", () => {
+it.each<[string, BannerView, string]>([
+  [
+    "Remote gateway unreachable",
+    { kind: "gatewayUnreachable", message: "the connection closed" },
+    `Couldn't reach the gateway ${url}: the connection closed`,
+  ],
+  [
+    "Daemon restarting",
+    { kind: "daemonRestarting", hostId: "local" },
+    "Restarting the session daemon…",
+  ],
+  [
+    "Session daemon unreachable",
+    { kind: "daemonUnreachable", hostId: "local", message: "closed (4004)" },
+    "Couldn't reach the session daemon: closed (4004)",
+  ],
+  [
+    "Daemon restart failed",
+    { kind: "daemonRestartFailed", hostId: "local", message: "exit 1", restartable: false },
+    "Restart failed: exit 1",
+  ],
+  [
+    "Module unavailable",
+    {
+      kind: "moduleUnavailable",
+      hostId: "local",
+      module: "plane",
+      reason: "no bp",
+      restartable: true,
+    },
+    "plane unavailable: no bp",
+  ],
+  [
+    "Module unavailable, user-run daemon",
+    {
+      kind: "moduleUnavailable",
+      hostId: "local",
+      module: "git",
+      reason: "old",
+      restartable: false,
+    },
+    "git unavailable: oldThis daemon is run on the host; restart it there",
+  ],
+  [
+    "Post-create script failed",
+    { kind: "postCreateFailed", job: "j1", ...selected },
+    "Post-create script failed.",
+  ],
+  ["Claude Code's hooks blocked", { kind: "hooksBlocked" }, "Claude Code's hooks are blocked"],
+  [
+    "Agent's last turn failed",
+    { kind: "agentTurnFailed", error: "rate_limit", message: "Usage limit reached" },
+    "The agent's last turn failed (rate_limit): Usage limit reached",
+  ],
+  [
+    "Plane root no longer exists",
+    { kind: "planeRootMissing", ...selected },
+    "feat's plane root no longer exists.",
+  ],
+  [
+    "Generic notice",
+    { kind: "notice", message: "Couldn't start the session" },
+    "Couldn't start the session",
+  ],
+])("shows the banner (%s)", (_, banner, text) => {
+  render(
+    <Shell
+      hosts={hosts}
+      gatewayUrl={url}
+      main={{ screen: "tabs", ...selected }}
+      banners={[banner]}
+    />,
+  );
+
+  expect(screen.getByRole("alert")).toHaveTextContent(text);
+});
+
+it("stacks the banners, each with its actions (Three banners stacked)", () => {
   const actions = { onRestartHost: vi.fn(), onDismissJob: vi.fn(), onDismissNotice: vi.fn() };
   render(
     <Shell

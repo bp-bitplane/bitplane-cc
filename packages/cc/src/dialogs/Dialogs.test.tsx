@@ -10,7 +10,7 @@ import { paletteView } from "./paletteView";
 
 const url = "ws://127.0.0.1:7422";
 
-describe("the Palette", () => {
+describe("the Palette (Palette (⌘P))", () => {
   it("switches to a plane, filtered by substring", async () => {
     const actions = { onClose: vi.fn(), onPalette: vi.fn() };
     show({ kind: "palette" }, actions);
@@ -40,7 +40,7 @@ describe("the Palette", () => {
   });
 });
 
-describe("the Launcher", () => {
+describe("the Launcher (Launcher (⌘T))", () => {
   it("starts what's picked in its plane", async () => {
     const actions = { onClose: vi.fn(), onStart: vi.fn() };
     show({ kind: "launcher", hostId: "local", planeId: "feat" }, actions);
@@ -65,7 +65,7 @@ describe("the Launcher", () => {
   });
 });
 
-it("shows the post-create log of the job, with what the cap dropped", () => {
+it("shows the post-create log of the job, with what the cap dropped (Post-create log)", () => {
   const actions = { onClose: vi.fn() };
   show({ kind: "createLog", hostId: "local", planeId: "feat", job: "j1" }, actions, {
     jobLog: { job: "j1", lines: ["pnpm install", "exit 1"], dropped: 3 },
@@ -79,7 +79,7 @@ it("shows the post-create log of the job, with what the cap dropped", () => {
   expect(actions.onClose).toHaveBeenCalled();
 });
 
-describe("closing a busy session", () => {
+describe("closing a busy session (Close session?)", () => {
   const dialog = {
     kind: "closeSession",
     hostId: "local",
@@ -109,7 +109,7 @@ describe("closing a busy session", () => {
   });
 });
 
-describe("restarting the session daemon", () => {
+describe("restarting the session daemon (Restart the session daemon?)", () => {
   it("lists the sessions that end, and restarts only once confirmed", () => {
     const actions = { onClose: vi.fn(), onRestartHost: vi.fn() };
     show({ kind: "confirmRestart", hostId: "local" }, actions);
@@ -125,7 +125,7 @@ describe("restarting the session daemon", () => {
   });
 });
 
-describe("the session daemon info", () => {
+describe("the session daemon info (Session daemon info)", () => {
   it("shows the gateway, the daemon, its status and its last hello reply", () => {
     show({ kind: "daemonInfo", hostId: "local" });
 

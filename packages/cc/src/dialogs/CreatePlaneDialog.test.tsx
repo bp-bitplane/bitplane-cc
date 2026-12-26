@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { CreatePlaneDialog, type ProjectsResult } from "./CreatePlaneDialog";
 import { type CreateForm, emptyForm } from "./createPlane";
 
-it("makes an empty plane without projects", async () => {
+it("makes an empty plane without projects (Create plane)", async () => {
   const { onCreate } = show();
 
   expect(await screen.findByRole("listbox", { name: "Projects" })).toBeInTheDocument();
@@ -21,7 +21,7 @@ it("makes an empty plane without projects", async () => {
   );
 });
 
-it("creates from the picked projects, the branch following the id", async () => {
+it("creates from the picked projects, the branch following the id (Create plane: projects picked)", async () => {
   const { onCreate } = show();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Id" }), {
@@ -58,7 +58,7 @@ it("keeps an edited branch until reset", async () => {
   expect(branch).toHaveValue("other");
 });
 
-it("searches the projects", async () => {
+it("searches the projects (Create plane: searching)", async () => {
   show();
 
   fireEvent.change(await screen.findByRole("combobox", { name: "Search projects" }), {
@@ -70,7 +70,7 @@ it("searches the projects", async () => {
   ]);
 });
 
-it("says when no project matches", async () => {
+it("says when no project matches (Create plane: no matching projects)", async () => {
   show();
 
   fireEvent.change(await screen.findByRole("combobox", { name: "Search projects" }), {
@@ -109,7 +109,7 @@ it("adds nothing when the picker is cancelled", async () => {
   );
 });
 
-it("needs a host, and creates nothing without one", () => {
+it("needs a host, and creates nothing without one (Create plane: id taken, no host)", () => {
   const { onCreate } = show({ initial: { ...emptyForm(null, ["@bp/bitplane-cc"]), id: "login" } });
 
   expect(screen.getByText("Pick a host")).toBeInTheDocument();
@@ -117,7 +117,7 @@ it("needs a host, and creates nothing without one", () => {
   expect(onCreate).not.toHaveBeenCalled();
 });
 
-it("says why the id can't be used, and creates nothing", () => {
+it("says why the id can't be used, and creates nothing (Create plane: id taken, no host)", () => {
   const { onCreate } = show({
     initial: { ...emptyForm("local"), id: "bitplane-cc-refactor" },
     planeIds: () => ["bitplane-cc-refactor"],
@@ -146,7 +146,7 @@ it("says why the projects can't be listed", async () => {
   );
 });
 
-it("reopens with bp's explanation and its log", async () => {
+it("reopens with bp's explanation and its log (Create plane: failure)", async () => {
   show({
     initial: { ...emptyForm("local", ["@bp/bitplane-cc"]), id: "login-redesign" },
     failure: {
@@ -170,7 +170,7 @@ it("reopens with bp's explanation and its log", async () => {
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });
 
-it("only offers Skip fetch with New or Existing, under Advanced", async () => {
+it("only offers Skip fetch with New or Existing, under Advanced (Create plane: Advanced open)", async () => {
   const { onCreate } = show({
     initial: { ...emptyForm("local", ["@bp/bitplane-cc"]), id: "login" },
   });
@@ -190,7 +190,7 @@ it("only offers Skip fetch with New or Existing, under Advanced", async () => {
   );
 });
 
-it("drops the picked projects a host doesn't have, and says so", async () => {
+it("drops the picked projects a host doesn't have, and says so (Create plane: host changed)", async () => {
   show({
     initial: {
       ...emptyForm("build", ["@bp/bitplane-cc", "@sos/services/device-provisioning-authority"]),
@@ -232,7 +232,7 @@ it("creates on the picked host, where an error one can't be picked", async () =>
   );
 });
 
-it("duplicates a plane's members, leaving id and branch to the user", async () => {
+it("duplicates a plane's members, leaving id and branch to the user (Duplicate plane)", async () => {
   show({ initial: emptyForm("local", ["@bp/bitplane-cc"]), duplicateOf: "bitplane-git-graph" });
 
   expect(screen.getByRole("dialog", { name: "Duplicate bitplane-git-graph" })).toBeInTheDocument();
