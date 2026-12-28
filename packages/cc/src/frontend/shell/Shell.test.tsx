@@ -54,6 +54,22 @@ it("lists a host's planes with their sessions", () => {
   expect(region).toHaveTextContent("vim");
 });
 
+it("warns in the Sidebar when a host's environment capture failed (Login-shell environment warning)", () => {
+  const warning = "Login-shell environment failed on mac: timed out after 5s";
+  render(
+    <Shell
+      hosts={hosts}
+      daemons={daemons}
+      gatewayUrl={url}
+      main={selectPlane}
+      envWarning={warning}
+    />,
+  );
+
+  const sidebar = screen.getByRole("complementary");
+  expect(within(sidebar).getByText(warning)).toBeInTheDocument();
+});
+
 it("selects a plane from the Sidebar", () => {
   const onSelect = vi.fn();
   render(

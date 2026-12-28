@@ -17,7 +17,7 @@ The UI handle of one session; there is always exactly one session tab per sessio
 _Avoid_: Terminal tab
 
 **Launcher**:
-The palette that starts something in a plane: a terminal, an agent terminal of a kind the daemon can launch, or one of the plane's agent sessions resumed; "+", ⌘T and an empty plane open it.
+The palette that starts something in a plane: a terminal, an agent terminal of a kind the daemon can launch, or one of the plane's agent sessions resumed; "+", ⌘T (or ⌘N) and an empty plane open it.
 _Avoid_: New-session dialog
 
 **Tab name**:
