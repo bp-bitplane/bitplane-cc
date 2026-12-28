@@ -10,6 +10,7 @@
         "minWidth": 640,
         "minHeight": 400,
         "backgroundColor": "#000000",
+        "zoomHotkeysEnabled": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 14, "y": 20 }

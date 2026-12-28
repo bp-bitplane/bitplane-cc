@@ -724,7 +724,7 @@ impl OutputSink for ChannelSink {
 mod tests {
     #[test]
     fn every_bp_contract_type_is_exported_by_bp_contract_ts() {
-        let contract = include_str!("../../src/ipc/bp-contract.ts");
+        let contract = include_str!("../../../../src/ipc/bp-contract.ts");
         for name in super::BP_CONTRACT_TYPES {
             assert!(
                 contract.contains(&format!("\nexport type {name} ")),

@@ -19,8 +19,8 @@ services:
       - home:/home/dev
     environment:
       RUST_LOG: ${RUST_LOG:-info}
-      # The Vite dev and preview servers (vite.config.ts).
-      BPG_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
+      # The Vite dev and preview servers (vite.config.ts), and the desktop app's (apps/cc/vite.config.ts).
+      BPG_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:1420
 
 volumes:
   home:

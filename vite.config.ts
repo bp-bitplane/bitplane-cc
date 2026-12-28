@@ -14,7 +14,7 @@ export default defineConfig({
     strictPort: true,
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
-    watch: { ignored: ["**/src-tauri/**"] },
+    watch: { ignored: ["**/apps/cc/src-tauri/**"] },
   },
   // Pre-bundling rewrites @wterm/ghostty into .vite/deps, which breaks its
   // `new URL("../wasm/ghostty-vt.wasm", import.meta.url)` lookup.

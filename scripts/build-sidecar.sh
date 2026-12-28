@@ -1,17 +1,17 @@
 #!/bin/sh
-# Builds the bundled bpg-server for this host into src-tauri/binaries, with
+# Builds the bundled bpg-server for this host into apps/cc/src-tauri/binaries, with
 # the bitplane-sessiond it embeds for the local host. Uses ../bitplane-gateway
 # and ../bitplane-sessiond when the local [patch] in .cargo/config.toml points
-# at sibling checkouts, else the gateway at the rev in src-tauri/gateway.rev
+# at sibling checkouts, else the gateway at the rev in apps/cc/src-tauri/gateway.rev
 # and the sessiond rev that one pins. The daemon is also left in
-# src-tauri/target/sidecar for the integration tests.
+# apps/cc/src-tauri/target/sidecar for the integration tests.
 set -eu
 cd "$(dirname "$0")/.."
 
 triple="$(rustc -vV | sed -n 's/^host: //p')"
-out="src-tauri/binaries/bpg-server-$triple"
-daemon_copy=src-tauri/target/sidecar/bitplane-sessiond
-rev="$(cat src-tauri/gateway.rev)"
+out="apps/cc/src-tauri/binaries/bpg-server-$triple"
+daemon_copy=apps/cc/src-tauri/target/sidecar/bitplane-sessiond
+rev="$(cat apps/cc/src-tauri/gateway.rev)"
 locked=--locked
 
 if grep -qs 'bitplane-sessiond = { path' .cargo/config.toml; then
@@ -22,7 +22,7 @@ if grep -qs 'bitplane-sessiond = { path' .cargo/config.toml; then
 	locked=
 elif [ "$(cat "$out.rev" 2>/dev/null)" != "$rev" ] || [ ! -x "$out" ] || [ ! -x "$daemon_copy" ]; then
 	stamp="$rev"
-	src=src-tauri/target/gateway-src
+	src=apps/cc/src-tauri/target/gateway-src
 	if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$rev" ]; then
 		rm -rf "$src"
 		mkdir -p "$src"
@@ -38,7 +38,7 @@ fi
 daemon="$("$src/scripts/build-daemon.sh")"
 (cd "$src" && BPG_DAEMON="$daemon" cargo build --quiet $locked --release --bin bpg-server) >&2
 
-mkdir -p src-tauri/binaries "$(dirname "$daemon_copy")"
+mkdir -p apps/cc/src-tauri/binaries "$(dirname "$daemon_copy")"
 cp "$src/target/release/bpg-server" "$out"
 cp "$daemon" "$daemon_copy"
 echo "$stamp" >"$out.rev"

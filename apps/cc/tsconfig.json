@@ -1,0 +1,5 @@
+{
+  "extends": "../../packages/cc/tsconfig.json",
+  "compilerOptions": { "types": ["node", "vite/client"], "plugins": [] },
+  "include": ["src", "vite.config.ts"]
+}
