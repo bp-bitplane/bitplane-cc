@@ -48,6 +48,7 @@ export function HostsSidebar({
   activeTab,
   numbered = false,
   envWarning,
+  titlebarInset,
   actions,
 }: {
   view: SidebarView;
@@ -62,6 +63,7 @@ export function HostsSidebar({
   numbered?: boolean;
   /** Why some hosts' sessions don't get their login-shell environment. */
   envWarning?: string;
+  titlebarInset?: boolean;
   actions: SidebarActions;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -116,6 +118,7 @@ export function HostsSidebar({
       view={view}
       onViewChange={actions.onViewChange}
       onSettings={actions.onSettings}
+      titlebarInset={titlebarInset}
       envWarning={envWarning}
       onExpandAll={() => {
         setCollapsed(new Set());

@@ -2,7 +2,7 @@ import { decodeFrame, encodeFrame, type Frame } from "@bitplane/protocol";
 import { ErrorData, Notification, Response } from "@bitplane/protocol/schema";
 import { Context, Deferred, Effect, PubSub, Result, Schema, type Scope, Stream } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "../GatewayEndpoint";
+import { GatewayEndpoint, webSocketUrl } from "../GatewayEndpoint";
 
 export class RpcClient extends Context.Service<
   RpcClient,
@@ -33,11 +33,12 @@ export class ConnectionLost extends Schema.TaggedError<ConnectionLost>()("Connec
 // A connection to `path` on the gateway, such as `/ws` or `/ws/hosts/<id>`.
 export const makeRpcClient = (path: string) =>
   Effect.gen(function* () {
-    const config = yield* Config;
+    const gateway = yield* GatewayEndpoint;
+    yield* gateway.ready;
 
     const closed = yield* Deferred.make<Result.Result<never, ConnectionLost>, never>();
 
-    const socket = yield* Socket.makeWebSocket(`${config.gatewayUrl}${path}`);
+    const socket = yield* Socket.makeWebSocket(webSocketUrl(gateway.url, path));
 
     const { pull } = yield* socket.reader;
     const { write } = yield* socket.writer;

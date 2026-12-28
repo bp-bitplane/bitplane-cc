@@ -4,7 +4,6 @@ import { AsyncResult } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import type { DaemonStateData } from "../backend/state/DaemonState";
 import { gatewayName } from "../backend/utils/gatewayUrl";
-import { gatewayUrl } from "../browser/gatewayUrl";
 import {
   attachmentsByHostAtom,
   cancelJobAtom,
@@ -46,6 +45,7 @@ import { useCreatePlane } from "./dialogs/useCreatePlane";
 import { fileTargetOf } from "./file-tab/fileTarget";
 import { useFileReader } from "./file-tab/useFileReader";
 import { detectPlatform } from "./keymap";
+import { type FrontendPlatform, useLiveFlag } from "./platform";
 import { SettingsScreen } from "./settings/SettingsScreen";
 import { CC_PAGE } from "./settings/settingsView";
 import { bannersView } from "./shell/bannersView";
@@ -84,13 +84,13 @@ import { useShortcuts } from "./useShortcuts";
 
 const platform = detectPlatform();
 
-/** What a desktop shell adds to the browser cc. */
-export interface ShellCapabilities {
-  /** A native folder picker; resolves `null` when cancelled. */
-  pickFolder?: () => Promise<string | null>;
-}
-
-export function App({ pickFolder }: ShellCapabilities = {}) {
+export function App({
+  platform: { openLink, pickFolder, titlebarInset },
+  gatewayUrl,
+}: {
+  platform: FrontendPlatform;
+  gatewayUrl: string;
+}) {
   const gatewayResult = useAtomValue(gatewayStateAtom);
   const daemonResults = useAtomValue(daemonStatesAtom);
   const attachments = useAtomValue(attachmentsByHostAtom);
@@ -126,6 +126,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
   const closeDialog = () => setDialog(null);
   // What last failed, until dismissed.
   const [notice, setNotice] = useState<string>();
+  const inset = useLiveFlag(titlebarInset);
 
   const gateway = gatewayView(gatewayResult);
   const daemons = new Map(
@@ -334,7 +335,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
       hosts={hosts}
       daemons={daemonViews}
       states={daemons}
-      gatewayUrl={gatewayUrl()}
+      gatewayUrl={gatewayUrl}
       gatewayHello={gatewayData?.hello}
       platform={platform}
       actions={{
@@ -361,8 +362,8 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
         recent={recentView({ hosts: hosts.shown.map((h) => h.id), daemons: daemonViews, now })}
         sidebarView={ui.sidebarView}
         envWarning={envWarning(hosts, daemons)}
-        gatewayUrl={gatewayUrl()}
-        gatewayName={gatewayName(gatewayUrl(), cc?.gateways ?? [])}
+        gatewayUrl={gatewayUrl}
+        gatewayName={gatewayName(gatewayUrl, cc?.gateways ?? [])}
         main={main}
         banners={bannersView({ gateway: gatewayData, daemons, ui, notice })}
         selected={selected}
@@ -373,6 +374,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
             : undefined
         }
         platform={platform}
+        titlebarInset={inset}
         terminals={{ live: liveSessions(daemons), attachments }}
         fileTabs={planeTabs}
         fileTab={fileTab}
@@ -386,6 +388,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
           collapsed: collapsedRepos,
         }}
         actions={{
+          onOpenUrl: openLink,
           onPickTool: pick,
           onCollapsedChange: setCollapsedRepos,
           onResize: setToolPanelWidth,
@@ -433,7 +436,7 @@ export function App({ pickFolder }: ShellCapabilities = {}) {
       {dialog?.kind === "settings" ? (
         <SettingsScreen
           page={dialog.page}
-          gatewayUrl={gatewayUrl()}
+          gatewayUrl={gatewayUrl}
           gateway={gatewayData}
           daemons={daemons}
           hosts={hosts}

@@ -22,11 +22,13 @@ export function TerminalStack({
   live,
   attachments,
   platform,
+  onOpenUrl,
 }: {
   shown: ShownSession | null;
   live: ReadonlyMap<string, ReadonlySet<string>>;
   attachments: ReadonlyMap<string, Attachments | undefined>;
   platform: Platform;
+  onOpenUrl?: (url: string) => void;
 }) {
   const [visited, setVisited] = useState<readonly ShownSession[]>([]);
   const kept = visited.filter((v) => live.get(v.hostId)?.has(v.session) ?? true);
@@ -47,6 +49,7 @@ export function TerminalStack({
           attachments={attachments.get(session.hostId)}
           visible={keyOf(session) === shownKey}
           platform={platform}
+          onOpenUrl={onOpenUrl}
         />
       ))}
     </div>
@@ -58,11 +61,13 @@ function TerminalPane({
   attachments,
   visible,
   platform,
+  onOpenUrl,
 }: {
   session: ShownSession;
   attachments: Attachments | undefined;
   visible: boolean;
   platform: Platform;
+  onOpenUrl?: (url: string) => void;
 }) {
   const key = keyOf(session);
   const core = useCore(key);
@@ -95,7 +100,7 @@ function TerminalPane({
       )}
       aria-hidden={!visible}
       data-session={key}
-      onClickCapture={(event) => openClickedLink(event, core, platform)}
+      onClickCapture={(event) => openClickedLink(event, core, platform, onOpenUrl)}
     >
       {core && (
         <Terminal

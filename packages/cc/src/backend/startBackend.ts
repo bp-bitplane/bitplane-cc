@@ -1,28 +1,29 @@
-import { Layer } from "effect";
+import { type Context, Layer, ManagedRuntime } from "effect";
 import { Socket } from "effect/socket";
-import { BrowserUiState } from "../frontend/state/UiState";
-import { ViteConfig } from "./GatewayEndpoint";
-import { BrowserCcSettingsState } from "./state/CcSettingsState";
-import { DefaultDaemonStates } from "./state/DaemonStates";
-import { DefaultGatewayState } from "./state/GatewayState";
+import type { GatewayEndpoint } from "./GatewayEndpoint";
+import type { CcSettingsFile } from "./state/CcSettingsFile";
+import { type CcSettingsState, DefaultCcSettingsState } from "./state/CcSettingsState";
+import { type DaemonStates, DefaultDaemonStates } from "./state/DaemonStates";
+import { DefaultGatewayState, type GatewayState } from "./state/GatewayState";
 
-export const makeAppLayer = () => {
-  const config = ViteConfig();
+export type BackendServices = CcSettingsState | DaemonStates | GatewayEndpoint | GatewayState;
 
-  const gatewayState = DefaultGatewayState.pipe(
-    Layer.provide(config),
-    Layer.provide(Socket.layerWebSocketConstructorGlobal),
+export interface Backend {
+  readonly services: Context.Context<BackendServices>;
+  // Closes every connection.
+  readonly stop: () => Promise<void>;
+}
+
+// Starts cc's connections and state on the platform's hooks; resolves once cc's settings are read.
+export async function startBackend(
+  platform: Layer.Layer<CcSettingsFile | GatewayEndpoint>,
+): Promise<Backend> {
+  const runtime = ManagedRuntime.make(
+    Layer.mergeAll(DefaultDaemonStates, DefaultCcSettingsState).pipe(
+      Layer.provideMerge(DefaultGatewayState),
+      Layer.provide(Socket.layerWebSocketConstructorGlobal),
+      Layer.provideMerge(platform),
+    ),
   );
-
-  const daemonState = DefaultDaemonStates.pipe(
-    Layer.provide(config),
-    Layer.provide(Socket.layerWebSocketConstructorGlobal),
-  );
-
-  return Layer.empty.pipe(
-    Layer.provideMerge(daemonState),
-    Layer.provideMerge(gatewayState),
-    Layer.provideMerge(BrowserUiState),
-    Layer.provideMerge(BrowserCcSettingsState),
-  );
-};
+  return { services: await runtime.context(), stop: runtime.dispose };
+}

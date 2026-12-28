@@ -1,7 +1,7 @@
 import type { GitChange } from "@bitplane/protocol/schema";
 import { type ChangeGroup, EmptyState, SourceControlSection } from "@bitplane/ui/patterns";
+import type { FileRef, FileTabMode } from "../../backend/files/fileContents";
 import type { Repo, SourceControlData } from "../../backend/state/PlaneTools";
-import type { FileRef, FileTabMode } from "../state/fileTabs";
 import { headLabel, repoPrefix } from "./files/filesTree";
 
 export function SourceControl({

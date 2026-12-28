@@ -1,7 +1,7 @@
-import { Effect, Stream, SubscriptionRef } from "effect";
+import { type Context, Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import type { BackendServices } from "../../backend";
 import type { Edits } from "../../backend/settings/draft";
-import { makeAppLayer } from "../../backend/startBackend";
 import { CcSettingsState } from "../../backend/state/CcSettingsState";
 import { type DaemonState, NotConnected } from "../../backend/state/DaemonState";
 import { DaemonStates } from "../../backend/state/DaemonStates";
@@ -15,7 +15,12 @@ import {
   type UiStateData,
 } from "../state/UiState";
 
-export const runtime = Atom.runtime(makeAppLayer());
+const noBackend: Effect.Effect<Context.Context<BackendServices | UiState>> = Effect.die(
+  "the frontend runs without a backend",
+);
+
+// `startFrontend` replaces this layer with the running backend's services.
+export const runtime = Atom.runtime(Layer.effectContext(noBackend));
 
 export const gatewayStateAtom = runtime.subscriptionRef(
   GatewayState.use((state) => Effect.succeed(state.ref)),

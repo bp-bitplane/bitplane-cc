@@ -22,7 +22,7 @@ it("says why a file loads nothing", () => {
 
 it("names cc's own document as JSON, without a place it doesn't know", () => {
   const invalid = { invalid: { line: 0, col: 0, message: "Unexpected token" } };
-  expect(fileError(invalid, "/localStorage", "cc")).toBe(
+  expect(fileError(invalid, "/localStorage", "cc", "JSON")).toBe(
     "/localStorage is not valid JSON: Unexpected token",
   );
 });

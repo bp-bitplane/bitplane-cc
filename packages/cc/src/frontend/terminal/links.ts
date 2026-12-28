@@ -8,6 +8,7 @@ export function openClickedLink(
   event: React.MouseEvent,
   core: GhosttyCore | null,
   platform: Platform,
+  openUrl: (url: string) => void = () => {},
 ): void {
   if (!(event.target instanceof Element)) return;
   const modifier = platform === "mac" ? event.metaKey : event.ctrlKey;
@@ -25,10 +26,6 @@ export function openClickedLink(
     openUrl(url);
   }
 }
-
-const openUrl = (url: string) => {
-  window.open(url, "_blank", "noopener");
-};
 
 function plainUrlAt(target: Element, x: number, y: number, core: GhosttyCore): string | undefined {
   const rowEl = target.closest(".term-row");

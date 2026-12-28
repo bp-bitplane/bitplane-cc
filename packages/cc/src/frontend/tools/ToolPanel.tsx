@@ -1,9 +1,9 @@
 import { IconButton } from "@bitplane/ui";
 import { EmptyState, PanelHeader } from "@bitplane/ui/patterns";
 import { ChevronsDownUp, ChevronsUpDown, RefreshCw } from "lucide-react";
+import type { FileRef } from "../../backend/files/fileContents";
 import type { PlaneToolsData } from "../../backend/state/PlaneTools";
 import { labelFor, type Platform } from "../keymap";
-import type { FileRef } from "../state/fileTabs";
 import { MAX_TOOL_PANEL_WIDTH, MIN_TOOL_PANEL_WIDTH, type Tool } from "../state/UiState";
 import { Files } from "./files/Files";
 import { ResizeHandle } from "./ResizeHandle";

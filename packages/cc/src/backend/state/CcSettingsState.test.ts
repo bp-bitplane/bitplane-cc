@@ -3,11 +3,13 @@ import { DEFAULT_ACCENT } from "@bitplane/ui/accent";
 import { Effect, Layer, Ref, SubscriptionRef } from "effect";
 import { CcSettingsFile, CcSettingsFileError } from "./CcSettingsFile";
 import { CcSettingsState, DefaultCcSettingsState } from "./CcSettingsState";
+import { jsonSettingsFile } from "./jsonSettingsFile";
 
 it("reads a missing file as the defaults", async () => {
   const { value } = await run(null, current);
   expect(value).toEqual({
     path: "/memory",
+    format: "JSON",
     file: { status: "missing", document: null },
     accent: DEFAULT_ACCENT,
     defaultAccent: DEFAULT_ACCENT,
@@ -175,11 +177,14 @@ async function run<A, E>(
   const { text = null, ...fails }: MemoryFile =
     typeof file === "object" && file !== null ? file : { text: file };
   const stored = Ref.makeUnsafe(text);
-  const layer = Layer.succeed(CcSettingsFile, {
-    path: "/memory",
-    read: fails.read ? Effect.fail(fails.read) : Ref.get(stored),
-    write: (text) => (fails.write ? Effect.fail(fails.write) : Ref.set(stored, text)),
-  });
+  const layer = Layer.succeed(
+    CcSettingsFile,
+    jsonSettingsFile({
+      path: "/memory",
+      read: fails.read ? Effect.fail(fails.read) : Ref.get(stored),
+      write: (text) => (fails.write ? Effect.fail(fails.write) : Ref.set(stored, text)),
+    }),
+  );
   const value = await Effect.runPromise(
     effect.pipe(Effect.provide(DefaultCcSettingsState.pipe(Layer.provide(layer)))),
   );

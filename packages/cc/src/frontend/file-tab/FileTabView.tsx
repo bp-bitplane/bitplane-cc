@@ -1,8 +1,8 @@
 import { Button } from "@bitplane/ui";
 import { EmptyState, FileTabHeader } from "@bitplane/ui/patterns";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { FileContents, FileDiff, FileText } from "../../backend/files/fileContents";
-import { type FileRef, type FileTab, fileTabTitle } from "../state/fileTabs";
+import type { FileContents, FileDiff, FileRef, FileText } from "../../backend/files/fileContents";
+import { type FileTab, fileTabTitle } from "../state/fileTabs";
 import type { DiffStyle } from "../state/UiState";
 import { changedLines, MAX_CHANGED_LINES, renameOf } from "./patch";
 
@@ -33,6 +33,8 @@ export interface FileTabViewProps {
   readonly onPreviewChange: (preview: boolean) => void;
   // Opens another file of the plane, as a Markdown link does.
   readonly onOpenFile: (path: string) => void;
+  /** A link that leaves cc. */
+  onOpenUrl?: (url: string) => void;
 }
 
 type Sides =
@@ -57,6 +59,7 @@ export function FileTabView({
   preview: previewSet,
   onPreviewChange,
   onOpenFile,
+  onOpenUrl,
 }: FileTabViewProps) {
   const { path, mode } = tab;
   const [content, setContent] = useState<Content>({ kind: "loading" });
@@ -140,9 +143,14 @@ export function FileTabView({
         {preview ? (
           <Suspense fallback={null}>
             {markdown !== null ? (
-              <MarkdownView path={path} source={markdown} onOpenLink={openLink} />
+              <MarkdownView
+                path={path}
+                source={markdown}
+                onOpenLink={openLink}
+                onOpenUrl={onOpenUrl}
+              />
             ) : (
-              <PreviewSides tab={tab} sides={sides} onOpenLink={openLink} />
+              <PreviewSides tab={tab} sides={sides} onOpenLink={openLink} onOpenUrl={onOpenUrl} />
             )}
           </Suspense>
         ) : (
@@ -166,10 +174,12 @@ function PreviewSides({
   tab,
   sides,
   onOpenLink,
+  onOpenUrl,
 }: {
   tab: FileTab;
   sides: Sides;
   onOpenLink: (path: string) => void;
+  onOpenUrl?: (url: string) => void;
 }) {
   switch (sides.kind) {
     case "loading":
@@ -188,12 +198,14 @@ function PreviewSides({
             source={sides.contents.old}
             note="Before"
             onOpenLink={onOpenLink}
+            onOpenUrl={onOpenUrl}
           />
           <MarkdownView
             path={tab.path}
             source={sides.contents.new}
             note={tab.mode === "index" ? "Staged" : "Working tree"}
             onOpenLink={onOpenLink}
+            onOpenUrl={onOpenUrl}
           />
         </div>
       );

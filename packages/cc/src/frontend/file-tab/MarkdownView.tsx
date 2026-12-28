@@ -30,6 +30,7 @@ export default function MarkdownView({
   source,
   note,
   onOpenLink,
+  onOpenUrl,
 }: {
   /** The file's plane path; relative links resolve against its folder. */
   path: string;
@@ -37,6 +38,8 @@ export default function MarkdownView({
   note?: string;
   /** A link to another file of the plane, as its plane path. */
   onOpenLink: (path: string) => void;
+  /** A web or mail link; other schemes only show their URL. */
+  onOpenUrl?: (url: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const components = useMemo<Components>(
@@ -47,7 +50,7 @@ export default function MarkdownView({
           {...props}
           href={href}
           title={href !== undefined && hasScheme(href) ? href : undefined}
-          onClick={(event) => followLink(event, href, { path, scrollRef, onOpenLink })}
+          onClick={(event) => followLink(event, href, { path, scrollRef, onOpenLink, onOpenUrl })}
         >
           {children}
         </a>
@@ -63,7 +66,7 @@ export default function MarkdownView({
         <input {...props} aria-label={props.checked ? "Done" : "To do"} />
       ),
     }),
-    [path, onOpenLink],
+    [path, onOpenLink, onOpenUrl],
   );
 
   const { entries, body } = useMemo(() => splitFrontMatter(source), [source]);
@@ -147,12 +150,17 @@ function followLink(
     path: string;
     scrollRef: RefObject<HTMLDivElement | null>;
     onOpenLink: (path: string) => void;
+    onOpenUrl?: (url: string) => void;
   },
 ) {
   event.preventDefault();
   if (href === undefined) return;
   if (href.startsWith("#")) {
     scrollToAnchor(from.scrollRef.current, href.slice(1));
+    return;
+  }
+  if (/^(https?:\/\/|mailto:)/i.test(href)) {
+    from.onOpenUrl?.(href);
     return;
   }
   const target = resolvePlaneLink(from.path, href);

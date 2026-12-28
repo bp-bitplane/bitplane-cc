@@ -42,6 +42,7 @@ export function Shell({
   activeTab = {},
   pane,
   platform = detectPlatform(),
+  titlebarInset,
   terminals,
   fileTabs,
   fileTab,
@@ -62,6 +63,8 @@ export function Shell({
   activeTab?: UiStateData["activeTab"];
   pane?: PaneView;
   platform?: Platform;
+  // The window's own controls cover the sidebar's top left corner.
+  titlebarInset?: boolean;
   // Sessions' terminals: each host's attachments, and its sessions once they're known.
   terminals?: {
     readonly live: ReadonlyMap<string, ReadonlySet<string>>;
@@ -111,6 +114,7 @@ export function Shell({
         activeTab={activeTab}
         numbered={numbered}
         envWarning={envWarning}
+        titlebarInset={titlebarInset}
         actions={{ ...actions, onRefresh: actions.onRetry }}
       />
       <MainArea
@@ -147,6 +151,7 @@ export function Shell({
               live={terminals.live}
               attachments={terminals.attachments}
               platform={platform}
+              onOpenUrl={actions.onOpenUrl}
             />
           </div>
         )}

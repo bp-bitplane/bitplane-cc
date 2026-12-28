@@ -1,39 +1,29 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import type { SettingsFile } from "@bitplane/protocol/schema";
+import { Context, type Effect, Schema } from "effect";
 
 export class CcSettingsFileError extends Schema.TaggedError<CcSettingsFileError>()(
   "CcSettingsFileError",
   { message: Schema.String },
 ) {}
 
-// Where cc keeps its own settings document, a platform hook; `read` gives null while there is none.
+export type CcSettingsDocument = SettingsFile;
+
+// Sets the string at `path`, or with null removes it and keeps the tables around it.
+export interface CcSettingsEdit {
+  readonly path: readonly string[];
+  readonly value: string | null;
+}
+
+// Where cc keeps its own settings, a platform hook.
 export class CcSettingsFile extends Context.Service<
   CcSettingsFile,
   {
-    // Where the document is, as the settings notices name it.
+    // Where the file is, as the settings notices name it.
     readonly path: string;
-    readonly read: Effect.Effect<string | null, CcSettingsFileError>;
-    readonly write: (text: string) => Effect.Effect<void, CcSettingsFileError>;
+    readonly format: "JSON" | "TOML";
+    // A file that can't be read is `unreadable`, not a failure.
+    readonly read: Effect.Effect<CcSettingsDocument>;
+    // Applies `edit` to the file as it is now, creating a missing one; everything else in it stays.
+    readonly edit: (edit: CcSettingsEdit) => Effect.Effect<void, CcSettingsFileError>;
   }
 >()("bitplane/CcSettingsFile") {}
-
-const KEY = "bitplane-cc/settings";
-
-// The document as JSON under one `localStorage` key.
-export const BrowserCcSettingsFile = Layer.succeed(CcSettingsFile, {
-  path: "/localStorage",
-  read: Effect.try({
-    try: () => localStorage.getItem(KEY),
-    catch: storageError,
-  }),
-  write: (text) =>
-    Effect.try({
-      try: () => localStorage.setItem(KEY, text),
-      catch: storageError,
-    }),
-});
-
-function storageError(error: unknown) {
-  return new CcSettingsFileError({
-    message: error instanceof Error ? error.message : String(error),
-  });
-}

@@ -9,6 +9,7 @@ import { CcSettingsFile, CcSettingsFileError } from "../../backend/state/CcSetti
 import { DefaultCcSettingsState } from "../../backend/state/CcSettingsState";
 import { DefaultDaemonStates } from "../../backend/state/DaemonStates";
 import { DefaultGatewayState } from "../../backend/state/GatewayState";
+import { jsonSettingsFile } from "../../backend/state/jsonSettingsFile";
 import { FakeWebSocket, fakeSocket, GATEWAY_HELLO } from "../../test/fakeWebSocket";
 import { settingsReply } from "../../test/settingsData";
 import { daemonStateAtom, gatewayStateAtom, runtime } from "../app/atoms";
@@ -176,11 +177,14 @@ type FileOptions = { text?: string; write?: CcSettingsFileError };
 async function open(page: SettingsPageId, file: FileOptions = {}) {
   const sockets = FakeWebSocket.opened.length;
   const stored = Ref.makeUnsafe<string | null>(file.text ?? null);
-  const ccFile = Layer.succeed(CcSettingsFile, {
-    path: "/memory",
-    read: Ref.get(stored),
-    write: (text) => (file.write ? Effect.fail(file.write) : Ref.set(stored, text)),
-  });
+  const ccFile = Layer.succeed(
+    CcSettingsFile,
+    jsonSettingsFile({
+      path: "/memory",
+      read: Ref.get(stored),
+      write: (text) => (file.write ? Effect.fail(file.write) : Ref.set(stored, text)),
+    }),
+  );
   const layer = Layer.empty.pipe(
     Layer.provideMerge(DefaultDaemonStates),
     Layer.provideMerge(DefaultGatewayState),

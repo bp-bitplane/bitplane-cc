@@ -1,18 +1,10 @@
-// What a file tab compares: `index` is HEAD↔index, `worktree` index↔worktree (both from
-// Source control), and `file` HEAD↔worktree, plain when unchanged.
-export type FileTabMode = "index" | "worktree" | "file";
+import type { FileRef } from "../../backend/files/fileContents";
 
 // A file tab: one file of a plane, as a diff or its plain contents. An unpinned tab is
 // the plane's preview, which the next file opened replaces.
-export interface FileTab {
-  // Relative to the plane root, `/`-separated.
-  readonly path: string;
-  readonly mode: FileTabMode;
+export interface FileTab extends FileRef {
   readonly pinned: boolean;
 }
-
-// A file of a plane as a tab shows it: which file, and which side of it.
-export type FileRef = Pick<FileTab, "path" | "mode">;
 
 export interface PlaneFileTabs {
   readonly tabs: readonly FileTab[];

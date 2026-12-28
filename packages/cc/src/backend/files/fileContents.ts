@@ -1,10 +1,20 @@
 import type { Blob, GitStatus } from "@bitplane/protocol/schema";
 import { structuredPatch } from "diff";
 import { Effect, Schema } from "effect";
-import type { FileRef, FileTabMode } from "../../frontend/state/fileTabs";
 import type { DaemonClient } from "../clients/DaemonClient";
 import { RpcError } from "../clients/RpcClient";
 import type { CallError } from "../clients/rpcMethods";
+
+// What a file is compared as: `index` is HEAD↔index, `worktree` index↔worktree (both from
+// Source control), and `file` HEAD↔worktree, plain when unchanged.
+export type FileTabMode = "index" | "worktree" | "file";
+
+// A file of a plane as a tab shows it: which file, and which side of it.
+export interface FileRef {
+  // Relative to the plane root, `/`-separated.
+  readonly path: string;
+  readonly mode: FileTabMode;
+}
 
 // The calls on a daemon connection that file tabs read with.
 export interface FileContentsClient {

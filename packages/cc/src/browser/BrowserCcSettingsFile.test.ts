@@ -1,7 +1,8 @@
 import { DEFAULT_ACCENT } from "@bitplane/ui/accent";
-import { Effect, SubscriptionRef } from "effect";
+import { Effect, Layer, SubscriptionRef } from "effect";
 import { CcSettingsFileError } from "../backend/state/CcSettingsFile";
-import { BrowserCcSettingsState, CcSettingsState } from "../backend/state/CcSettingsState";
+import { CcSettingsState, DefaultCcSettingsState } from "../backend/state/CcSettingsState";
+import { BrowserCcSettingsFile } from "./BrowserCcSettingsFile";
 
 const KEY = "bitplane-cc/settings";
 
@@ -62,7 +63,9 @@ it("fails a save storage refuses", async () => {
 const current = CcSettingsState.use((cc) => SubscriptionRef.get(cc.ref));
 
 function run<A, E>(effect: Effect.Effect<A, E, CcSettingsState>) {
-  return Effect.runPromise(effect.pipe(Effect.provide(BrowserCcSettingsState)));
+  return Effect.runPromise(
+    effect.pipe(Effect.provide(Layer.provide(DefaultCcSettingsState, BrowserCcSettingsFile))),
+  );
 }
 
 function memoryStorage(): Storage {

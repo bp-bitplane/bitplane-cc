@@ -1,7 +1,7 @@
 import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { Effect, Exit, Layer, Option, type Scope } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "../backend/GatewayEndpoint";
+import { GatewayEndpoint } from "../backend/GatewayEndpoint";
 
 /** An open WebSocket that records what is sent and lets a test play the server. */
 export class FakeWebSocket extends EventTarget {
@@ -106,7 +106,7 @@ export const GATEWAY_HELLO: GatewayHelloResult = {
 };
 
 export const fakeSocket = Layer.mergeAll(
-  Layer.succeed(Config, { gatewayUrl: "ws://gateway.test" }),
+  Layer.succeed(GatewayEndpoint, { url: "ws://gateway.test", ready: Effect.void }),
   Layer.succeed(
     Socket.WebSocketConstructor,
     (url) => new FakeWebSocket(url) as unknown as Socket.WebSocketLike,
@@ -114,7 +114,7 @@ export const fakeSocket = Layer.mergeAll(
 );
 
 export function run<A, E>(
-  effect: Effect.Effect<A, E, Scope.Scope | Config | Socket.WebSocketConstructor>,
+  effect: Effect.Effect<A, E, Scope.Scope | GatewayEndpoint | Socket.WebSocketConstructor>,
 ): Promise<A> {
   return Effect.runPromise(
     effect.pipe(Effect.scoped, Effect.provide(fakeSocket), Effect.timeout("2 seconds")),

@@ -2,7 +2,7 @@
 import net from "node:net";
 import { Effect, Layer, type Scope, Stream, SubscriptionRef } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "../GatewayEndpoint";
+import { GatewayEndpoint } from "../GatewayEndpoint";
 import { DefaultGatewayState, GatewayState } from "../state/GatewayState";
 import { makeDaemonClient } from "./DaemonClient";
 import { makeRpcClient, RpcError } from "./RpcClient";
@@ -102,7 +102,7 @@ describe.skipIf(!gatewayUp)("against the gateway", () => {
 
 function run<A, E>(
   gatewayUrl: string,
-  effect: Effect.Effect<A, E, Config | Socket.WebSocketConstructor | Scope.Scope>,
+  effect: Effect.Effect<A, E, GatewayEndpoint | Socket.WebSocketConstructor | Scope.Scope>,
   timeout: `${number} seconds` = "5 seconds",
 ): Promise<A> {
   return Effect.runPromise(
@@ -110,7 +110,7 @@ function run<A, E>(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
-          Layer.succeed(Config, { gatewayUrl }),
+          Layer.succeed(GatewayEndpoint, { url: gatewayUrl, ready: Effect.void }),
           Socket.layerWebSocketConstructorGlobal,
         ),
       ),

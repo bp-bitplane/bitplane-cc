@@ -22,9 +22,11 @@ const DOC = [
 describe("MarkdownView", () => {
   let scrolled: Element[];
   let onOpenLink: ReturnType<typeof vi.fn<(path: string) => void>>;
+  let onOpenUrl: ReturnType<typeof vi.fn<(url: string) => void>>;
 
   beforeEach(() => {
     onOpenLink = vi.fn();
+    onOpenUrl = vi.fn();
     scrolled = [];
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(this);
@@ -32,7 +34,14 @@ describe("MarkdownView", () => {
   });
 
   const renderDoc = () =>
-    render(<MarkdownView path="docs/guide.md" source={DOC} onOpenLink={onOpenLink} />);
+    render(
+      <MarkdownView
+        path="docs/guide.md"
+        source={DOC}
+        onOpenLink={onOpenLink}
+        onOpenUrl={onOpenUrl}
+      />,
+    );
   const openPaths = () => onOpenLink.mock.calls.map(([path]) => path);
 
   it("opens a relative link, resolved against the file's folder", () => {
@@ -54,11 +63,20 @@ describe("MarkdownView", () => {
     expect(openPaths()).toEqual([]);
   });
 
-  it("shows an external link's URL and doesn't follow it", () => {
+  it("shows an external link's URL and opens it outside cc", () => {
     renderDoc();
     const link = screen.getByRole("link", { name: "the site" });
     expect(link).toHaveAttribute("title", "https://example.com");
     expect(fireEvent.click(link)).toBe(false);
+    expect(openPaths()).toEqual([]);
+    expect(onOpenUrl.mock.calls).toEqual([["https://example.com"]]);
+  });
+
+  it("opens a mail link, and no other scheme", () => {
+    renderSource("[mail](mailto:a@example.com) [chat](xmpp:a@example.com)");
+    fireEvent.click(screen.getByRole("link", { name: "mail" }));
+    fireEvent.click(screen.getByRole("link", { name: "chat" }));
+    expect(onOpenUrl.mock.calls).toEqual([["mailto:a@example.com"]]);
     expect(openPaths()).toEqual([]);
   });
 
@@ -109,7 +127,9 @@ describe("MarkdownView", () => {
   });
 
   const renderSource = (source: string) =>
-    render(<MarkdownView path="x.md" source={source} onOpenLink={onOpenLink} />);
+    render(
+      <MarkdownView path="x.md" source={source} onOpenLink={onOpenLink} onOpenUrl={onOpenUrl} />,
+    );
 
   it("shows front matter above the document, not as part of it", () => {
     renderSource("---\nstatus: approved\n---\n# Plan");

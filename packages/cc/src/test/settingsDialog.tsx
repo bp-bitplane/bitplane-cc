@@ -16,6 +16,7 @@ export const TEST_GATEWAY_URL = "ws://lab:7422";
 
 export const TEST_CC: CcSettingsStateData = {
   path: "/localStorage",
+  format: "JSON",
   file: { status: "ok", document: { accent: "#7c8cff", editor: { tabs: 2 } } },
   accent: "#7c8cff",
   defaultAccent: DEFAULT_ACCENT,

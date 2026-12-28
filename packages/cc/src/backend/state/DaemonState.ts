@@ -16,9 +16,9 @@ import type {
   SettingsSetParams,
 } from "@bitplane/protocol/schema";
 import { Effect, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
-import type { FileRef } from "../../frontend/state/fileTabs";
 import { type DaemonClient, makeDaemonClient } from "../clients/DaemonClient";
 import type { Params } from "../clients/rpcMethods";
+import type { FileRef } from "../files/fileContents";
 import {
   type FileTarget,
   isFolder,

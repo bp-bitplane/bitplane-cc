@@ -2,6 +2,15 @@
 
 cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, starts sessions from the Launcher, shows each session's terminal, and edits the settings of cc and of each host in Settings.
 
+## Backend and frontend
+
+The package exports two halves, which `src/browser/main.tsx` wires together for the browser:
+
+- `@bitplane/cc/backend`: `startBackend(platform)` starts the connections and cc's state as Effect services, without React. The platform gives it the gateway to connect to (`GatewayEndpoint`) and cc's settings file (`CcSettingsFile`).
+- `@bitplane/cc/frontend`: `startFrontend(backend, { root, openLink, … })` renders the UI on a running backend. The UI state (selection, tabs, panel sizes) is the frontend's own.
+
+Another client can use the backend with its own UI. `src/layers.test.ts` keeps the backend free of React and of cc's UI.
+
 ## Run it
 
 Needs Docker, and ghostty vendored once in the sibling sessiond checkout (`bitplane-sessiond/scripts/vendor-ghostty.sh`); see `bitplane-gateway/dev/docker/README.md`.

@@ -19,7 +19,7 @@ export function CcPage({
 }) {
   const [error, setError] = useState<string>();
   const { status } = cc.file;
-  const problem = fileError(status, cc.path, "cc");
+  const problem = fileError(status, cc.path, "cc", cc.format);
   const accentWarnings = cc.warnings.filter((warning) => warning.path[0] === "accent");
   const otherWarnings = cc.warnings.filter((warning) => warning.path[0] !== "accent");
   const others = unknownKeys(cc.file.document).filter(

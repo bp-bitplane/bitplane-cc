@@ -9,10 +9,10 @@ import {
 } from "@bitplane/ui/patterns";
 import { File } from "lucide-react";
 import { useRef, useState } from "react";
+import type { FileRef } from "../../backend/files/fileContents";
 import { type FileReader, FileTabView } from "../file-tab/FileTabView";
 import { labelFor, type Platform } from "../keymap";
 import {
-  type FileRef,
   type FileTab,
   fileTabKey,
   fileTabTitle,
@@ -29,6 +29,8 @@ export interface FileTabActions {
   onCloseFileTab?: (key: string) => void;
   onPinFileTab?: (key: string) => void;
   onOpenFile?: (file: FileRef) => void;
+  /** A link that leaves cc. */
+  onOpenUrl?: (url: string) => void;
   onDiffStyleChange?: (style: DiffStyle) => void;
   onFilePreviewChange?: (key: string, preview: boolean) => void;
 }
@@ -153,6 +155,7 @@ export function FileTabPane({
         preview={view?.preview}
         onPreviewChange={(preview) => actions.onFilePreviewChange?.(key, preview)}
         onOpenFile={(path) => actions.onOpenFile?.({ path, mode: "file" })}
+        onOpenUrl={actions.onOpenUrl}
       />
     </section>
   );
