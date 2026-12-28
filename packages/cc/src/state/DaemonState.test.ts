@@ -60,10 +60,10 @@ it("loads the sessions, agents and kinds, then follows their events", async () =
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
-      yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
-      yield* replyTo(ws, "agent.list", { agents: [agent("a1")], kinds: [CLAUDE] });
-      yield* replyTo(ws, "job.list", { jobs: [] });
-      yield* replyTo(ws, "plane.list", planes("feat"));
+      yield* ws.replyTo("session.list", { sessions: [session("s1")] });
+      yield* ws.replyTo("agent.list", { agents: [agent("a1")], kinds: [CLAUDE] });
+      yield* ws.replyTo("job.list", { jobs: [] });
+      yield* ws.replyTo("plane.list", planes("feat"));
       yield* until(ref, (d) => d.sessions?.size === 1 && d.kinds?.size === 1);
 
       ws.receive(event("session.changed", { session: session("s2", 2) }));
@@ -83,14 +83,14 @@ it("keeps what an event said while the list was in flight", async () => {
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
-      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
-      yield* replyTo(ws, "job.list", { jobs: [] });
-      yield* replyTo(ws, "plane.list", planes("feat"));
+      yield* ws.replyTo("agent.list", { agents: [], kinds: [] });
+      yield* ws.replyTo("job.list", { jobs: [] });
+      yield* ws.replyTo("plane.list", planes("feat"));
       ws.receive(event("session.removed", { session: "s1" }));
       ws.receive(event("session.changed", { session: { ...session("s2"), name: "new" } }));
       // Lets the events through before the list's reply.
       yield* Effect.sleep("20 millis");
-      yield* replyTo(ws, "session.list", { sessions: [session("s1"), session("s2")] });
+      yield* ws.replyTo("session.list", { sessions: [session("s1"), session("s2")] });
       return yield* until(ref, (d) => d.sessions !== undefined);
     }),
   );
@@ -136,10 +136,10 @@ it("lists no agents, and no planes, from a daemon without their modules", async 
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
-      yield* replyTo(ws, "session.list", { sessions: [session("s1")] });
-      yield* errorTo(ws, "agent.list", { code: -32601, message: "method not found" });
-      yield* replyTo(ws, "job.list", { jobs: [] });
-      yield* errorTo(ws, "plane.list", { code: -32601, message: "method not found" });
+      yield* ws.replyTo("session.list", { sessions: [session("s1")] });
+      yield* ws.errorTo("agent.list", { code: -32601, message: "method not found" });
+      yield* ws.replyTo("job.list", { jobs: [] });
+      yield* ws.errorTo("plane.list", { code: -32601, message: "method not found" });
       return yield* until(ref, (d) => d.sessions !== undefined && d.kinds !== undefined);
     }),
   );
@@ -156,9 +156,9 @@ it("says why the plane module is unavailable without listing the planes", async 
         ...HELLO,
         capabilities: [{ module: "plane", available: false, reason: "install bp" }],
       });
-      yield* replyTo(ws, "session.list", { sessions: [] });
-      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
-      yield* replyTo(ws, "job.list", { jobs: [] });
+      yield* ws.replyTo("session.list", { sessions: [] });
+      yield* ws.replyTo("agent.list", { agents: [], kinds: [] });
+      yield* ws.replyTo("job.list", { jobs: [] });
       const data = yield* until(ref, (d) => d.planes !== undefined);
       return { data, methods: ws.sent.map((m) => JSON.parse(m).method) };
     }),
@@ -175,7 +175,7 @@ it("opens a session on the connected daemon", async () => {
       const open = yield* Effect.forkChild(
         state.openSession({ root: "/work", plane: "feat", agent: { kind: "claude" } }),
       );
-      const request = yield* replyTo(ws, "session.open", { session: session("s9") });
+      const request = yield* ws.replyTo("session.open", { session: session("s9") });
       return { opened: yield* Fiber.join(open), request };
     }),
   );
@@ -191,7 +191,7 @@ it("fails a rename of a session the daemon doesn't have", async () => {
       const rename = yield* Effect.forkChild(
         Effect.flip(state.renameSession({ session: "s9", name: "tests" })),
       );
-      yield* errorTo(ws, "session.rename", {
+      yield* ws.errorTo("session.rename", {
         code: -32000,
         message: "unknown session",
         data: { code: "UNKNOWN_SESSION" },
@@ -209,11 +209,11 @@ it("points the page at the field whose op the daemon refused", async () => {
       const { state, ws } = yield* loaded();
       const host = state.hostSettings;
       const load = yield* Effect.forkChild(host.load);
-      yield* replyTo(ws, "settings.get", settingsReply(DOC, { revision: "r1" }));
+      yield* ws.replyTo("settings.get", settingsReply(DOC, { revision: "r1" }));
       yield* Fiber.join(load);
       yield* host.setEdits(withEdit(DOC, {}, SHELL, "/bin/fish"));
       const save = yield* Effect.forkChild(host.save);
-      yield* errorTo(ws, "settings.set", {
+      yield* ws.errorTo("settings.set", {
         code: -32602,
         message: "shell must be absolute",
         data: { code: "SETTINGS_INVALID", detail: { op: 0 } },
@@ -241,12 +241,12 @@ it("follows the planes, a change in flight winning over the list", async () => {
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
-      yield* replyTo(ws, "session.list", { sessions: [] });
-      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
-      yield* replyTo(ws, "job.list", { jobs: [] });
+      yield* ws.replyTo("session.list", { sessions: [] });
+      yield* ws.replyTo("agent.list", { agents: [], kinds: [] });
+      yield* ws.replyTo("job.list", { jobs: [] });
       ws.receive(event("plane.changed", planes("new")));
       yield* Effect.sleep("20 millis");
-      yield* replyTo(ws, "plane.list", planes("old"));
+      yield* ws.replyTo("plane.list", planes("old"));
       yield* until(ref, (d) => planeIds(d) === "new");
 
       ws.receive(event("plane.changed", planes("new", "next")));
@@ -261,12 +261,12 @@ it("loads the jobs and follows them, a change in flight winning over the list", 
   const data = await run(
     Effect.gen(function* () {
       const { ref, ws } = yield* connect();
-      yield* replyTo(ws, "session.list", { sessions: [] });
-      yield* replyTo(ws, "agent.list", { agents: [], kinds: [] });
-      yield* replyTo(ws, "plane.list", planes());
+      yield* ws.replyTo("session.list", { sessions: [] });
+      yield* ws.replyTo("agent.list", { agents: [], kinds: [] });
+      yield* ws.replyTo("plane.list", planes());
       ws.receive(event("job.changed", { job: job("j1", "succeeded") }));
       yield* Effect.sleep("20 millis");
-      yield* replyTo(ws, "job.list", { jobs: [job("j1", "running"), job("j2", "running")] });
+      yield* ws.replyTo("job.list", { jobs: [job("j1", "running"), job("j2", "running")] });
       yield* until(ref, (d) => d.jobs !== undefined);
 
       ws.receive(event("job.removed", { job: "j2" }));
@@ -288,14 +288,14 @@ it("follows the watched job's log, watching it again on each connection", async 
       yield* state.watchJob("j1");
       const ws = yield* FakeWebSocket.next(count);
       yield* ws.reply(0, HELLO);
-      yield* replyTo(ws, "job.watch", {});
+      yield* ws.replyTo("job.watch", {});
       ws.receive(event("job.log", { job: "j1", lines: ["fetching"], dropped: 2 }));
       ws.receive(event("job.log", { job: "j9", lines: ["other"] }));
       ws.receive(event("job.log", { job: "j1", lines: ["done"] }));
       const log = (yield* until(state.ref, (d) => d.jobLog?.lines.length === 2)).jobLog;
 
       const stop = yield* Effect.forkChild(state.watchJob(null));
-      yield* replyTo(ws, "job.watch", {}, 1);
+      yield* ws.replyTo("job.watch", {}, 1);
       yield* Fiber.join(stop);
       const stopped = (yield* SubscriptionRef.get(state.ref)).jobLog;
       const watches = ws.sent
@@ -326,10 +326,10 @@ const loaded = () =>
   Effect.gen(function* () {
     const connected = yield* connect();
     const { ws, ref } = connected;
-    yield* replyTo(ws, "session.list", { sessions: [] });
-    yield* replyTo(ws, "agent.list", { agents: [], kinds: [CLAUDE] });
-    yield* replyTo(ws, "job.list", { jobs: [] });
-    yield* replyTo(ws, "plane.list", planes("feat"));
+    yield* ws.replyTo("session.list", { sessions: [] });
+    yield* ws.replyTo("agent.list", { agents: [], kinds: [CLAUDE] });
+    yield* ws.replyTo("job.list", { jobs: [] });
+    yield* ws.replyTo("plane.list", planes("feat"));
     yield* until(ref, (d) => d.planes !== undefined && d.jobs !== undefined);
     return connected;
   });
@@ -341,24 +341,6 @@ const planeIds = (data: DaemonStateData) =>
   data.planes?.kind === "listed" ? data.planes.model.planes.map((p) => p.id).join(",") : undefined;
 
 const event = (method: string, params: unknown) => ({ jsonrpc: "2.0", method, params });
-
-// Waits for the `nth` request of `method` (from 0), as the calls run concurrently.
-const requestOf = (ws: FakeWebSocket, method: string, nth = 0) =>
-  Effect.gen(function* () {
-    for (let index = 0, seen = 0; ; index++) {
-      const request = yield* ws.request(index);
-      if (request.method === method && seen++ === nth) return index;
-    }
-  });
-
-const replyTo = (ws: FakeWebSocket, method: string, result: unknown, nth = 0) =>
-  Effect.flatMap(requestOf(ws, method, nth), (index) => ws.reply(index, result));
-
-const errorTo = (
-  ws: FakeWebSocket,
-  method: string,
-  error: { code: number; message: string; data?: unknown },
-) => Effect.flatMap(requestOf(ws, method), (index) => ws.replyError(index, error));
 
 const until = (
   ref: SubscriptionRef.SubscriptionRef<DaemonStateData>,
