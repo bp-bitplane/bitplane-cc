@@ -7,7 +7,7 @@ cc as a browser app: the whole client in TypeScript, speaking the gateway's WebS
 The package exports two halves, which `src/browser/main.tsx` wires together for the browser:
 
 - `@bitplane/cc/backend`: `startBackend(platform)` starts the connections and cc's state as Effect services, without React. The platform gives it the gateway to connect to (`GatewayEndpoint`) and cc's settings file (`CcSettingsFile`).
-- `@bitplane/cc/frontend`: `startFrontend(backend, { root, openLink, … })` renders the UI on a running backend. The UI state (selection, tabs, panel sizes) is the frontend's own.
+- `@bitplane/cc/frontend`: `startFrontend(backend, { root, openLinkExternally, … })` renders the UI on a running backend. The UI state (selection, tabs, panel sizes) is the frontend's own.
 
 Another client can use the backend with its own UI. `src/layers.test.ts` keeps the backend free of React and of cc's UI.
 

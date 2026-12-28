@@ -22,19 +22,19 @@ export interface FileReader {
 export interface FileTabViewProps {
   readonly tab: FileTab;
   readonly plane: { readonly name: string; readonly kind: "ready" | "gone" | "creating" };
-  // Undefined until the tab can read, such as while its plane's git status loads.
+  /** Undefined until the tab can read, such as while its plane's git status loads. */
   readonly reader: FileReader | undefined;
-  // Bumped when the file or its repo changed; the last content stays up meanwhile.
+  /** Bumped when the file or its repo changed; the last content stays up meanwhile. */
   readonly version: number;
   readonly diffStyle: DiffStyle;
   readonly onDiffStyleChange: (style: DiffStyle) => void;
-  // Whether a Markdown file shows rendered; undefined shows a plain file rendered.
+  /** Whether a Markdown file shows rendered; undefined shows a plain file rendered. */
   readonly preview: boolean | undefined;
   readonly onPreviewChange: (preview: boolean) => void;
-  // Opens another file of the plane, as a Markdown link does.
+  /** Opens another file of the plane, as a Markdown link does. */
   readonly onOpenFile: (path: string) => void;
   /** A link that leaves cc. */
-  onOpenUrl?: (url: string) => void;
+  readonly onOpenUrl?: (url: string) => void;
 }
 
 type Sides =

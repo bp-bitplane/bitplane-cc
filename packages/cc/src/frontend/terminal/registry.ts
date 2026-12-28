@@ -28,3 +28,7 @@ export function disposeTerminal(key: string): void {
   cores.delete(key);
   void core.then((loaded) => setTimeout(() => loaded.dispose(), 50));
 }
+
+export function disposeAllTerminals(): void {
+  for (const key of [...cores.keys()]) disposeTerminal(key);
+}

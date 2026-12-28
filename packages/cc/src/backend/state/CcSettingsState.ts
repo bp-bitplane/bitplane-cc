@@ -1,6 +1,7 @@
 import { FileStatus, type SettingsFile, type SettingsWarning } from "@bitplane/protocol/schema";
 import { DEFAULT_ACCENT, isAccent } from "@bitplane/ui/accent";
 import { Context, Effect, Layer, Schema, SubscriptionRef } from "effect";
+import { loadsNothing, type SettingsFormat } from "../settings/fileStatus";
 import { sameGateway } from "../utils/gatewayUrl";
 import { isJsonObject, type JsonObject } from "../utils/json";
 import { type CcSettingsEdit, CcSettingsFile, type CcSettingsFileError } from "./CcSettingsFile";
@@ -9,7 +10,7 @@ export type GatewaySetting = { url: string; name: string | null };
 
 export type CcSettingsStateData = {
   path: string;
-  format: "JSON" | "TOML";
+  format: SettingsFormat;
   file: SettingsFile;
   // `#rrggbb`, the default when the document doesn't give a valid one.
   accent: string;
@@ -57,7 +58,7 @@ export const DefaultCcSettingsState = Layer.effect(
         const settings = yield* read(file);
         yield* SubscriptionRef.set(ref, settings);
         const { status, document } = settings.file;
-        if (status !== "ok" && status !== "missing") {
+        if (loadsNothing(status)) {
           return yield* new CcSettingsLocked({ status });
         }
         const changed = change(isJsonObject(document) ? document : {});

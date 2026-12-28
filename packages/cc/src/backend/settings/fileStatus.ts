@@ -1,5 +1,7 @@
 import type { FileStatus } from "@bitplane/protocol/schema";
 
+export type SettingsFormat = "JSON" | "TOML";
+
 type Unloadable = Exclude<FileStatus, string>;
 
 // Invalid, unreadable or a newer `version`: the file loads nothing and isn't written.
@@ -13,7 +15,7 @@ export function fileError(
   status: FileStatus,
   path: string,
   writer: "daemon" | "cc",
-  format: "JSON" | "TOML" = "TOML",
+  format: SettingsFormat,
 ): string | null {
   if (!loadsNothing(status)) return null;
   if ("invalid" in status) {

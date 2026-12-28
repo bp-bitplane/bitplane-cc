@@ -2,7 +2,7 @@ import { decodeFrame, encodeFrame, type Frame } from "@bitplane/protocol";
 import { ErrorData, Notification, Response } from "@bitplane/protocol/schema";
 import { Context, Deferred, Effect, PubSub, Result, Schema, type Scope, Stream } from "effect";
 import { Socket } from "effect/socket";
-import { GatewayEndpoint, webSocketUrl } from "../GatewayEndpoint";
+import { GatewayEndpoint, GatewayUnavailable, webSocketUrl } from "../GatewayEndpoint";
 
 export class RpcClient extends Context.Service<
   RpcClient,
@@ -30,11 +30,20 @@ export class RpcError extends Schema.TaggedError<RpcError>()("RpcError", {
 // The connection closed before a reply arrived.
 export class ConnectionLost extends Schema.TaggedError<ConnectionLost>()("ConnectionLost", {}) {}
 
+// Longer than a slow start of the desktop's gateway, which may first wait for another cc's start.
+const READY_TIMEOUT = "30 seconds";
+
 // A connection to `path` on the gateway, such as `/ws` or `/ws/hosts/<id>`.
 export const makeRpcClient = (path: string) =>
   Effect.gen(function* () {
     const gateway = yield* GatewayEndpoint;
-    yield* gateway.ready;
+    yield* gateway.ready.pipe(
+      Effect.timeoutOrElse({
+        duration: READY_TIMEOUT,
+        orElse: () =>
+          new GatewayUnavailable({ message: `the gateway wasn't ready after ${READY_TIMEOUT}` }),
+      }),
+    );
 
     const closed = yield* Deferred.make<Result.Result<never, ConnectionLost>, never>();
 

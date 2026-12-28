@@ -1,5 +1,6 @@
 import type { SettingsFile } from "@bitplane/protocol/schema";
 import { Context, type Effect, Schema } from "effect";
+import type { SettingsFormat } from "../settings/fileStatus";
 
 export class CcSettingsFileError extends Schema.TaggedError<CcSettingsFileError>()(
   "CcSettingsFileError",
@@ -20,7 +21,7 @@ export class CcSettingsFile extends Context.Service<
   {
     // Where the file is, as the settings notices name it.
     readonly path: string;
-    readonly format: "JSON" | "TOML";
+    readonly format: SettingsFormat;
     // A file that can't be read is `unreadable`, not a failure.
     readonly read: Effect.Effect<CcSettingsDocument>;
     // Applies `edit` to the file as it is now, creating a missing one; everything else in it stays.

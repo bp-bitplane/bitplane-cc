@@ -1,5 +1,6 @@
 import type { FileStatus } from "@bitplane/protocol/schema";
 import { Effect } from "effect";
+import { loadsNothing } from "../settings/fileStatus";
 import { isJsonObject, type JsonObject } from "../utils/json";
 import type { CcSettingsDocument, CcSettingsEdit, CcSettingsFile } from "./CcSettingsFile";
 import { CcSettingsFileError } from "./CcSettingsFile";
@@ -26,16 +27,16 @@ export function jsonSettingsFile({
     edit: (edit) =>
       Effect.gen(function* () {
         const { status, document } = parse(yield* read);
-        if (status !== "ok" && status !== "missing") {
+        if (loadsNothing(status)) {
           return yield* new CcSettingsFileError({ message: `${path} is not valid JSON` });
         }
-        const edited = withEdit(isJsonObject(document) ? document : {}, edit);
+        const edited = applyEdit(isJsonObject(document) ? document : {}, edit);
         yield* write(JSON.stringify(edited, null, 2));
       }),
   };
 }
 
-function withEdit(document: JsonObject, { path, value }: CcSettingsEdit): JsonObject {
+function applyEdit(document: JsonObject, { path, value }: CcSettingsEdit): JsonObject {
   const [key, ...rest] = path;
   if (key === undefined) return document;
   if (rest.length > 0) {
@@ -43,7 +44,7 @@ function withEdit(document: JsonObject, { path, value }: CcSettingsEdit): JsonOb
     if (inner === undefined && value === null) return document;
     return {
       ...document,
-      [key]: withEdit(isJsonObject(inner) ? inner : {}, { path: rest, value }),
+      [key]: applyEdit(isJsonObject(inner) ? inner : {}, { path: rest, value }),
     };
   }
   if (value !== null) return { ...document, [key]: value };

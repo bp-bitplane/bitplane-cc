@@ -16,5 +16,5 @@ const backend = await startBackend(
 
 startFrontend(backend, {
   root,
-  openLink: (url) => void window.open(url, "_blank", "noopener"),
+  openLinkExternally: (url) => void window.open(url, "_blank", "noopener"),
 });

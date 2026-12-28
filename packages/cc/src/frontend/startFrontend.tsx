@@ -10,15 +10,18 @@ import "./app.css";
 import { runtime } from "./app/atoms";
 import type { FrontendPlatform } from "./platform";
 import { BrowserUiState } from "./state/UiState";
+import { disposeAllTerminals } from "./terminal/registry";
 
 // Renders cc's UI on a running backend into `root`; returns what takes it down again.
 export function startFrontend(
   { services }: Pick<Backend, "services">,
   { root, ...platform }: FrontendPlatform & { readonly root: HTMLElement },
 ): () => void {
-  const settings = Effect.runSync(SubscriptionRef.get(Context.get(services, CcSettingsState).ref));
+  const { accent, defaultAccent } = Effect.runSync(
+    SubscriptionRef.get(Context.get(services, CcSettingsState).ref),
+  );
   // Before the first render, so the page never shows the default accent first.
-  applyAccent(settings.accent, { defaultAccent: settings.defaultAccent });
+  applyAccent(accent, { defaultAccent });
 
   const reactRoot = createRoot(root);
   reactRoot.render(
@@ -33,5 +36,9 @@ export function startFrontend(
       <App platform={platform} gatewayUrl={Context.get(services, GatewayEndpoint).url} />
     </RegistryProvider>,
   );
-  return () => reactRoot.unmount();
+  return () => {
+    reactRoot.unmount();
+    disposeAllTerminals();
+    applyAccent(defaultAccent, { defaultAccent });
+  };
 }

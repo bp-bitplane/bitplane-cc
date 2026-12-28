@@ -22,7 +22,7 @@ it("renders on a backend it's given, with its accent, until it's stopped", async
   const root = document.body.appendChild(document.createElement("div"));
   let stop = () => {};
   await act(async () => {
-    stop = startFrontend({ services: fakeBackend() }, { root, openLink: () => {} });
+    stop = startFrontend({ services: fakeBackend() }, { root, openLinkExternally: () => {} });
   });
 
   expect(await screen.findByText(/disk on fire/)).toBeInTheDocument();
@@ -30,6 +30,7 @@ it("renders on a backend it's given, with its accent, until it's stopped", async
 
   act(() => stop());
   expect(root).toBeEmptyDOMElement();
+  expect(document.documentElement.style.length).toBe(0);
 });
 
 it("makes room for the window's controls while they show", async () => {
@@ -38,7 +39,7 @@ it("makes room for the window's controls while they show", async () => {
   await act(async () => {
     startFrontend(
       { services: fakeBackend() },
-      { root, openLink: () => {}, titlebarInset: inset.live },
+      { root, openLinkExternally: () => {}, titlebarInset: inset.live },
     );
   });
   const header = () => root.querySelector("aside")?.firstElementChild?.className;

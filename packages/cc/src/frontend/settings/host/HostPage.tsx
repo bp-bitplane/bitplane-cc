@@ -31,7 +31,9 @@ export function HostPage({
 }) {
   const settings = page?.settings;
   const locked = page !== undefined && isLocked(page);
-  const fileProblem = settings ? fileError(settings.file.status, settings.path, "daemon") : null;
+  const fileProblem = settings
+    ? fileError(settings.file.status, settings.path, "daemon", "TOML")
+    : null;
   const pending = settings?.pendingRestart ?? false;
   return (
     <SettingsPage

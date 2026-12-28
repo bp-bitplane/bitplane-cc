@@ -2,6 +2,7 @@
 import { Duration, Effect, Fiber, Layer, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import { FakeWebSocket, GATEWAY_HELLO, run } from "../../test/fakeWebSocket";
+import { GatewayEndpoint } from "../GatewayEndpoint";
 import { DefaultGatewayState, GatewayNotConnected, GatewayState } from "./GatewayState";
 
 const host = (id: string) => ({ id, run: "user", transport: "system", status: { state: "ready" } });
@@ -119,6 +120,33 @@ it("keeps why the gateway connection failed until the hosts load", async () => {
   );
 
   expect(errors).toEqual([expect.stringContaining("not now"), undefined, "the connection closed"]);
+});
+
+it("gives up on a gateway that never gets ready, says so, and asks again", async () => {
+  let asked = 0;
+  await run(
+    Effect.gen(function* () {
+      const { ref } = yield* GatewayState;
+      yield* settle;
+      const opened = FakeWebSocket.opened.length;
+
+      yield* TestClock.adjust("30 seconds");
+      yield* settle;
+      expect((yield* SubscriptionRef.get(ref)).error).toBe(
+        "the gateway wasn't ready after 30 seconds",
+      );
+
+      yield* TestClock.adjust("1 second");
+      yield* FakeWebSocket.next(opened);
+      expect(asked).toBe(2);
+    }).pipe(
+      withGatewayState,
+      Effect.provideService(GatewayEndpoint, {
+        url: "ws://gateway.test",
+        ready: Effect.suspend(() => (asked++ === 0 ? Effect.never : Effect.void)),
+      }),
+    ),
+  );
 });
 
 it("keeps the gateway's last hello reply", async () => {

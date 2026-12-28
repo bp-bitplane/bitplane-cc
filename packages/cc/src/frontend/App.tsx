@@ -85,7 +85,7 @@ import { useShortcuts } from "./useShortcuts";
 const platform = detectPlatform();
 
 export function App({
-  platform: { openLink, pickFolder, titlebarInset },
+  platform: { openLinkExternally, pickFolder, titlebarInset },
   gatewayUrl,
 }: {
   platform: FrontendPlatform;
@@ -388,7 +388,7 @@ export function App({
           collapsed: collapsedRepos,
         }}
         actions={{
-          onOpenUrl: openLink,
+          onOpenUrl: openLinkExternally,
           onPickTool: pick,
           onCollapsedChange: setCollapsedRepos,
           onResize: setToolPanelWidth,
