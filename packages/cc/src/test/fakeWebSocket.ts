@@ -1,7 +1,7 @@
 import type { GatewayHelloResult } from "@bitplane/protocol/schema";
 import { Effect, Exit, Layer, Option, type Scope } from "effect";
 import { Socket } from "effect/socket";
-import { Config } from "../app/Config";
+import { Config } from "../backend/GatewayEndpoint";
 
 /** An open WebSocket that records what is sent and lets a test play the server. */
 export class FakeWebSocket extends EventTarget {

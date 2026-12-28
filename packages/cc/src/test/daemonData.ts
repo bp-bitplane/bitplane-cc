@@ -7,7 +7,7 @@ import type {
   PlanesModel,
   Session,
 } from "@bitplane/protocol/schema";
-import type { DaemonStateData } from "../state/DaemonState";
+import type { DaemonStateData } from "../backend/state/DaemonState";
 
 /** A loaded daemon state holding what is given, and nothing else. */
 export function daemonData({

@@ -1,4 +1,4 @@
-import { DEFAULT_GATEWAY_URL } from "../src/app/gatewayUrl";
+import { DEFAULT_GATEWAY_URL } from "../src/browser/gatewayUrl";
 
 export type Rpc = {
   call: (method: string, params?: unknown) => Promise<unknown>;

@@ -3,12 +3,12 @@ import { DEFAULT_ACCENT } from "@bitplane/ui/accent";
 import type { SettingsHost } from "@bitplane/ui/patterns";
 import { Schema } from "effect";
 import type { ComponentProps } from "react";
-import { gatewayPageView } from "../settings/gateway/gatewayPageView";
-import type { HostPageActions } from "../settings/host/HostPage";
-import type { SettingsActions, SettingsDialog } from "../settings/SettingsDialog";
-import { daemonCardView, type SettingsPageId } from "../settings/settingsView";
-import type { CcSettingsStateData } from "../state/CcSettingsState";
-import type { HostSettingsPage } from "../state/hostSettings";
+import type { CcSettingsStateData } from "../backend/state/CcSettingsState";
+import type { HostSettingsPage } from "../backend/state/hostSettings";
+import { gatewayPageView } from "../frontend/settings/gateway/gatewayPageView";
+import type { HostPageActions } from "../frontend/settings/host/HostPage";
+import type { SettingsActions, SettingsDialog } from "../frontend/settings/SettingsDialog";
+import { daemonCardView, type SettingsPageId } from "../frontend/settings/settingsView";
 import { daemonData } from "./daemonData";
 import { GATEWAY_HELLO } from "./fakeWebSocket";
 

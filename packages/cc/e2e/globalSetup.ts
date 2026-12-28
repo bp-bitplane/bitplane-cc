@@ -1,4 +1,4 @@
-import { DEFAULT_GATEWAY_URL } from "../src/app/gatewayUrl";
+import { DEFAULT_GATEWAY_URL } from "../src/browser/gatewayUrl";
 import { withRpc } from "./rpc";
 
 // The suite runs against the Docker gateway with the seeded `testing` plane;
