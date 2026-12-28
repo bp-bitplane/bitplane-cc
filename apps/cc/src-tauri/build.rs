@@ -1,5 +1,5 @@
 fn main() {
-    // Integration tests find the bundled daemon by its target-triple name.
+    // Integration tests find the bundled gateway by its target-triple name.
     println!(
         "cargo:rustc-env=CC_TARGET_TRIPLE={}",
         std::env::var("TARGET").unwrap()

@@ -17,7 +17,7 @@ The UI handle of one session; there is always exactly one session tab per sessio
 _Avoid_: Terminal tab
 
 **Launcher**:
-The palette that starts something in a plane: a terminal, an agent terminal of a kind the daemon can launch, or one of the plane's agent sessions resumed; "+", ⌘T and an empty plane open it.
+The palette that starts something in a plane: a terminal, an agent terminal of a kind the daemon can launch, or one of the plane's agent sessions resumed; "+", ⌘T (or ⌘N) and an empty plane open it.
 _Avoid_: New-session dialog
 
 **Tab name**:
@@ -25,7 +25,7 @@ The user's name for a session tab, kept apart from the title the program in it s
 _Avoid_: Title (that is the program's)
 
 **File tab**:
-A tab showing one file of a plane, as a diff or its plain contents; the daemon knows nothing of it, unlike a session, and it opens as the plane's single preview until pinned. The desktop cc never restores one; the browser cc keeps them across a reload.
+A tab showing one file of a plane, as a diff or its plain contents; the daemon knows nothing of it, unlike a session, and it opens as the plane's single preview until pinned. cc keeps file tabs across a reload.
 _Avoid_: Editor, diff tab, file view
 
 **Recent sessions**:
@@ -53,7 +53,7 @@ The resizable plane list on the left edge, where planes and their tabs are picke
 _Avoid_: Plane list, navigator
 
 **Tool bar**:
-The vertical strip of icons on the right edge; always visible, it switches the tool panel between tools and holds plane actions such as opening the plane in VS Code.
+The vertical strip of icons on the right edge; always visible, it switches the tool panel between tools.
 _Avoid_: Sidebar (that is the plane list on the left), activity bar
 
 **Tool**:

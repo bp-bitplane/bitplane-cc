@@ -18,31 +18,16 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-window-state = "2"
-tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
-specta = { version = "=2.0.0-rc.25", features = ["derive"] }
-specta-typescript = "=0.0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-similar = "2"
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
-base64 = "0.22"
-tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt-multi-thread", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 libc = "0.2"
-fastrand = "2"
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio-tungstenite = "0.28"
-bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "548730a5d2a1c7fec0631e763fdd49b1475c61aa", features = ["specta"] }
-# Settings files and the agent hooks' config; tests also serve it in-process.
-bitplane-sessiond = { git = "https://github.com/bp-bitplane/bitplane-sessiond", rev = "51fd2c1ed4711e25eeb31121ce36db6a8ccd1f7b" }
+bitplane-protocol = { git = "https://github.com/bp-bitplane/bitplane-protocol", rev = "548730a5d2a1c7fec0631e763fdd49b1475c61aa" }
 
 [dev-dependencies]
 tempfile = "3"
-
-# The daemon's terminal state, which the integration tests run in-process:
-# its Debug build verifies page integrity on every scroll (see sessiond's).
-[profile.dev.package.libghostty-vt-sys]
-debug = false
-opt-level = 3
 
 [profile.release]
 codegen-units = 1
