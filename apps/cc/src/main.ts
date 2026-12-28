@@ -17,7 +17,7 @@ const [backend, titlebarInset] = await Promise.all([
 
 startFrontend(backend, {
   root,
-  openLink: (url) => void openUrl(url),
+  openLinkExternally: (url) => void openUrl(url),
   pickFolder: () => open({ directory: true, multiple: false }),
   titlebarInset,
 });
