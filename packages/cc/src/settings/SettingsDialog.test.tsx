@@ -1,41 +1,12 @@
-import { GatewayHosts } from "@bitplane/protocol/schema";
-import { DEFAULT_ACCENT } from "@bitplane/ui/accent";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Schema } from "effect";
-import type { CcSettingsStateData } from "../state/CcSettingsState";
 import { EMPTY_PAGE, type HostSettingsPage } from "../state/hostSettings";
-import { daemonData } from "../test/daemonData";
 import { GATEWAY_HELLO } from "../test/fakeWebSocket";
 import { settingsReply } from "../test/settingsData";
-import { gatewayPageView } from "./gateway/gatewayPageView";
+import { dialogProps, TEST_CC, TEST_GATEWAY_URL } from "../test/settingsDialog";
 import { SHELL, withEdit } from "./host/draft";
-import { type SettingsActions, SettingsDialog } from "./SettingsDialog";
-import {
-  CC_PAGE,
-  daemonCardView,
-  GATEWAY_PAGE,
-  hostPage,
-  type SettingsPageId,
-} from "./settingsView";
-
-const URL = "ws://lab:7422";
-
-const CC: CcSettingsStateData = {
-  path: "/localStorage",
-  file: { status: "ok", document: { accent: "#7c8cff", editor: { tabs: 2 } } },
-  accent: "#7c8cff",
-  defaultAccent: DEFAULT_ACCENT,
-  gateways: [],
-  warnings: [],
-};
-
-const HOSTS = Schema.decodeUnknownSync(GatewayHosts)({
-  hosts: [
-    { id: "local", run: "gateway", transport: "local", status: { state: "ready" } },
-    { id: "box", run: "user", transport: "system", savedIcon: "bug", status: { state: "ready" } },
-  ],
-}).hosts;
+import { SettingsDialog } from "./SettingsDialog";
+import { CC_PAGE, GATEWAY_PAGE, hostPage, type SettingsPageId } from "./settingsView";
 
 const DOC = { terminal: { shell: "/bin/zsh" } };
 
@@ -52,7 +23,7 @@ describe("cc's page", () => {
   it("locks a document that doesn't parse", () => {
     show(CC_PAGE, {
       cc: {
-        ...CC,
+        ...TEST_CC,
         file: {
           status: { invalid: { line: 0, col: 0, message: "Unexpected token" } },
           document: null,
@@ -67,7 +38,7 @@ describe("cc's page", () => {
   it("shows a warning about another key as a notice, not under the accent", () => {
     const message = "gateways must be an object of gateway URLs";
     show(CC_PAGE, {
-      cc: { ...CC, warnings: [{ path: ["gateways"], kind: "invalidValue", message }] },
+      cc: { ...TEST_CC, warnings: [{ path: ["gateways"], kind: "invalidValue", message }] },
     });
 
     expect(screen.getByRole("note")).toHaveTextContent(`gateways: ${message}`);
@@ -80,7 +51,7 @@ describe("the gateway's page", () => {
     show(GATEWAY_PAGE);
 
     expect(screen.getByRole("heading", { name: "lab:7422" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "URL" })).toHaveValue(URL);
+    expect(screen.getByRole("textbox", { name: "URL" })).toHaveValue(TEST_GATEWAY_URL);
     expect(screen.getByRole("textbox", { name: "URL" })).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: /Add gateway/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove gateway" })).not.toBeInTheDocument();
@@ -115,6 +86,44 @@ describe("the gateway's page", () => {
   });
 });
 
+describe("the nav", () => {
+  const nav = () => within(screen.getByRole("navigation", { name: "Settings pages" }));
+
+  it("selects cc's page, the gateway's and each host's", async () => {
+    const { actions } = show(CC_PAGE);
+
+    expect(nav().getByRole("button", { name: "cc" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(nav().getByTitle("lab:7422"));
+    await userEvent.click(nav().getByRole("button", { name: /^box/ }));
+    expect(actions.onSelect).toHaveBeenNthCalledWith(1, GATEWAY_PAGE);
+    expect(actions.onSelect).toHaveBeenNthCalledWith(2, hostPage("box"));
+    expect(nav().queryByRole("button", { name: /Add gateway/ })).not.toBeInTheDocument();
+  });
+
+  it("shows cc's page for a host the gateway no longer lists", () => {
+    show(hostPage("gone"));
+
+    expect(nav().getByRole("button", { name: "cc" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: /^cc/ })).toBeInTheDocument();
+  });
+
+  it("marks a host whose settings have a problem, or wait for a restart", () => {
+    show(GATEWAY_PAGE, {
+      tones: new Map([
+        ["local", "destructive"],
+        ["box", "pending"],
+      ]),
+    });
+
+    expect(nav().getByRole("button", { name: /^local/ })).toContainElement(
+      nav().getByRole("img", { name: "settings problem" }),
+    );
+    expect(nav().getByRole("button", { name: /^box/ })).toContainElement(
+      nav().getByRole("img", { name: "saved settings not in effect" }),
+    );
+  });
+});
+
 describe("a host's page", () => {
   const page = (extra: Partial<HostSettingsPage> = {}): HostSettingsPage => ({
     ...EMPTY_PAGE,
@@ -124,7 +133,7 @@ describe("a host's page", () => {
 
   it("shows the daemon and its settings, and saves the draft", async () => {
     const edits = withEdit(DOC, {}, SHELL, "/bin/fish");
-    const { actions } = show(hostPage("local"), { page: page({ edits }) });
+    const { actions } = show(hostPage("local"), { hostSettings: page({ edits }) });
 
     expect(screen.getByRole("region", { name: "Session daemon" })).toHaveTextContent("v1.0.0");
     expect(screen.getByRole("textbox", { name: "Shell" })).toHaveValue("/bin/fish");
@@ -134,7 +143,7 @@ describe("a host's page", () => {
 
   it("shows a saved change as pending, and asks for the restart that applies it", async () => {
     const { actions } = show(hostPage("local"), {
-      page: page({ settings: settingsReply(DOC, { pendingRestart: true }) }),
+      hostSettings: page({ settings: settingsReply(DOC, { pendingRestart: true }) }),
     });
 
     expect(screen.getByText(/Saved, not in effect yet/)).toBeInTheDocument();
@@ -145,7 +154,7 @@ describe("a host's page", () => {
   it("warns that a daemon run on the host is restarted there, by hand", () => {
     show(hostPage("local"), {
       run: "user",
-      page: page({ settings: settingsReply(DOC, { pendingRestart: true }) }),
+      hostSettings: page({ settings: settingsReply(DOC, { pendingRestart: true }) }),
     });
 
     expect(screen.queryByRole("button", { name: "Restart daemon" })).not.toBeInTheDocument();
@@ -156,7 +165,7 @@ describe("a host's page", () => {
 
   it("offers the gateway's newer daemon as an update", async () => {
     const { actions } = show(hostPage("local"), {
-      page: page(),
+      hostSettings: page(),
       gatewayHello: { ...GATEWAY_HELLO, daemonVersion: "1.1.0" },
     });
 
@@ -167,7 +176,7 @@ describe("a host's page", () => {
   it("shows the daemon's refusal on the field of its op", () => {
     const edits = withEdit(DOC, {}, SHELL, "fish");
     show(hostPage("local"), {
-      page: page({ edits, invalid: { path: SHELL, message: "must be an absolute path" } }),
+      hostSettings: page({ edits, invalid: { path: SHELL, message: "must be an absolute path" } }),
     });
 
     expect(screen.getByRole("textbox", { name: "Shell" })).toHaveAttribute("aria-invalid", "true");
@@ -176,7 +185,7 @@ describe("a host's page", () => {
 
   it("locks a file that loads nothing", () => {
     show(hostPage("local"), {
-      page: page({
+      hostSettings: page({
         settings: settingsReply(null, {
           file: { status: { invalid: { line: 2, col: 1, message: "bad" } }, document: null },
         }),
@@ -188,68 +197,8 @@ describe("a host's page", () => {
   });
 });
 
-function show(
-  page: SettingsPageId,
-  {
-    cc = CC,
-    pendingRestart = false,
-    tooOld = false,
-    page: hostSettings,
-    gatewayHello = GATEWAY_HELLO,
-    run = "gateway",
-  }: {
-    cc?: CcSettingsStateData;
-    pendingRestart?: boolean;
-    // The gateway can't say whether it waits for a restart.
-    tooOld?: boolean;
-    page?: HostSettingsPage;
-    gatewayHello?: typeof GATEWAY_HELLO;
-    run?: "gateway" | "user";
-  } = {},
-) {
-  const daemons = new Map([["local", daemonData()]]);
-  const gateway = {
-    hosts: HOSTS,
-    error: undefined,
-    hello: gatewayHello,
-    pendingRestart: tooOld ? undefined : pendingRestart,
-  };
-  const view = gatewayPageView({ url: URL, gateway, gatewayNames: cc.gateways, daemons });
-  const actions: SettingsActions = {
-    onSelect: vi.fn(),
-    onClose: vi.fn(),
-    onAccent: vi.fn(async () => undefined),
-    gateway: {
-      onRename: vi.fn(async () => undefined),
-      onIcon: vi.fn(async () => undefined),
-      onRetry: vi.fn(),
-      onOpenHost: vi.fn(),
-    },
-    host: {
-      onEdit: vi.fn(),
-      onSave: vi.fn(),
-      onDiscard: vi.fn(),
-      onRestart: vi.fn(),
-      onInfo: vi.fn(),
-    },
-  };
-  const card = daemonCardView({
-    state: "ready",
-    run,
-    local: true,
-    data: daemons.get("local"),
-    gatewayHello,
-    page: hostSettings,
-  });
-  render(
-    <SettingsDialog
-      page={page}
-      cc={cc}
-      gateway={view}
-      tones={new Map()}
-      host={{ card, page: hostSettings }}
-      actions={actions}
-    />,
-  );
-  return { actions };
+function show(page: SettingsPageId, options: Omit<Parameters<typeof dialogProps>[0], "page"> = {}) {
+  const props = dialogProps({ page, ...options });
+  render(<SettingsDialog {...props} />);
+  return { actions: props.actions };
 }
