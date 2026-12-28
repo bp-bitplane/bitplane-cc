@@ -1,31 +1,10 @@
-//! bitplane Command Center: a sidebar of bitplane planes and tabbed terminal
-//! sessions rooted in them.
+//! The desktop shell of bitplane Command Center: the window, the bundled
+//! gateway and cc's settings file. The app itself is `packages/cc`.
 
-pub mod agents;
-pub mod app;
-pub mod backoff;
-pub mod cc_settings;
 pub mod commands;
-pub mod contract;
-pub mod daemon;
-pub mod diff;
-pub mod editor;
-pub mod env;
-pub mod files;
-pub mod gateway;
-pub mod gateway_link;
-pub mod git;
-pub mod home;
-pub mod hub;
-pub mod ipc;
-pub mod jobs;
+mod home;
 pub mod local_gateway;
-pub mod persist;
-pub mod planes;
-pub mod sessions;
-pub mod settings;
 pub mod settings_file;
-pub mod workspace;
 
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::{Manager, Runtime, Url};
@@ -35,9 +14,6 @@ use crate::commands::{Gateway, Shell};
 use crate::local_gateway::LocalGateway;
 
 const EXPLICIT_GATEWAY_ENV: &str = "BITPLANE_CC_GATEWAY";
-
-/// Where tauri-specta writes the TypeScript bindings.
-pub const BINDINGS_PATH: &str = "../../../src/ipc/bindings.ts";
 
 pub fn run() {
     tauri::Builder::default()
@@ -122,19 +98,6 @@ fn explicit_gateway() -> Option<String> {
             std::process::exit(2);
         }
     }
-}
-
-/// Write the TypeScript bindings to `path`.
-pub fn export_bindings<R: Runtime>(
-    builder: &tauri_specta::Builder<R>,
-    path: impl AsRef<std::path::Path>,
-) -> Result<(), String> {
-    builder
-        .export(
-            specta_typescript::Typescript::default().header("// @ts-nocheck"),
-            path,
-        )
-        .map_err(|e| e.to_string())
 }
 
 /// The standard menus minus Close Window, whose ⌘W closes a tab here.

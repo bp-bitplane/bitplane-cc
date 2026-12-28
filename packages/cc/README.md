@@ -1,17 +1,17 @@
 # @bitplane/cc
 
-cc as a browser app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. So far it lists each host's planes and sessions, starts sessions from the Launcher, shows each session's terminal, and edits the settings of cc and of each host in Settings.
+cc's app: the whole client in TypeScript, speaking the gateway's WebSocket directly. It is built on `@bitplane/ui` and never imports Tauri. The desktop app (`apps/cc`) and the browser entry here both run it. So far it lists each host's planes and sessions, starts sessions from the Launcher, shows each session's terminal, and edits the settings of cc and of each host in Settings.
 
 ## Backend and frontend
 
-The package exports two halves, which `src/browser/main.tsx` wires together for the browser:
+The package exports two halves, which `src/browser/main.tsx` wires together for the browser and `apps/cc/src/main.ts` for the desktop:
 
 - `@bitplane/cc/backend`: `startBackend(platform)` starts the connections and cc's state as Effect services, without React. The platform gives it the gateway to connect to (`GatewayEndpoint`) and cc's settings file (`CcSettingsFile`).
 - `@bitplane/cc/frontend`: `startFrontend(backend, { root, openLinkExternally, … })` renders the UI on a running backend. The UI state (selection, tabs, panel sizes) is the frontend's own.
 
 Another client can use the backend with its own UI. `src/layers.test.ts` keeps the backend free of React and of cc's UI.
 
-## Run it
+## Run it in a browser
 
 Needs Docker, and ghostty vendored once in the sibling sessiond checkout (`bitplane-sessiond/scripts/vendor-ghostty.sh`); see `bitplane-gateway/dev/docker/README.md`.
 
@@ -25,7 +25,7 @@ pnpm --filter @bitplane/cc gateway:seed
 pnpm web
 ```
 
-The gateway runs in its own compose project (`bitplane-cc-web`) with its own home volume, so it never touches `~/.bitplane`, cc's gateway on 7420 or the gateway dev container on 7421. It allows only the Vite dev and preview origins (`dev/compose.yaml`); a page served from anywhere else is refused.
+The gateway runs in its own compose project (`bitplane-cc-web`) with its own home volume, so it never touches `~/.bitplane`, cc's gateway on 7420 or the gateway dev container on 7421. It allows only the desktop app and the Vite dev and preview origins (`dev/compose.yaml`); a page served from anywhere else is refused.
 
 - `VITE_GATEWAY_URL` points the app at another gateway, which must allow its origin (`BPG_ALLOWED_ORIGINS`).
 - `pnpm --filter @bitplane/cc gateway:logs` follows the gateway's log; `gateway:down` stops it, keeping its volume.
