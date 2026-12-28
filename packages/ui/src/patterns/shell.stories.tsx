@@ -41,7 +41,10 @@ export const SidebarMacWithWarning: StoryObj = {
   name: "Sidebar (macOS title bar, env warning)",
   render: () => (
     <div className="flex h-screen">
-      <Sidebar titlebarInset envWarning="Login-shell environment timed out; using cc's own.">
+      <Sidebar
+        titlebarInset
+        envWarning="Login-shell environment failed on mac: timed out after 5s; its sessions use the daemon's own environment."
+      >
         <PlaneRow id="bitplane-cc-refactor" kind="ready" tabs={[]} />
       </Sidebar>
     </div>

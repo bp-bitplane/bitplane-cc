@@ -30,6 +30,7 @@ export interface SidebarActions {
   onRestartHost?: (hostId: string) => void;
   onRefresh?: (hostId: string) => void;
   onDuplicate?: (plane: SelectedPlane) => void;
+  onSettings?: () => void;
 }
 
 /**
@@ -42,9 +43,11 @@ export function HostsSidebar({
   daemons,
   recent,
   gatewayUrl,
+  gatewayName,
   selected,
   activeTab,
   numbered = false,
+  envWarning,
   actions,
 }: {
   view: SidebarView;
@@ -52,17 +55,20 @@ export function HostsSidebar({
   daemons: ReadonlyMap<string, DaemonView>;
   recent: readonly RecentGroupView[];
   gatewayUrl: string;
+  gatewayName: string;
   selected: SelectedPlane | null;
   activeTab: UiStateData["activeTab"];
   /** Numbers the selected plane's tabs while the go-to-tab modifier is held. */
   numbered?: boolean;
+  /** Why some hosts' sessions don't get their login-shell environment. */
+  envWarning?: string;
   actions: SidebarActions;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const grouped = hosts.shown.length > 1;
   const failure = hostFailure(hosts, view === "planes" && grouped);
-  const title = (hostId: string) => `${hostId} · via ${gatewayUrl}`;
+  const title = (hostId: string) => `${hostId} · via ${gatewayName}`;
   const planesOf = (hostId: string) => daemons.get(hostId)?.planes ?? [];
   const isSelected = (hostId: string, planeId: string) =>
     selected?.hostId === hostId && selected.planeId === planeId;
@@ -109,6 +115,8 @@ export function HostsSidebar({
     <Sidebar
       view={view}
       onViewChange={actions.onViewChange}
+      onSettings={actions.onSettings}
+      envWarning={envWarning}
       onExpandAll={() => {
         setCollapsed(new Set());
         setExpanded(
@@ -126,7 +134,7 @@ export function HostsSidebar({
         <HostFilter
           gateways={[
             {
-              name: "Gateway",
+              name: gatewayName,
               url: gatewayUrl,
               status: hosts.gateway.status,
               hosts: hosts.hosts.map((host) => ({

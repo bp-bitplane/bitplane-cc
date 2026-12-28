@@ -1,5 +1,7 @@
 import { Effect, Stream, SubscriptionRef } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
+import type { Edits } from "../settings/host/draft";
+import { CcSettingsState } from "../state/CcSettingsState";
 import { type DaemonState, NotConnected } from "../state/DaemonState";
 import { DaemonStates } from "../state/DaemonStates";
 import type { FileTabs, MarkdownPreviews } from "../state/fileTabs";
@@ -19,8 +21,15 @@ export const gatewayStateAtom = runtime.subscriptionRef(
   GatewayState.use((state) => Effect.succeed(state.ref)),
 );
 
-export const restartHostAtom = runtime.fn(({ hostId }: { readonly hostId: string }) =>
-  GatewayState.use((gateway) => gateway.restartHost(hostId)),
+export const restartHostAtom = runtime.fn(
+  ({ hostId, update }: { readonly hostId: string; readonly update?: boolean }) =>
+    GatewayState.use((gateway) => gateway.restartHost(hostId, update)),
+);
+
+// Saves a host's icon to the gateway's config; null removes it.
+export const setHostIconAtom = runtime.fn(
+  ({ hostId, icon }: { readonly hostId: string; readonly icon: string | null }) =>
+    GatewayState.use((gateway) => gateway.setIcon(hostId, icon)),
 );
 
 export const retryGatewayAtom = runtime.fn(() => GatewayState.use((gateway) => gateway.retryNow));
@@ -75,6 +84,47 @@ export const planeToolsAtom = Atom.family((hostId: string | null) =>
       ),
     ),
   ),
+);
+
+// One atom per host: its Settings page, undefined while DaemonStates holds no daemon state for it.
+export const hostSettingsAtom = Atom.family((hostId: string) =>
+  runtime.atom(
+    Stream.unwrap(
+      DaemonStates.useSync(({ state }) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.map((states) => states.get(hostId)?.hostSettings),
+          Stream.changesWith((a, b) => a === b),
+          Stream.switchMap((page) =>
+            page === undefined ? Stream.succeed(undefined) : SubscriptionRef.changes(page.ref),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+export const loadHostSettingsAtom = hostFn((daemon) => daemon.hostSettings.load);
+
+export const editHostSettingsAtom = hostFn((daemon, { edits }: { readonly edits: Edits }) =>
+  daemon.hostSettings.setEdits(edits),
+);
+
+export const saveHostSettingsAtom = hostFn((daemon) => daemon.hostSettings.save);
+
+export const discardHostSettingsAtom = hostFn((daemon) => daemon.hostSettings.discard);
+
+export const ccSettingsAtom = runtime.subscriptionRef(
+  CcSettingsState.use((cc) => Effect.succeed(cc.ref)),
+);
+
+export const setAccentAtom = runtime.fn((accent: string) =>
+  CcSettingsState.use((cc) => cc.setAccent(accent)),
+);
+
+// `name` null goes back to the URL's host.
+export const setGatewayNameAtom = runtime.fn(
+  ({ url, name }: { readonly url: string; readonly name: string | null }) =>
+    CcSettingsState.use((cc) => cc.setGatewayName(url, name)),
 );
 
 // The attachments of every host the gateway lists, by host id.

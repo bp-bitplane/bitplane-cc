@@ -10,6 +10,7 @@ import { ToolBar } from "../tools/ToolBar";
 import { ToolPanel, type ToolPanelActions } from "../tools/ToolPanel";
 import type { ToolPanelView } from "../tools/toolPanelView";
 import { useNumbersShown } from "../useNumbersShown";
+import { gatewayName } from "../utils/gatewayUrl";
 import { type BannerActions, Banners } from "./Banners";
 import type { BannerView } from "./bannersView";
 import type { DaemonView } from "./daemonView";
@@ -32,7 +33,9 @@ export function Shell({
   daemons = new Map(),
   recent = [],
   sidebarView = "planes",
+  envWarning,
   gatewayUrl,
+  gatewayName: named,
   main,
   banners = [],
   selected = null,
@@ -49,7 +52,10 @@ export function Shell({
   daemons?: ReadonlyMap<string, DaemonView>;
   recent?: readonly RecentGroupView[];
   sidebarView?: UiStateData["sidebarView"];
+  envWarning?: string;
   gatewayUrl: string;
+  // The name cc's settings give the gateway; its URL's host without one.
+  gatewayName?: string;
   main: MainView;
   banners?: readonly BannerView[];
   selected?: SelectedPlane | null;
@@ -100,9 +106,11 @@ export function Shell({
         daemons={daemons}
         recent={recent}
         gatewayUrl={gatewayUrl}
+        gatewayName={named ?? gatewayName(gatewayUrl, [])}
         selected={selected}
         activeTab={activeTab}
         numbered={numbered}
+        envWarning={envWarning}
         actions={{ ...actions, onRefresh: actions.onRetry }}
       />
       <MainArea
@@ -116,7 +124,7 @@ export function Shell({
               active={file ? undefined : tab?.id}
               fileTabs={fileTabs}
               numbered={numbered}
-              gatewayUrl={gatewayUrl}
+              gatewayName={named ?? gatewayName(gatewayUrl, [])}
               platform={platform}
               actions={actions}
             />

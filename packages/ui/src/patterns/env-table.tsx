@@ -43,12 +43,13 @@ export function EnvTable({
   );
 }
 
-/** One variable; a `null` value means unset (`VAR = false`). */
+/** One variable; a `null` value means unset (`VAR = false`). `error` says why a save refused it. */
 export function EnvTableRow({
   name,
   value,
   effect,
   tone,
+  error,
   edited = false,
   locked = false,
   onRename,
@@ -60,6 +61,7 @@ export function EnvTableRow({
   value: string | null;
   effect?: ReactNode;
   tone?: Exclude<Tone, "destructive">;
+  error?: string;
   edited?: boolean;
   locked?: boolean;
   onRename?: (name: string) => void;
@@ -93,6 +95,7 @@ export function EnvTableRow({
             onCommit={(to) => onChange?.(to)}
           />
         )}
+        {error && <p className="m-0 px-2 pb-1 text-xs text-destructive">{error}</p>}
       </TableCell>
       <TableCell className="w-27.5 text-right whitespace-nowrap">
         {effect && (

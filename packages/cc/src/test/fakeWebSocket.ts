@@ -68,6 +68,26 @@ export class FakeWebSocket extends EventTarget {
     );
   }
 
+  /** Answers the `nth` request (from 0) of `method` with `result`, and returns the request. */
+  replyTo(method: string, result: unknown, nth = 0) {
+    return Effect.flatMap(this.indexOf(method, nth), (index) => this.reply(index, result));
+  }
+
+  /** Answers the `nth` request (from 0) of `method` with a JSON-RPC error, and returns it. */
+  errorTo(method: string, error: { code: number; message: string; data?: unknown }, nth = 0) {
+    return Effect.flatMap(this.indexOf(method, nth), (index) => this.replyError(index, error));
+  }
+
+  /** Waits until the `nth` request (from 0) of `method` was sent, and returns its index. */
+  indexOf(method: string, nth = 0): Effect.Effect<number> {
+    const request = (index: number) => this.request(index);
+    return Effect.gen(function* () {
+      for (let index = 0, seen = 0; ; index++) {
+        if ((yield* request(index)).method === method && seen++ === nth) return index;
+      }
+    });
+  }
+
   /** Waits until the `index`th request (from 0) was sent, and returns it parsed. */
   request(index: number): Effect.Effect<{ id: number; method: string; params?: unknown }> {
     const sent = this.sent;

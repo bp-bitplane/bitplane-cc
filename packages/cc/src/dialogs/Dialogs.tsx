@@ -21,7 +21,8 @@ export interface DialogActions {
   onPalette?: (action: PaletteAction) => void;
   onStart?: (hostId: string, plane: PlaneView, item: LauncherItem) => void;
   onCloseSession?: (hostId: string, session: string) => void;
-  onRestartHost?: (hostId: string) => void;
+  // `update` starts the gateway's newer daemon version instead.
+  onRestartHost?: (hostId: string, update?: boolean) => void;
   loadProjects: (hostId: string) => Promise<ProjectsResult>;
   pickFolder?: () => Promise<string | null>;
   onCreate?: (
@@ -56,6 +57,7 @@ export function Dialogs({
   const { onClose } = actions;
   switch (dialog?.kind) {
     case undefined:
+    case "settings":
       return null;
     case "palette":
       return <Palette groups={palette} onClose={onClose} onPick={(a) => actions.onPalette?.(a)} />;
@@ -117,10 +119,11 @@ export function Dialogs({
       return (
         <ConfirmRestartDialog
           planes={daemons.get(dialog.hostId)?.planes ?? []}
+          update={dialog.update}
           onClose={onClose}
           onConfirm={() => {
             onClose();
-            actions.onRestartHost?.(dialog.hostId);
+            actions.onRestartHost?.(dialog.hostId, dialog.update);
           }}
         />
       );
@@ -185,16 +188,21 @@ function CloseSessionDialog({
 
 function ConfirmRestartDialog({
   planes,
+  update = false,
   onClose,
   onConfirm,
 }: {
   planes: readonly PlaneView[];
+  update?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
   const sessions = planes.flatMap((plane) => plane.tabs.map((tab) => ({ plane: plane.id, tab })));
   return (
-    <ModalDialog title="Restart the session daemon?" onClose={onClose}>
+    <ModalDialog
+      title={update ? "Update the session daemon?" : "Restart the session daemon?"}
+      onClose={onClose}
+    >
       <DialogDescription>
         Every session's processes end. Sessions come back as fresh shells in their planes, and
         agents resume their conversations.
@@ -215,7 +223,7 @@ function ConfirmRestartDialog({
       <DialogFooter>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={onConfirm}>
-          Restart
+          {update ? "Update" : "Restart"}
         </Button>
       </DialogFooter>
     </ModalDialog>

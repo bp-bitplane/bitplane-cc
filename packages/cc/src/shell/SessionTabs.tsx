@@ -60,7 +60,7 @@ export function PlaneTabBar({
   active,
   fileTabs = NO_FILE_TABS,
   numbered,
-  gatewayUrl,
+  gatewayName,
   platform,
   actions,
 }: {
@@ -71,7 +71,7 @@ export function PlaneTabBar({
   // The plane's file tabs, after its sessions.
   fileTabs?: PlaneFileTabs;
   numbered: boolean;
-  gatewayUrl: string;
+  gatewayName: string;
   platform: Platform;
   actions: SessionActions & FileTabActions;
 }) {
@@ -86,7 +86,7 @@ export function PlaneTabBar({
       trailing={
         <HostCrumb
           plane={plane.id}
-          host={`${host.id} · via ${gatewayUrl}`}
+          host={`${host.id} · via ${gatewayName}`}
           icon={host.icon}
           colour={host.colour}
         />

@@ -75,6 +75,27 @@ export function hostsView({
   };
 }
 
+/**
+ * The Sidebar's warning: the connected hosts whose login-shell capture failed, as their
+ * `hello` says, in the gateway's order.
+ */
+export function envWarning(
+  view: HostsView,
+  daemons: ReadonlyMap<string, DaemonStateData | undefined>,
+): string | undefined {
+  const failed = view.hosts.flatMap((host) => {
+    const error = daemons.get(host.id)?.hello?.settings.captureError;
+    return error ? [{ id: host.id, error }] : [];
+  });
+  const [only] = failed;
+  if (only === undefined) return undefined;
+  if (failed.length === 1) {
+    return `Login-shell environment failed on ${only.id}: ${only.error}; its sessions use the daemon's own environment.`;
+  }
+  const names = failed.map((f) => f.id).join(", ");
+  return `Login-shell environment failed on ${failed.length} hosts (${names}); their sessions use the daemon's own environment.`;
+}
+
 /** A failure the host filter's button marks: one no host header on screen shows. */
 export interface HostFailure {
   readonly label: string;

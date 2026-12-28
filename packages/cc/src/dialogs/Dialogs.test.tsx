@@ -121,7 +121,7 @@ describe("restarting the session daemon (Restart the session daemon?)", () => {
     expect(actions.onRestartHost).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
-    expect(actions.onRestartHost).toHaveBeenCalledWith("local");
+    expect(actions.onRestartHost).toHaveBeenCalledWith("local", undefined);
   });
 });
 

@@ -48,7 +48,7 @@ it("maps the gateway's hosts", () => {
     ],
   });
   expect(
-    gatewayView(AsyncResult.success({ ...hosts, error: undefined, hello: undefined })),
+    gatewayView(AsyncResult.success({ hosts: hosts.hosts, error: undefined, hello: undefined })),
   ).toEqual({
     kind: "connected",
     hosts: [
