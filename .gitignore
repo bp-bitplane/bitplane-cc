@@ -24,7 +24,7 @@ dist-ssr
 *.sw?
 
 # The bundled daemon, built by scripts/build-sidecar.sh
-/src-tauri/binaries
+/apps/cc/src-tauri/binaries
 # A local [patch] onto sibling checkouts; see AGENTS.md
 /.cargo/config.toml
 
